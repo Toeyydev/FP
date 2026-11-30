@@ -651,12 +651,13 @@ export default function AppClient({
     );
   }
 
+  // A guide asks the office to cancel (owner rule, 30 Nov 2026) — the tour stays theirs.
   async function cancelTour(s: { date: string; slotIdx: number; tourName: string }) {
     const reason = window.prompt(t("cancelReasonPrompt"));
     if (reason === null) return; // dismissed
-    const r = await fetch("/api/schedule", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: s.date, slotIdx: s.slotIdx, reason: reason || undefined }) });
+    if (reason.trim().length < 3) { toast(t("cancelReasonRequired")); return; }
+    const r = await fetch("/api/schedule", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: s.date, slotIdx: s.slotIdx, reason: reason.trim() }) });
     if (!r.ok) { toast(t("errGeneric")); return; }
-    setSchedule((sc) => sc.filter((x) => !(x.date === s.date && x.slotIdx === s.slotIdx)));
     toast(t("tourCancelled"));
     await load();
   }

@@ -7,8 +7,6 @@ import { SLOT_TIMES } from "@/lib/slots";
 import { guideSchedule } from "@/lib/guide-schedule";
 import { expensesDueForGuide } from "@/lib/expenses-due";
 import { sendPushToUser } from "@/lib/push";
-import { untagGuideSlotBookings } from "@/lib/offers";
-import { removalRefusal } from "@/lib/assignment-removal";
 
 // GET — the signed-in guide's upcoming confirmed tours (today onward), plus the
 // finished ones still waiting for their expense report. The schedule deliberately
@@ -22,42 +20,34 @@ export async function GET() {
   return NextResponse.json({ items, expensesDue });
 }
 
-// POST { date, slotIdx, reason } — guide cancels their own tour (urgent). The
-// assignment is freed and every operator is notified with the reason.
+// POST { date, slotIdx, reason } — a guide ASKS the office to take them off a tour.
+// Owner rule, 30 Nov 2026: a guide cannot cancel a job themselves, and must say why. Until then
+// this deleted the assignment and the job sheet at once: a guide tapped "ยกเลิก" on the home
+// card, pressed OK on an empty reason box, and a same-day tour with nine guests lost its guide
+// three seconds before a ticket advance was recorded on it. Now nothing about the job changes
+// here — every operator and admin gets the request with the reason, and an operator removes
+// the guide on Jobs (the existing Remove, with its own checks) if they agree.
 export async function POST(req: NextRequest) {
   const session = await auth();
   const guideId = session?.user?.guideId;
   if (!guideId) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const parsed = z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), slotIdx: z.number().int().min(0), reason: z.string().max(300).optional() }).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
-  const { date, slotIdx, reason } = parsed.data;
+  const { date, slotIdx } = parsed.data;
+  const reason = (parsed.data.reason ?? "").trim();
+  if (reason.length < 3) return NextResponse.json({ error: "reason-required", hint: "Write why you need to cancel." }, { status: 400 });
 
   const a = await prisma.assignment.findUnique({ where: { guideId_date_slotIdx: { guideId, date, slotIdx } }, include: { tour: true } });
   if (!a) return NextResponse.json({ error: "not-found" }, { status: 404 });
 
-  // Remove the guide's (+ operator's) Google Calendar events before freeing it.
-  try { await (await import("@/lib/tour-calendar-sync")).removeTourEvents(a); } catch { /* never block cancel on calendar */ }
-  // Their job sheet goes with the job — unless money or a check-in is already recorded on it
-  // (lib/assignment-removal removalRefusal), which an operator must look at. A sheet left
-  // behind used to read as a second job at the departure.
-  const keepSheet = !!(await removalRefusal(guideId, date, slotIdx));
-  await prisma.assignment.delete({ where: { guideId_date_slotIdx: { guideId, date, slotIdx } } });
-  if (!keepSheet) await prisma.jobSheet.deleteMany({ where: { guideId, date, slotIdx } });
-  // Return the slot's bookings to the inbox (pending) so the operator sees the job
-  // to re-dispatch. The job goes back to the operators — it is NOT auto re-offered
-  // to another guide; the operator chooses who takes it over. Clear this guide's tag
-  // (so nothing is left orphaned), then return any untagged whole-slot offers too.
-  await untagGuideSlotBookings(guideId, date, slotIdx);
-  await prisma.booking.updateMany({ where: { date, slotIdx, status: "OFFERED", assignedGuideId: null }, data: { status: "PENDING" } });
-
   const ops = await prisma.user.findMany({ where: { role: { in: ["OPERATOR", "ADMIN"] }, state: "ACTIVE" }, select: { id: true } });
   const who = session!.user!.name ?? "";
-  const msg = `⚠️ ${guideId} ${who} CANCELLED their tour: ${a.tour?.name ?? a.tourId} · ${date} ${SLOT_TIMES[slotIdx] ?? ""}${reason ? `\nReason: ${reason}` : ""}\nIt's back with you — please assign another guide.`;
+  const msg = `🙋 ${guideId} ${who} ASKS TO CANCEL: ${a.tour?.name ?? a.tourId} · ${date} ${SLOT_TIMES[slotIdx] ?? ""}\nReason: ${reason}\nThe tour is still theirs. Call them; if you agree, remove them on Jobs and assign another guide.`;
   if (ops.length) {
     await prisma.notification.createMany({ data: ops.map((o) => ({ userId: o.id, kind: "cancel", message: msg })) });
-    for (const o of ops) await sendPushToUser(o.id, { title: "Tour cancelled — reassign", body: msg, url: "/jobs", tag: `cancel-${date}-${slotIdx}` });
+    for (const o of ops) await sendPushToUser(o.id, { title: "Guide asks to cancel", body: msg, url: "/jobs", tag: `cancel-request-${date}-${slotIdx}-${guideId}` });
   }
-  await audit({ actorId: session!.user!.id ?? null, action: "tour.cancelled", entityType: "Assignment", detail: { guideId, date, slotIdx, reason } });
+  await audit({ actorId: session!.user!.id ?? null, action: "tour.cancel_requested", entityType: "Assignment", entityId: a.id, detail: { guideId, date, slotIdx, reason } });
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, requested: true });
 }
