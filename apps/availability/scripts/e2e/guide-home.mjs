@@ -121,11 +121,30 @@ try {
   check("…instead of the separate banners", (await page.$(".setup-card, .profile-gate")) === null);
   const rows = await page.$$eval(".sched-row", (xs) => xs.map((x) => ({ href: x.querySelector("a.sched-link")?.getAttribute("href") ?? "", h: x.getBoundingClientRect().height, cancel: !!x.querySelector(".sched-cancel"), buttons: [...x.querySelectorAll("button")].map((b) => b.innerText.trim()) })));
   check("My tours: one short line per tour, each opening its job sheet", rows.length >= 2 && rows.every((r) => /^\/job-sheet\?guideId=G-941&date=\d{4}-\d\d-\d\d&slotIdx=\d$/.test(r.href) && r.h <= 64), JSON.stringify(rows.map((r) => [r.href.slice(-24), Math.round(r.h)])));
-  check("…with Cancel still there, and no second Check in in the list", rows.every((r) => r.cancel && !r.buttons.some((b) => /Check in|เช็คอิน/.test(b))), JSON.stringify(rows.map((r) => r.buttons)));
+  check("…with Ask to cancel still there, and no second Check in in the list", rows.every((r) => r.cancel && !r.buttons.some((b) => /Check in|เช็คอิน/.test(b))), JSON.stringify(rows.map((r) => r.buttons)));
   check("no legend at the bottom of Home", (await page.$(".footnote")) === null);
   const fit = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > window.innerWidth + 1 && getComputedStyle(el).position !== "fixed"; }).length);
   check("Home fits a phone", fit === 0, String(fit));
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "guide-home.png"), fullPage: true });
+
+  // A guide cannot cancel a tour (owner, 30 Nov 2026): the card's button asks the office, a
+  // reason is required, and the tour stays on the guide's list and in the database.
+  const label = await page.$eval(".sched-cancel", (b) => b.innerText.trim());
+  check("the card's button asks to cancel, it does not cancel", /Ask to cancel|ขอยกเลิก/.test(label), label);
+  const before = await prisma.assignment.count({ where: { guideId: G } });
+  let answer = "";
+  page.on("dialog", (d) => { void d.accept(answer); });
+  await page.$eval(".sched-cancel", (b) => b.click());
+  await page.waitForFunction(() => /Write a reason|ต้องใส่เหตุผล/.test(document.body.innerText), { timeout: 10000 });
+  check("an empty reason sends nothing", (await prisma.auditLog.count({ where: { action: "tour.cancel_requested" } })) === 0);
+  answer = "family emergency (example)";
+  await page.$eval(".sched-cancel", (b) => b.click());
+  await page.waitForFunction(() => /Request sent|ส่งคำขอ/.test(document.body.innerText), { timeout: 10000 });
+  const asked = await prisma.auditLog.findFirst({ where: { action: "tour.cancel_requested" } });
+  check("with a reason the request is recorded with it, and the tour stays the guide's", asked?.detail?.reason === "family emergency (example)"
+    && (await prisma.auditLog.count({ where: { action: "tour.cancelled" } })) === 0
+    && (await prisma.assignment.count({ where: { guideId: G } })) === before && (await page.$$(".sched-row")).length === rows.length, JSON.stringify(asked?.detail ?? null));
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "guide-ask-to-cancel.png") });
 
   // The banners are still on the other views, where they were.
   await page.goto(`${BASE}/?view=week`, { waitUntil: "networkidle0" });
