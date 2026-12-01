@@ -19,6 +19,8 @@ import { blocksDocument, registeredSignature, resolveSignature, stampOf, type Si
 import { attesterRefusal } from "@/lib/certificates/attester";
 import { defaultSource, sourceRefusal, type ExpenseSource } from "@/lib/certificates/source";
 import { peakDocumentForJob, stampPeakLink } from "@/lib/certificates/peak-link";
+import { isPooledRow, type PoolRow } from "@/lib/advances/pool";
+import { categoryAllowed } from "@/lib/advances/categories";
 
 // Issuing, approving, filing and linking a certificate.
 //
@@ -164,11 +166,19 @@ async function tourNameOf(db: PrismaClient | Prisma.TransactionClient, tourId: s
 /**
  * COMPANY_ADVANCE: the advances (FOLK-ADV-…) the covered rows point at, as the sheet holds
  * them now. A row with no advance linked contributes none — the document then lists fewer.
+ * A row paid from the job's advances together (lib/advances/pool) points at every live advance
+ * of the job that may pay for it — the same before and after it is settled, so settling it
+ * never makes the certificate read as changed.
  */
-async function advanceNosFor(db: PrismaClient | Prisma.TransactionClient, expenses: Expense[], rows: CertifiableRow[]): Promise<string[]> {
-  const ids = [...new Set(rows.map((r) => String((expenses[r.index] as { advanceId?: string | null })?.advanceId ?? "")).filter(Boolean))];
-  if (!ids.length) return [];
-  const found = await db.guideAdvance.findMany({ where: { id: { in: ids } }, select: { advanceNo: true } });
+async function advanceNosFor(db: PrismaClient | Prisma.TransactionClient, expenses: Expense[], rows: CertifiableRow[], job: { guideId: string; date: string; slotIdx: number }): Promise<string[]> {
+  const ids = new Set(rows.map((r) => String((expenses[r.index] as { advanceId?: string | null })?.advanceId ?? "")).filter(Boolean));
+  const pooled = rows.map((r) => expenses[r.index]).filter((e) => e && isPooledRow(e as PoolRow));
+  if (pooled.length) {
+    const live = await db.guideAdvance.findMany({ where: { guideId: job.guideId, date: job.date, slotIdx: job.slotIdx, reversedAt: null }, select: { id: true, allowedCategories: true } });
+    for (const e of pooled) for (const a of live) if (categoryAllowed(a, e)) ids.add(a.id);
+  }
+  if (!ids.size) return [];
+  const found = await db.guideAdvance.findMany({ where: { id: { in: [...ids] } }, select: { advanceNo: true } });
   return found.map((a) => a.advanceNo).sort();
 }
 
@@ -226,7 +236,7 @@ export async function createCertificate(
 
     const existing = await tx.expenseCertificate.findUnique({ where: { activeJobSheetId_kind: { activeJobSheetId: sheet.id, kind } } });
     if (existing) refuse([`This job sheet already has certificate ${existing.certificateNo}${kind === "COMPANY_ADVANCE" ? " for its advance-paid costs" : ""}. Withdraw it first, with a reason, if it needs replacing.`]);
-    const advance = kind === "COMPANY_ADVANCE" ? { advances: await advanceNosFor(tx, expenses, rows) } : null;
+    const advance = kind === "COMPANY_ADVANCE" ? { advances: await advanceNosFor(tx, expenses, rows, sheet!) } : null;
 
     const name = await guideNameOf(tx, sheet.guideId);
     // An admin recording rows is an act by a named person at a known time, so it is
@@ -331,7 +341,7 @@ export async function attestCertificate(id: string, actor: Actor, deps: Deps = {
     const rows = certifiableRows(expenses, kind, { tourName, tourId: sheet!.tourId, transferSlipFileIds: await transferSlipFileIds(tx, expenses) });
     const problems = eligibility(sheet!, rows, (cert!.source as ExpenseSource) ?? "GUIDE_REPORTED", kind);
     if (problems.length) refuse(problems);
-    const advance = kind === "COMPANY_ADVANCE" ? { advances: await advanceNosFor(tx, expenses, rows) } : null;
+    const advance = kind === "COMPANY_ADVANCE" ? { advances: await advanceNosFor(tx, expenses, rows, sheet!) } : null;
 
     const name = await guideNameOf(tx, sheet!.guideId);
     const drift = checkDrift(
@@ -339,7 +349,7 @@ export async function attestCertificate(id: string, actor: Actor, deps: Deps = {
         signature: (cert!.payload as unknown as CertificatePayload).signature ?? null,
         origin: originOf(cert!), kind: kindOf(cert!) },
       { facts: factsFor(cert!, sheet!, name), expenses, tourName: await tourNameOf(tx, sheet!.tourId), tourId: sheet!.tourId, transferSlipFileIds: await transferSlipFileIds(tx, expenses),
-        advances: kindOf(cert!) === "COMPANY_ADVANCE" ? await advanceNosFor(tx, expenses, certifiableRows(expenses, "COMPANY_ADVANCE", { tourName: await tourNameOf(tx, sheet!.tourId), tourId: sheet!.tourId, transferSlipFileIds: await transferSlipFileIds(tx, expenses) })) : undefined },
+        advances: kindOf(cert!) === "COMPANY_ADVANCE" ? await advanceNosFor(tx, expenses, certifiableRows(expenses, "COMPANY_ADVANCE", { tourName: await tourNameOf(tx, sheet!.tourId), tourId: sheet!.tourId, transferSlipFileIds: await transferSlipFileIds(tx, expenses) }), sheet!) : undefined },
     );
     if (drift.drifted) {
       refuse(["This job sheet has changed since the certificate was prepared, so it no longer describes the sheet:", ...drift.reasons, "Withdraw this certificate and issue a new one."]);
@@ -821,7 +831,7 @@ export async function linkCertificate(id: string, actor: Actor, deps: Deps = {})
         signature: (cert!.payload as unknown as CertificatePayload).signature ?? null,
         origin: originOf(cert!), kind: kindOf(cert!) },
       { facts: factsFor(cert!, sheet!, name), expenses, tourName: await tourNameOf(tx, sheet!.tourId), tourId: sheet!.tourId, transferSlipFileIds: await transferSlipFileIds(tx, expenses),
-        advances: kindOf(cert!) === "COMPANY_ADVANCE" ? await advanceNosFor(tx, expenses, certifiableRows(expenses, "COMPANY_ADVANCE", { tourName: await tourNameOf(tx, sheet!.tourId), tourId: sheet!.tourId, transferSlipFileIds: await transferSlipFileIds(tx, expenses) })) : undefined },
+        advances: kindOf(cert!) === "COMPANY_ADVANCE" ? await advanceNosFor(tx, expenses, certifiableRows(expenses, "COMPANY_ADVANCE", { tourName: await tourNameOf(tx, sheet!.tourId), tourId: sheet!.tourId, transferSlipFileIds: await transferSlipFileIds(tx, expenses) }), sheet!) : undefined },
     );
     if (drift.drifted) refuse(["This job sheet has changed since the certificate was attested:", ...drift.reasons, "Withdraw this certificate and issue a new one — the document is never edited."]);
 

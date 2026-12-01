@@ -22,7 +22,8 @@
 import { createHash } from "node:crypto";
 import { expenseAmount, expenseCategory } from "@/lib/jobsheet";
 import { financialIdentity } from "@/lib/protected-expense-fields";
-import type { SettledMarker, SheetRow } from "./settlement";
+import type { SettledMarker, SettledPart, SheetRow } from "./settlement";
+import { partsOf } from "./pool";
 import type { PrismaClient } from "@prisma/client";
 import { advanceWritesFrozen } from "./freeze";
 
@@ -36,7 +37,8 @@ export type SheetPlan = {
   settlements: string[];            // live settlement entry ids on this sheet
   expected: number;                 // markers the ledger says should exist
   correct: number;                  // already right
-  missing: { index: number; entryId: string; marker: SettledMarker }[];
+  /** `part`: the line was one advance's part of a pooled row (lib/advances/pool) — restored into its parts. */
+  missing: { index: number; entryId: string; marker: SettledMarker; part?: number }[];
   issues: SheetIssue[];             // any issue → the sheet is not repaired
   safe: boolean;
 };
@@ -47,7 +49,7 @@ export const identityTag = (identity: unknown) => createHash("sha256").update(St
 /** How a settled line is named in reports: never its description. */
 const lineLabel = (l: { index?: unknown; category?: unknown; amountSatang?: unknown; identity?: unknown }) =>
   `line (row ${Number.isInteger(l.index) ? (l.index as number) + 1 : "?"}, ${String(l.category ?? "uncategorised")}, ${Number.isSafeInteger(l.amountSatang) ? l.amountSatang : "?"} satang, id ${identityTag(l.identity)})`;
-type Line = { identity?: unknown; amountSatang?: unknown; category?: unknown; advanceId?: unknown; index?: unknown };
+type Line = { identity?: unknown; amountSatang?: unknown; category?: unknown; advanceId?: unknown; index?: unknown; pooled?: unknown; rowAmountSatang?: unknown };
 
 /** What the ledger says about one sheet, compared with its rows. Pure — no reads, no writes. */
 export function planSheet(sheet: { id: string; ref: string | null; expenses: unknown } | null, sheetId: string, settlements: readonly LiveSettlement[]): SheetPlan {
@@ -56,6 +58,7 @@ export function planSheet(sheet: { id: string; ref: string | null; expenses: unk
   const rows = (Array.isArray(sheet.expenses) ? sheet.expenses : []) as SheetRow[];
   const live = new Set(settlements.map((s) => s.id));
   const claimedBy = new Map<number, string>(); // row index → entry id
+  const pooledBy = new Map<number, string[]>(); // row index → the entries holding a part of it
 
   for (const s of settlements) {
     const snap = (s.snapshot ?? {}) as { lines?: unknown };
@@ -73,6 +76,24 @@ export function planSheet(sheet: { id: string; ref: string | null; expenses: unk
       if (!sameIdentity.length) { plan.issues.push({ code: "ROW_NOT_FOUND", entryId: s.id, detail: `No row reads like ${label} any more` }); continue; }
       if (sameIdentity.length > 1) { plan.issues.push({ code: "DUPLICATE_IDENTITY", entryId: s.id, detail: `${sameIdentity.length} rows read exactly like ${label} — nothing can tell which one was settled` }); continue; }
       const { r, i } = sameIdentity[0];
+      // One advance's part of a pooled row (lib/advances/pool): the row is several settlements'
+      // at once, names no single advance, and carries each part — matched part by part.
+      if (l.pooled === true) {
+        if (satang(expenseAmount(r)) !== l.rowAmountSatang) { plan.issues.push({ code: "AMOUNT_MISMATCH", entryId: s.id, detail: `The row for ${label} no longer has the amount it was settled at` }); continue; }
+        if (expenseCategory(r) !== l.category) { plan.issues.push({ code: "CATEGORY_MISMATCH", entryId: s.id, detail: `The row for ${label} has another category now` }); continue; }
+        if (r.advanceId) { plan.issues.push({ code: "ADVANCE_MISMATCH", entryId: s.id, detail: `The row for ${label} is linked to one advance, not paid from the job's advances together` }); continue; }
+        if (claimedBy.has(i)) { plan.issues.push({ code: "ROW_CLAIMED_TWICE", entryId: s.id, detail: `The row for ${label} is claimed whole by another settlement` }); continue; }
+        pooledBy.set(i, [...(pooledBy.get(i) ?? []), s.id]);
+        const part = partsOf(r).find((p) => p.entryId === s.id);
+        if (part) {
+          if (part.advanceId === s.advanceId && part.amountSatang === l.amountSatang) { plan.correct++; continue; }
+          plan.issues.push({ code: "CONFLICTING_MARKER", entryId: s.id, detail: `The row for ${label} records another part for this settlement — never overwritten` });
+          continue;
+        }
+        plan.missing.push({ index: i, entryId: s.id, marker: { entryId: s.id, advanceId: s.advanceId, advanceNo: s.advanceNo }, part: l.amountSatang as number });
+        continue;
+      }
+      if (pooledBy.has(i)) { plan.issues.push({ code: "ROW_CLAIMED_TWICE", entryId: s.id, detail: `The row for ${label} is also settled in parts` }); continue; }
       if (satang(expenseAmount(r)) !== l.amountSatang) { plan.issues.push({ code: "AMOUNT_MISMATCH", entryId: s.id, detail: `The row for ${label} no longer has the settled amount` }); continue; }
       if (expenseCategory(r) !== l.category) { plan.issues.push({ code: "CATEGORY_MISMATCH", entryId: s.id, detail: `The row for ${label} has another category now` }); continue; }
       if ((r.advanceId ?? null) !== s.advanceId) { plan.issues.push({ code: "ADVANCE_MISMATCH", entryId: s.id, detail: `The row for ${label} is linked to ${r.advanceId ? "another advance" : "no advance"}` }); continue; }
@@ -91,8 +112,11 @@ export function planSheet(sheet: { id: string; ref: string | null; expenses: unk
   // but it is reported, and it stops the sheet from being "repaired" around it.
   rows.forEach((r, i) => {
     const m = r.advanceSettlement;
-    if (m && typeof m === "object" && !live.has(m.entryId) && !claimedBy.has(i)) {
+    if (m && typeof m === "object" && !live.has(m.entryId) && !claimedBy.has(i) && !pooledBy.has(i)) {
       plan.issues.push({ code: "STALE_MARKER", entryId: m.entryId, detail: `Row ${i + 1} carries a marker for a settlement that is not live on this sheet` });
+    }
+    for (const p of partsOf(r)) {
+      if (!live.has(p.entryId)) plan.issues.push({ code: "STALE_MARKER", entryId: p.entryId, detail: `Row ${i + 1} carries a part for a settlement that is not live on this sheet` });
     }
   });
   plan.safe = plan.issues.length === 0;
@@ -102,8 +126,16 @@ export function planSheet(sheet: { id: string; ref: string | null; expenses: unk
 /** The sheet's rows with ONLY the missing markers added; every other byte of every row is kept. */
 export function withRestoredMarkers(expenses: unknown, missing: SheetPlan["missing"]): unknown[] {
   const rows = (Array.isArray(expenses) ? expenses : []) as Record<string, unknown>[];
-  const at = new Map(missing.map((m) => [m.index, m.marker]));
-  return rows.map((r, i) => (at.has(i) ? { ...r, advanceSettlement: at.get(i) } : r));
+  const whole = new Map(missing.filter((m) => m.part == null).map((m) => [m.index, m.marker]));
+  const parts = new Map<number, SettledPart[]>();
+  for (const m of missing) if (m.part != null) parts.set(m.index, [...(parts.get(m.index) ?? []), { ...m.marker, amountSatang: m.part }]);
+  return rows.map((r, i) => {
+    if (whole.has(i)) return { ...r, advanceSettlement: whole.get(i) };
+    const add = parts.get(i);
+    if (!add) return r;
+    const all = [...partsOf(r as SheetRow), ...add];
+    return { ...r, advanceSettlement: (r as SheetRow).advanceSettlement ?? (({ amountSatang: _a, ...m }) => m)(all[0]), advanceSettlementParts: all };
+  });
 }
 
 // ── reading the ledger and (only in apply mode) writing markers ──────────────

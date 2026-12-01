@@ -27,7 +27,10 @@ import type { Expense } from "@/lib/jobsheet";
 //   advanceSettlement   the ledger entry that settled this row against that advance
 //                       (lib/advances/settlement). Makes the row protected: its amount,
 //                       payer, category and link stay as settled until the entry is reversed.
-export const SERVER_OWNED_ROW_FIELDS = ["evidenceWaiver", "paidByBy", "paidByAt", "certificateRequest", "advanceId", "advanceSettlement"] as const;
+//   advancePool         the row is paid from the job's advances together, not one of them
+//                       (lib/advances/pool; set only by lib/advances/link)
+//   advanceSettlementParts  each advance's part of a pooled row, and the entry that settled it
+export const SERVER_OWNED_ROW_FIELDS = ["evidenceWaiver", "paidByBy", "paidByAt", "certificateRequest", "advanceId", "advanceSettlement", "advancePool", "advanceSettlementParts"] as const;
 export type ServerOwnedField = (typeof SERVER_OWNED_ROW_FIELDS)[number];
 
 export type ProtectedRow = Expense & {
@@ -37,6 +40,8 @@ export type ProtectedRow = Expense & {
   certificateRequest?: unknown;
   advanceId?: string | null;
   advanceSettlement?: { entryId: string; advanceId: string; advanceNo: string } | null;
+  advancePool?: boolean | null;
+  advanceSettlementParts?: { entryId: string; advanceId: string; advanceNo: string; amountSatang: number }[] | null;
 };
 
 /** Drop every server-owned field from rows that arrived over the wire. */

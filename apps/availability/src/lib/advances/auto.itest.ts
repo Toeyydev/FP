@@ -19,7 +19,8 @@ import { NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireTestDatabase, resetDatabase, seedGuide } from "@/test/db";
-import { recordReceipt } from "./service";
+import { recordReceipt, reverseEntry } from "./service";
+import { settlementLines } from "./expense-accounts";
 import { autoSettleSheet, settleableRows } from "./auto";
 import { summariesFor } from "./summaries";
 import { POST as APPROVE } from "@/app/api/jobsheet/approve/route";
@@ -235,5 +236,62 @@ describe("confirming a return puts it against the advance the guide named", () =
     expect(r.status).not.toBe(200); // no bank reference: nothing confirmed
     expect(await prisma.guideAdvanceReceipt.findUniqueOrThrow({ where: { id: receiptId } })).toMatchObject({ status: "CLAIMED", allocatedSatang: 0 });
     expect(await prisma.guideAdvanceEntry.count({ where: { type: "RETURN_ALLOCATION" } })).toBe(0);
+  });
+});
+
+// Owner, 1–2 Dec 2026: a job's ticket money sent in several transfers is one pot. Each transfer
+// stays its own advance and settlement (and PEAK journal); a row can be paid partly from each.
+describe("a job's transfers as one pot (pooled rows, lib/advances/pool)", () => {
+  const pooled = (d: string, price: number, pax: number) => advanceRow(d, price, pax, { advancePool: true });
+  it("1,000 + 1,000 + 2,000 sent; tickets 2,000 + 1,200 + 800: approval settles every transfer exactly, splitting the first ticket", async () => {
+    const a1 = await seedAdvance(1000), a2 = await seedAdvance(1000), a3 = await seedAdvance(2000);
+    await seedSheet([pooled("Grand Palace (example)", 500, 4), pooled("Wat Pho (example)", 300, 4), pooled("Wat Arun (example)", 200, 4)]);
+    const res = await approve();
+    expect(res.status).toBe(200);
+    expect(res.body.advanceSettled).toEqual([
+      { advanceNo: a1.advanceNo, ok: true, amount: 1000, rows: 1, reasons: [] },
+      { advanceNo: a2.advanceNo, ok: true, amount: 1000, rows: 1, reasons: [] },
+      { advanceNo: a3.advanceNo, ok: true, amount: 2000, rows: 2, reasons: [] },
+    ]);
+    // Every transfer fully used, nothing to return, nothing over.
+    for (const a of [a1, a2, a3]) expect(await summaryOf(a.id)).toMatchObject({ outstanding: 0, status: "SETTLED" });
+    // The first ticket in two parts; each part is in its own advance's ledger entry, for the PEAK journal.
+    const rows = await rowsNow();
+    expect(rows[0].advanceSettlementParts?.map((p) => [p.advanceNo, p.amountSatang])).toEqual([[a1.advanceNo, 100000], [a2.advanceNo, 100000]]);
+    expect(rows[1].advanceSettlementParts?.map((p) => [p.advanceNo, p.amountSatang])).toEqual([[a3.advanceNo, 120000]]);
+    const entries = await settlements();
+    const lines = entries.map((e) => ({ adv: e.advanceId, total: e.amountSatang, rows: ((e.snapshot as { rows: { amount: number }[] }).rows).map((r) => r.amount) }));
+    expect(lines).toEqual([{ adv: a1.id, total: 100000, rows: [1000] }, { adv: a2.id, total: 100000, rows: [1000] }, { adv: a3.id, total: 200000, rows: [1200, 800] }]);
+    // The PEAK journal's reading of each entry accepts the parts as they are (lines add up to the entry).
+    for (const e of entries) expect(settlementLines(e, { allowedCategories: ["entrance"], advanceNo: "x" })).toMatchObject({ ok: true, totalSatang: e.amountSatang });
+  });
+  it("not enough sent: what fits is settled in order, the rest waits for a person (and the payment hold says so)", async () => {
+    const a1 = await seedAdvance(1000), a2 = await seedAdvance(1000);
+    await seedSheet([pooled("Grand Palace (example)", 500, 4), pooled("Wat Pho (example)", 300, 4)]);
+    const res = await approve();
+    expect(res.body.advanceSettled.map((s: { ok: boolean; amount: number }) => [s.ok, s.amount])).toEqual([[true, 1000], [true, 1000]]);
+    const rows = await rowsNow();
+    expect(rows[1].advanceSettlementParts ?? []).toEqual([]); // Wat Pho: nothing left to pay it from
+    for (const a of [a1, a2]) expect(await summaryOf(a.id)).toMatchObject({ outstanding: 0 });
+  });
+  it("reversing one transfer's settlement takes only its parts off; the others stand", async () => {
+    const a1 = await seedAdvance(1000), a2 = await seedAdvance(1000);
+    await seedSheet([pooled("Grand Palace (example)", 500, 4)]);
+    await approve();
+    const [e1] = await settlements();
+    const r = await reverseEntry(prisma, { entryId: e1.id, reason: "test reversal (example)", actor: admin });
+    expect(r.ok).toBe(true);
+    const row = (await rowsNow())[0];
+    expect(row.advanceSettlementParts?.map((p) => p.advanceNo)).toEqual([a2.advanceNo]);
+    expect(row.advanceSettlement?.advanceNo).toBe(a2.advanceNo);
+    expect(await summaryOf(a1.id)).toMatchObject({ outstanding: 100000 });
+    expect(await summaryOf(a2.id)).toMatchObject({ outstanding: 0 });
+  });
+  it("an old row nobody marked as pooled is never swept in", async () => {
+    await seedAdvance(1000); await seedAdvance(1000);
+    await seedSheet([advanceRow("Grand Palace (example)", 500, 2)]);
+    const res = await approve();
+    expect(res.body.advanceSettled ?? []).toEqual([]);
+    expect((await rowsNow())[0].advanceSettlement).toBeUndefined();
   });
 });
