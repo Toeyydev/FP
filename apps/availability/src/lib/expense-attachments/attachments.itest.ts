@@ -6,6 +6,7 @@ import { requireTestDatabase, resetDatabase, seedGuide } from "@/test/db";
 import { attachmentsFor, mirrorAll, removeAttachment, uploadAttachment, type Actor, type DriveSaver } from "@/lib/expense-attachments/service";
 import { setNoReceipt } from "@/lib/expense-attachments/no-receipt";
 import { computeTotals, type Expense } from "@/lib/jobsheet";
+import { buildPayload, canonicalString, certifiableRows } from "@/lib/certificates/payload";
 
 const G = "G-981";
 const DATE = "2099-11-06";
@@ -175,6 +176,29 @@ describe("no receipt + why", () => {
     expect(await say(op, "Ticket lost", { expenseIndex: 1 })).toMatchObject({ ok: false, error: "has-receipt" });
     await prisma.jobSheet.updateMany({ data: { approvalStatus: "APPROVED" } });
     expect(await say(op, "Ticket lost")).toMatchObject({ ok: false, status: 409, error: "approved" });
+  });
+  // Cash-only temples (owner, 1 Dec 2026): a Company ADV ticket the guide did not keep is closed
+  // by the office with a reason, and the reason must be on the advance certificate.
+  const advanceSheet = async (paidBySource: string) => prisma.jobSheet.updateMany({ data: { expenses: [
+    { description: "Temple ticket (example)", price: 200, pax: 2, paidBy: "advance", paidBySource },
+  ] as never } });
+  it("on a Company ADV ticket row, the operator's reason goes on the advance certificate", async () => {
+    await advanceSheet("operator");
+    expect(await say(op, "วัดรับเงินสด ไกด์ไม่ได้เก็บตั๋ว")).toMatchObject({ ok: true });
+    const certified = certifiableRows(await rows(), "COMPANY_ADVANCE");
+    expect(certified).toHaveLength(1);
+    expect(certified[0]).toMatchObject({ description: "Temple ticket (example)", amountSatang: 40000, noReceiptReason: "วัดรับเงินสด ไกด์ไม่ได้เก็บตั๋ว" });
+    // …and the reason is part of what the certificate's hash covers.
+    expect(canonicalString(buildPayload({ jobRef: "FOLK-BKK-20991106-01", tourDate: DATE, slotIdx: 0, guideId: G, guideName: "Fon Example", guideReportedAt: null }, certified)))
+      .toContain("why=วัดรับเงินสด ไกด์ไม่ได้เก็บตั๋ว");
+  });
+  it("refused on a Company ADV row nobody confirmed as advance-paid — it would reach no certificate", async () => {
+    await advanceSheet("rate-default");
+    expect(await say(op, "วัดรับเงินสด ตั๋วหาย")).toMatchObject({ ok: false, status: 409, error: "advance-unconfirmed" });
+    expect((await rows())[0].noReceipt).toBeUndefined();
+    expect(await prisma.auditLog.count({ where: { action: "jobsheet.no_receipt_set" } })).toBe(0);
+    // Clearing is never blocked.
+    expect(await say(op, null)).toMatchObject({ ok: true });
   });
   it("cleared with an empty reason; a file attached later clears it too", async () => {
     await say(op, "Ticket lost");

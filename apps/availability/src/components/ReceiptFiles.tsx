@@ -14,9 +14,13 @@ export type ReceiptChange = { sheet?: unknown; attachments?: Record<string, Atta
 
 const jfetch = (url: string, init?: RequestInit) => fetch(url, { cache: "no-store", ...init });
 
-export default function ReceiptFiles({ sheetKey, row, index, files, canAdd, locked, compact, beforeUpload, onChanged }: {
+export default function ReceiptFiles({ sheetKey, row, index, files, canAdd, locked, compact, camera, reasons, beforeUpload, onChanged }: {
   sheetKey: { guideId: string; date: string; slotIdx: number };
   row: Row; index: number; files: AttachmentView[]; canAdd: boolean; compact?: boolean;
+  /** Ticket rows on the guide's phone: a big "take a photo" button instead of Attach. */
+  camera?: boolean;
+  /** The ready-made reasons in the No receipt list (default: the tour-expense ones). */
+  reasons?: readonly string[];
   /** The sheet is approved: the "no receipt" reason is fixed (the certificate printed it). */
   locked?: boolean;
   beforeUpload?: () => Promise<boolean>;
@@ -112,13 +116,21 @@ export default function ReceiptFiles({ sheetKey, row, index, files, canAdd, lock
         <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
           <select className="search js-no-receipt-pick" style={{ flex: "none", width: compact ? 200 : 150, fontSize: 12 }} defaultValue="" autoFocus onChange={(e) => pick(e.target.value)}>
             <option value="" disabled>Why no receipt?</option>
-            {NO_RECEIPT_REASONS_TH.map((r) => <option key={r} value={r}>{r}</option>)}
+            {(reasons ?? NO_RECEIPT_REASONS_TH).map((r) => <option key={r} value={r}>{r}</option>)}
             <option value="__other">Other…</option>
           </select>
           <button type="button" className="btn sm ghost" onClick={() => setAsking(false)} style={{ padding: "0 6px" }}>×</button>
         </span>
       ) : <button type="button" className="btn sm ghost js-no-receipt-add" title="No receipt for this row — say why; it goes on the certificate in lieu of a receipt" onClick={() => setAsking(true)}>No receipt</button>)}
-      {canAdd ? (
+      {canAdd && camera && !files.length && !legacy && !why ? (
+        // A ticket bought with cash has no slip: the photo of the tickets is the receipt. One big
+        // button that opens the phone's camera (a file chooser on a computer), owner 1 Dec 2026.
+        <label className="btn primary js-receipt-camera" style={{ cursor: "pointer", margin: 0, flexBasis: "100%", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, minHeight: 48, fontSize: 15.5, fontWeight: 700 }}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+          ถ่ายรูปตั๋ว
+          <input type="file" accept="image/*" capture="environment" hidden onChange={(ev) => { const l = [...(ev.target.files ?? [])]; ev.currentTarget.value = ""; void add(l); }} />
+        </label>
+      ) : canAdd ? (
         <label className="btn sm js-receipt-add" style={{ cursor: "pointer", margin: 0 }} title="Attach receipts (JPEG, PNG, WebP or PDF, max 10 MB each)">
           {files.length || legacy ? "+ Add" : "Attach"}
           <input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" hidden onChange={(ev) => { const l = [...(ev.target.files ?? [])]; ev.currentTarget.value = ""; void add(l); }} />

@@ -16,6 +16,7 @@ const HINTS: Record<string, string> = {
   approved: "The job sheet is approved. Unapprove it first.",
   "row-not-found": "That expense row is no longer on the sheet. Reload and try again.",
   "has-receipt": "This row already has a file attached.",
+  "advance-unconfirmed": "Confirm Paid By = Company ADV on this row first (Expenses tab), so the reason goes on the advance certificate.",
   "reason-short": "Say why there is no receipt.",
   "reason-long": "Keep the reason under 300 characters.",
   busy: "The sheet was being saved. Try again.",

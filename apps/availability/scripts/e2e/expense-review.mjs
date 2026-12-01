@@ -68,6 +68,8 @@ async function seed() {
       { rowId: "r_bus", description: "Bus (Inc. Guide)", expenseType: "transport", price: 15, pax: 6 },
       { rowId: "r_gp", description: "Grand Palace", expenseType: "entrance", price: 500, pax: 5, paidBy: "advance" },
       { rowId: "r_wp", description: "Wat Pho", expenseType: "entrance", price: 300, pax: 5, paidBy: "advance" },
+      // Confirmed by the office as paid from the advance: its No receipt reason reaches the certificate.
+      { rowId: "r_wa", description: "Wat Arun", expenseType: "entrance", price: 200, pax: 5, paidBy: "advance", paidBySource: "operator" },
     ] } });
   await prisma.expenseAttachment.create({ data: { jobSheetId: sheet.id, expenseRowId: "r_gp", originalName: "grand-palace.jpg", mimeType: "image/jpeg", sizeBytes: 10, sha256: "e2e-gp", status: "UPLOADED", driveLink: "https://example.test/gp", uploadedByRole: "GUIDE" } });
   const adv = await prisma.guideAdvance.create({ data: { guideId: "G-961", date: DATE, slotIdx: 0, amount: 4000, paidAt: new Date(`${DATE}T01:00:00Z`), method: "bank", txRef: "TX-ER-1", advanceNo: "FOLK-ADV-202601-001", advanceDate: "2026-01-09", amountSatang: 400000, accountingPeriod: "2026-01", jobNo: "FOLK-BKK-20260110-01", allowedCategories: ["entrance"] } });
@@ -164,7 +166,16 @@ try {
     const listed = await page.$$eval(".gs-exp li", (xs) => xs.map((x) => x.innerText));
     check("guide: Company ADV tickets are not in the expense list", !listed.some((l) => /Grand Palace|Wat Pho/.test(l)), JSON.stringify(listed));
     const tickets = await page.$$eval(".js-ticket-row", (xs) => xs.map((x) => `${x.querySelector("b")?.textContent}|${x.getAttribute("data-status")}`));
-    check("guide: Ticket receipts list the ADV rows, upload-only (Grand Palace uploaded, Wat Pho missing)", JSON.stringify(tickets) === JSON.stringify(["Grand Palace|TO_REVIEW", "Wat Pho|MISSING"]), JSON.stringify(tickets));
+    check("guide: Ticket receipts list the ADV rows, upload-only (Grand Palace uploaded, Wat Pho and Wat Arun missing)", JSON.stringify(tickets) === JSON.stringify(["Grand Palace|TO_REVIEW", "Wat Pho|MISSING", "Wat Arun|MISSING"]), JSON.stringify(tickets));
+    // Cash-only temples (owner, 1 Dec 2026): one big camera button per ticket with no photo yet,
+    // and the reminder to photograph the tickets before handing them out.
+    const cam = await page.$$eval(".js-ticket-row", (xs) => xs.map((x) => {
+      const c = x.querySelector(".js-receipt-camera"); const inp = c?.querySelector("input");
+      return c ? `${c.textContent.trim()}|${inp?.getAttribute("accept")}|${inp?.getAttribute("capture")}|${Math.round(c.getBoundingClientRect().height)}` : "-";
+    }));
+    check("guide: ticket rows with no photo get a 'ถ่ายรูปตั๋ว' camera button (≥44 px); the uploaded one does not",
+      cam[0] === "-" && cam.slice(1).every((c) => /^ถ่ายรูปตั๋ว\|image\/\*\|environment\|(\d+)$/.test(c) && Number(c.split("|")[3]) >= 44), JSON.stringify(cam));
+    check("guide: the tip says to photograph the tickets before handing them out", /ถ่ายรูปตั๋วทั้งปึก ก่อนแจกแขก/.test(await page.$eval(".js-ticket-photo-tip", (x) => x.textContent).catch(() => "")));
 
     for (const [k, price, qty] of [["Water", "10", "6"], ["Bus", "15", "6"], ["Ferry", "8", "6"]]) {
       await setVal(page, `input[aria-label="${k} price"]`, price);
@@ -215,6 +226,25 @@ try {
     await pause(1200);
     const asked = await prisma.auditLog.count({ where: { action: "receipt.review" } });
     check("operator: Ask for a new one is recorded", asked === 2, String(asked));
+
+    // No receipt (owner, 1 Dec 2026): the temples take cash only. Wat Pho's payer was never
+    // confirmed, so its reason would reach no certificate — refused, with what to do.
+    await tap(page, '.js-adv-receipt-row:nth-of-type(2) .js-adv-no-receipt');
+    await tap(page, '.js-adv-receipt-row:nth-of-type(2) .js-adv-no-receipt-confirm');
+    await page.waitForFunction(() => /Confirm Paid By = Company ADV/.test(document.querySelector('.js-adv-receipt-row:nth-of-type(2) [role="alert"]')?.textContent ?? ""), { timeout: 10000 }).catch(() => {});
+    const wpNow = (await sheetRow()).expenses.find((e) => e.rowId === "r_wp");
+    check("operator: No receipt on an unconfirmed ADV row is refused and says why; nothing kept",
+      /Confirm Paid By = Company ADV/.test(await page.$eval('.js-adv-receipt-row:nth-of-type(2) [role="alert"]', (x) => x.textContent).catch(() => "")) && !wpNow.noReceipt, JSON.stringify(wpNow.noReceipt ?? null));
+    // Wat Arun (confirmed): No receipt → pick the reason → Confirm → the row is done.
+    await tap(page, '.js-adv-receipt-row:nth-of-type(3) .js-adv-no-receipt');
+    await page.select('.js-adv-receipt-row:nth-of-type(3) .js-adv-no-receipt-pick', "วัดรับเงินสด ไกด์ไม่ได้เก็บตั๋ว");
+    await tap(page, '.js-adv-receipt-row:nth-of-type(3) .js-adv-no-receipt-confirm');
+    await page.waitForFunction(() => document.querySelector(".js-adv-receipt-row:nth-of-type(3)")?.getAttribute("data-status") === "NO_RECEIPT", { timeout: 10000 }).catch(() => {});
+    const wa = (await sheetRow()).expenses.find((e) => e.rowId === "r_wa");
+    const waText = await page.$eval(".js-adv-receipt-row:nth-of-type(3)", (x) => x.innerText).catch(() => "");
+    check("operator: No receipt on Wat Arun is kept with the reason, shown as 'No receipt · ใบรับรอง'",
+      wa.noReceipt?.reason === "วัดรับเงินสด ไกด์ไม่ได้เก็บตั๋ว" && wa.noReceipt?.role === "OPERATOR" && /No receipt · ใบรับรอง/.test(waText) && /advance certificate/.test(waText), waText.slice(0, 200));
+    check("operator: the panel counts it as done (Grand Palace verified + Wat Arun = 2 / 3)", /Receipts 2 \/ 3 done/.test(await page.$eval(".js-adv-receipts-done", (x) => x.textContent).catch(() => "")));
     check("operator: no page errors", errors.length === 0, errors.join(" | ").slice(0, 200));
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "expense-review-operator-1280.png"), fullPage: true });
     await page.close();
@@ -222,6 +252,7 @@ try {
   {
     const { page } = await open(data.op, 390);
     check("operator: no sideways page scroll at 390 px (tables scroll in their box)", (await noSideways(page)) <= 0, String(await noSideways(page)));
+    if (SHOTS) { await page.$eval(".js-review-adv", (x) => x.scrollIntoView({ block: "start" })); await page.screenshot({ path: join(SHOTS, "expense-review-operator-390.png") }); }
     await page.close();
   }
 
@@ -230,6 +261,8 @@ try {
     const { page } = await open(data.guide, 390);
     const tickets = await page.$$eval(".js-ticket-row", (xs) => xs.map((x) => x.getAttribute("data-status")));
     check("guide: the Grand Palace receipt shows Verified", tickets[0] === "VERIFIED", JSON.stringify(tickets));
+    const [wa, waCam] = await page.$$eval(".js-ticket-row", (xs) => [xs[2]?.innerText ?? "", !!xs[2]?.querySelector(".js-receipt-camera")]);
+    check("guide: Wat Arun shows the office's No receipt, with no camera button", tickets[2] === "NO_RECEIPT" && /No receipt · ใบรับรอง/.test(wa) && !waCam, wa.slice(0, 160));
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "expense-review-guide-after-390.png"), fullPage: true });
     await page.close();
   }
