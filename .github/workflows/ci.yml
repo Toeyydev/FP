@@ -340,6 +340,15 @@ jobs:
           AUTH_SECRET: ci-build-only-not-a-real-secret
           E2E_SCREEN_DIR: ${{ runner.temp }}/historical-evidence-screens/advance-peak-reconcile
 
+      # The guide's notes at the top of the operator's job sheet (owner 2026-12-02): every note the
+      # guide wrote on the job, read ticks kept, a guide cannot read the office's list.
+      - name: Guide notes on the job sheet in a real browser
+        run: node scripts/e2e/guide-notes.mjs
+        env:
+          SKIP_ENV_VALIDATION: "1"
+          AUTH_SECRET: ci-build-only-not-a-real-secret
+          E2E_SCREEN_DIR: ${{ runner.temp }}/historical-evidence-screens/guide-notes
+
       # Guide + operator job sheet expenses (owner 2026-11-15): the guide reports only Water / Bus /
       # Ferry, tickets are Company ADV receipts (upload-only); the operator approves / adjusts /
       # rejects with a reason and verifies receipts without settling the advance.
