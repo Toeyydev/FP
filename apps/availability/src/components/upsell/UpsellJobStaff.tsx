@@ -99,7 +99,7 @@ function OfficeSaleForm({ office, onCancel, onDone }: { office: Office; onCancel
       const r = await fetch("/api/upsell/sales/office", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.message ?? d.reasons?.join(" ") ?? d.error ?? `HTTP ${r.status}`);
-      await onDone(`${d.sale?.saleNo ?? "Sale"} recorded for ${office.guideId} — ${baht(d.sale?.grossSatang ?? 0)}. The guide hands it in with ref ${office.jobRef ?? d.sale?.jobRef ?? "the Job Ref"}.`);
+      await onDone(`${d.sale?.saleNo ?? "Sale"} recorded for ${office.guideId} — ${baht(d.sale?.grossSatang ?? 0)}. The guide transfers it with ref ${d.sale?.saleNo ?? "the Sale Ref"} and uploads the slip.`);
     } catch (e) { setErr((e as Error).message); setBusy(false); }
   };
   const lbl = { display: "block", fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginTop: 8 } as const;

@@ -1,6 +1,6 @@
 // Owner, 22 Nov 2026, in a real browser: the guide tells the office a guest paid on the tour (the 2
 // temples, ฿200) and the office records it on the Job Sheet for the guide — with a reason and the
-// day the cash was received; the guide hands it in with ref = the Job Ref (slip only); an Admin
+// day the cash was received; the guide transfers with ref = the Sale Ref and uploads the slip; an Admin
 // checks the slip and confirms it ON THE JOB SHEET. 1280 and 390 px. Invented data only.
 //
 // Run after `next build`:  node scripts/e2e/upsell-office-sale.mjs
@@ -183,7 +183,7 @@ try {
   check("saved: the sale is the guide's cash (custody), made by the Admin, ฿200",
     sale?.grossSatang === 20000 && sale.sellingGuideId === GUIDE_ID && sale.createdById === admin.id && sale.payments[0]?.cashCollectorId === GUIDE_ID && (await held()) === 20000);
   const done = await text(desk, ".js-office-sale-done");
-  check("the office is told the guide hands it in with ref = the Job Ref", !!ref && done.includes(ref), done);
+  check("the office is told the guide transfers with ref = the Sale Ref, and uploads the slip", !!sale && done.includes(`with ref ${sale.saleNo}`) && /uploads the slip/.test(done), done);
   await desk.waitForSelector(".js-extras-sale", { timeout: 10000 });
   check("the Job Sheet now lists the sale", (await text(desk, ".js-extras-sales")).includes(sale?.saleNo ?? "missing"));
   const audit = await prisma.auditLog.findFirst({ where: { action: "upsell.sale.recorded_by_office" } });
@@ -213,7 +213,7 @@ try {
   await guide.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await goto(guide, JOB_PATH);
   await guide.waitForSelector(".js-handin", { timeout: 15000 });
-  check("the guide sees the office's sale to hand in, with ref.โอนเงิน = the Job Ref", (await text(guide, ".js-handin .ups-transfer-ref-code")).trim() === ref && (await text(guide, ".ups-code")).includes(sale?.saleNo ?? "missing"));
+  check("the guide sees the office's sale to hand in, with ref.โอนเงิน = the Sale Ref (owner, 2 Dec 2026)", (await text(guide, ".js-handin .ups-transfer-ref-code")).trim() === sale?.saleNo && (await text(guide, ".ups-code")).includes(sale?.saleNo ?? "missing"));
   await (await guide.$(".ups-upload input[type=file]")).uploadFile(SLIP);
   await guide.waitForSelector(".ups-slip", { timeout: 15000 });
   await tap(guide, ".ups-send");
@@ -226,7 +226,7 @@ try {
   await shot(desk, "check-1280");
   await tap(desk, ".js-handin-check");
   await desk.waitForSelector(".js-slip-review");
-  check("the check shows ref.โอนเงิน = the Job Ref", (await text(desk, ".js-slips-dialog")).includes(ref));
+  check("the check shows ref.โอนเงิน = the Sale Ref, and the job", (await text(desk, ".js-slips-dialog")).includes(`ref.โอนเงิน ${sale?.saleNo}`) && (await text(desk, ".js-slips-dialog")).includes(ref));
   await setVal('.js-slip-review input[aria-label="Amount on the slip"]', "200");
   await setVal('.js-slip-review input[aria-label="Bank reference"]', "KB E2E 0001 0200");
   await setVal('.js-slip-review input[aria-label="Date on the slip"]', SLIP_DATE);

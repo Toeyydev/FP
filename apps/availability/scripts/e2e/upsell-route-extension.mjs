@@ -6,7 +6,7 @@
 //    Sell card or second guest list; ticking records nothing; 390 and 1280 px fit; named controls.
 //  • Send records ONE sale for every ticked guest (2 of A's 2 + 1 of B's), queues the PEAK receipt,
 //    is never a reversal; a double tap records one sale. Admin sees it at once in Extras cash.
-//  • One ref.โอนเงิน — the Job Ref — before and after the report; "recorded in error" stays
+//  • ref.โอนเงิน = each sale's Sale Ref — before and after the report; "recorded in error" stays
 //    under แก้ไข… until opened on purpose, and Cancel closes it.
 //  • Lost connection after the server saved the sale: "Checking the status…", no new sale; the
 //    pending request survives a reload and then shows the very sale that was saved.
@@ -306,7 +306,9 @@ try {
     (await rowText(page, "E2E-BK-A")).includes("ขายเพิ่มแล้ว ฿400 · 2") && !(await rowHas(page, "E2E-BK-A", ".ups-row-pick")) && (await rowText(page, "E2E-BK-B")).includes("ขายเพิ่มแล้ว ฿200") && (await rowHas(page, "E2E-BK-B", ".ups-row-pick")));
   check("the sale is listed as ส่งให้ Admin แล้ว with its Sale Ref", t.includes(sale1.saleNo) && t.includes("ส่งให้ Admin แล้ว"));
   const refShown = await page.$$eval(".ups-transfer-ref-code", (xs) => xs.map((x) => x.textContent));
-  check("ONE ref.โอนเงิน, copyable: the Job Ref", JSON.stringify(refShown) === JSON.stringify([sheet.ref]) && !!(await page.$("button.ups-copy-ref")), JSON.stringify(refShown));
+  // ref.โอนเงิน = each live sale's Sale Ref (owner, 2 Dec 2026): one transfer per sale, as its PEAK receipt.
+  const liveRefs = async () => (await prisma.upsellSale.findMany({ where: { status: { not: "REVERSED" } }, orderBy: { saleNo: "asc" }, select: { saleNo: true } })).map((x) => x.saleNo);
+  check("ref.โอนเงิน, copyable: the Sale Ref of each sale", JSON.stringify([...refShown].sort()) === JSON.stringify(await liveRefs()) && !!(await page.$("button.ups-copy-ref")), JSON.stringify(refShown));
   check("Cash held ฿600 · To hand in ฿600 (from the custody ledger)", (await page.$eval(".ups-held", (e) => e.textContent)) === "฿600" && (await page.$eval(".ups-remit", (e) => e.textContent)) === "฿600");
   check("the next step is one short line (report, then transfer + slip)", (await page.$$(".ups-next")).length === 1);
   // "Recorded in error" lives under แก้ไข… — closed until opened on purpose; Cancel closes it.
@@ -404,7 +406,7 @@ try {
   check("after the end-tour report: no tick to sell on any row; each row shows what was sold (or a disabled ส่งรายงานแล้ว); the cash still shown",
     closedRows.every(([pick, sold, closed]) => !pick && (sold || closed === true)) && (await rowText(page, "E2E-BK-C")).includes("ขายเพิ่มแล้ว ฿200") && (await page.$eval(".ups-held", (e) => e.textContent)) === "฿1,000", JSON.stringify(closedRows));
   const refAfter = await page.$$eval(".ups-transfer-ref-code", (xs) => xs.map((x) => x.textContent));
-  check("the same one ref.โอนเงิน in the hand-in (no second code to get)", JSON.stringify(refAfter) === JSON.stringify([sheet.ref]) && !(await page.$(".ups-prepare")), JSON.stringify(refAfter));
+  check("the same Sale Refs in the hand-in (no second code to get)", JSON.stringify([...refAfter].sort()) === JSON.stringify(await liveRefs()) && !(await page.$(".ups-prepare")), JSON.stringify(refAfter));
   await shot(page, "after-report-390");
   const direct = await page.evaluate(async (body) => (await fetch("/api/upsell/sales", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).status,
     { requestKey: "e2e-after-report-0001", jobSheetId: sheet.id, productVersionId: sale1.productVersionId, guests: 1, expectedUnitPriceSatang: 20000, allocations: [{ bookingId: "any", guests: 1, fingerprint: "x".repeat(24) }] });
