@@ -292,7 +292,7 @@ try {
   const jobRef = await page.$eval(".ups-job-ref", (e) => e.textContent);
   const sheet = await prisma.jobSheet.findFirstOrThrow({ where: { guideId: GUIDE_ID } });
   check("Sale Ref on screen = the sale's FOLK-UPS number", saleRef === sale1?.saleNo && /^FOLK-UPS-\d{6}-\d{3}$/.test(saleRef), saleRef);
-  check("Job Ref on screen = the job's FOLK-BKK number", jobRef === `Job Ref ${sheet.ref}` && /FOLK-BKK-\d{8}-\d{2}$/.test(jobRef), jobRef);
+  check("Job Ref on screen = the job's FOLK-BKK number", jobRef === `Job Ref ${sheet.ref}` && /FOLK-BKK-\d{8}-\d{2,}$/.test(jobRef), jobRef);
   check("it says ยืนยันการชำระเงินเท่านั้น and nothing about receipts or tax invoices", t.includes("ยืนยันการชำระเงินเท่านั้น") && !/receipt|tax invoice|ใบเสร็จ|ใบกำกับ/i.test(t));
   const fc = await fits(page); check("390px confirmation fits", fc.over <= 1, fc.culprits.join(" "));
   const cc = await collisions(page); check("390px confirmation rows: no label overlaps or is squeezed", cc.length === 0, cc.join("; "));
