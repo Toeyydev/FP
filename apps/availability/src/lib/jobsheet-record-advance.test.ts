@@ -8,7 +8,8 @@ describe("Job Sheet Record advance", () => {
     // On the Company advance line itself, visible without opening Details (owner, 2026-11-07).
     expect(ui).toContain('className="btn sm js-advance-record"');
     expect(ui).toContain('setAdvKind("advance")');
-    expect(ui).toContain(">+ Record advance</button>");
+    // The label names the ticket money still to send when there is some (owner, 1 Dec 2026).
+    expect(ui).toContain(">+ Record advance{topUp.toSendSatang > 0 ?");
     expect(ui).toContain('onClick={() => submitAdvance(advKind)}');
     expect(ui).toContain('<SlipCheckPanel');
   });
