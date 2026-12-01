@@ -20,12 +20,21 @@ import { expenseAmount, expenseCategory, isReviewExpense, type Expense } from "@
 import { effectivePayer, type PayerRow } from "@/lib/payer-rules";
 import { financialIdentity, type ProtectedRow } from "@/lib/protected-expense-fields";
 import { categoryAllowed, type LinkableAdvance } from "@/lib/advances/categories";
+import { isPooledRow, partsOf, remainingSatang, type SettledMarker, type SettledPart } from "@/lib/advances/pool";
 
-export type SettledMarker = { entryId: string; advanceId: string; advanceNo: string };
-export type SheetRow = Expense & PayerRow & ProtectedRow & { advanceId?: string | null; advanceSettlement?: SettledMarker | null };
-export type LineRequest = { index: number; identity: string };
-/** One settled row, as the ledger entry's snapshot records it. */
-export type SnapshotLine = { index: number; identity: string; category: string; amountSatang: number; advanceId: string; description: string };
+export type { SettledMarker, SettledPart };
+export type SheetRow = Expense & PayerRow & ProtectedRow & {
+  advanceId?: string | null; advanceSettlement?: SettledMarker | null;
+  /** Paid from the job's pot of advances (lib/advances/pool), and the parts already settled. */
+  advancePool?: boolean | null; advanceSettlementParts?: SettledPart[] | null;
+};
+/**
+ * A row to settle. `amountSatang` is set for a pooled row only: this advance's part of it
+ * (lib/advances/pool planPool). A linked row is always settled whole.
+ */
+export type LineRequest = { index: number; identity: string; amountSatang?: number };
+/** One settled row — or one advance's part of a pooled row (`pooled`) — as the ledger entry's snapshot records it. */
+export type SnapshotLine = { index: number; identity: string; category: string; amountSatang: number; advanceId: string; description: string; pooled?: true; rowAmountSatang?: number };
 
 const satang = (baht: number) => Math.round(baht * 100);
 
@@ -70,6 +79,20 @@ export function checkSettlementLines(rows: readonly SheetRow[], requested: reado
     if (isReviewExpense(row)) { reasons.push(`${what} is a review reward, not an expense`); continue; }
     const { payer, basis } = effectivePayer(row);
     if (payer !== "GUIDE_ADVANCE" || (basis !== "OPERATOR" && basis !== "GUIDE")) { reasons.push(`${what}: its payer is not Company Advance confirmed by a person`); continue; }
+    // A part of a pooled row (lib/advances/pool): paid from the job's pot, so it names no one
+    // advance; this advance must be allowed to pay for it, and take no more than is left.
+    if (req.amountSatang != null) {
+      if (!isPooledRow(row)) { reasons.push(`${what} is not paid from the job's advances together — it is settled whole against its own advance`); continue; }
+      if (!categoryAllowed(advance, row)) { reasons.push(`${what}: ${advance.advanceNo} may not pay for ${expenseCategory(row) ?? "uncategorised"} costs`); continue; }
+      if (partsOf(row).some((p) => p.advanceId === advance.id)) { reasons.push(`${what} already has a part settled against ${advance.advanceNo}`); continue; }
+      const left = remainingSatang(row);
+      if (!Number.isSafeInteger(req.amountSatang) || req.amountSatang <= 0 || req.amountSatang > left) {
+        reasons.push(`${what}: ${(req.amountSatang / 100).toLocaleString()} is not a part of what is left of it (${(left / 100).toLocaleString()})`);
+        continue;
+      }
+      lines.push({ index: req.index, identity, category: expenseCategory(row)!, amountSatang: req.amountSatang, advanceId: advance.id, description: (row.description ?? "").trim(), pooled: true, rowAmountSatang: Math.round(expenseAmount(row) * 100) });
+      continue;
+    }
     if ((row.advanceId ?? "") !== advance.id) {
       reasons.push(row.advanceId ? `${what} is linked to another advance` : `${what} is not linked to ${advance.advanceNo} — confirm its payer as Company Advance on the job sheet first`);
       continue;
@@ -86,14 +109,30 @@ export function checkSettlementLines(rows: readonly SheetRow[], requested: reado
 
 /** The sheet's rows with the settled ones marked. */
 export function markSettled<T extends SheetRow>(rows: readonly T[], lines: readonly SnapshotLine[], marker: SettledMarker): T[] {
-  const at = new Set(lines.map((l) => l.index));
-  return rows.map((r, i) => (at.has(i) ? { ...r, advanceSettlement: marker } : r));
+  const at = new Map(lines.map((l) => [l.index, l]));
+  return rows.map((r, i) => {
+    const l = at.get(i);
+    if (!l) return r;
+    if (!l.pooled) return { ...r, advanceSettlement: marker };
+    // A pooled row: one more part. `advanceSettlement` (the first part) keeps the row
+    // protected everywhere protected rows are honoured, exactly as a whole settlement does.
+    return { ...r, advanceSettlement: r.advanceSettlement ?? marker, advanceSettlementParts: [...partsOf(r), { ...marker, amountSatang: l.amountSatang }] };
+  });
 }
 
 /** The sheet's rows with one settlement's marks taken off (it was reversed). */
 export function unmarkSettled<T extends SheetRow>(rows: readonly T[], entryId: string): { rows: T[]; unmarked: number } {
   let unmarked = 0;
   const out = rows.map((r) => {
+    const parts = partsOf(r);
+    if (parts.some((p) => p.entryId === entryId)) {
+      unmarked++;
+      const rest = parts.filter((p) => p.entryId !== entryId);
+      const { advanceSettlement: _s, advanceSettlementParts: _p, ...base } = r;
+      if (!rest.length) return base as T;
+      const { amountSatang: _a, ...first } = rest[0];
+      return { ...base, advanceSettlement: first, advanceSettlementParts: rest } as T;
+    }
     if (r.advanceSettlement?.entryId !== entryId) return r;
     unmarked++;
     const { advanceSettlement: _s, ...rest } = r;
