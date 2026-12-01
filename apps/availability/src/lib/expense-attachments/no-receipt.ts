@@ -4,6 +4,8 @@ import { audit } from "@/lib/audit";
 import { isApproved } from "@/lib/jobsheet";
 import { canAdd, rewriteRows, rowIdFor, type Actor } from "@/lib/expense-attachments/service";
 import { checkNoReceiptReason, withoutNoReceipt, type NoReceipt } from "@/lib/expense-attachments/no-receipt-row";
+import { advanceFundedConfirmed } from "@/lib/certificates/payload";
+import type { Expense } from "@/lib/jobsheet";
 
 // Set or clear the "no receipt" reason on one expense row (see ./no-receipt-row).
 // The same people who may attach a file may give the reason: the guide on their own job,
@@ -34,13 +36,17 @@ export async function setNoReceipt(o: {
     const row = cur[i];
     description = (row.description ?? "").trim();
     if (reason && ((row.receiptUrl ?? "").trim() || (row.receiptFileId ?? "").trim())) { refused = "has-receipt"; return null; }
+    // A Company ADV row's reason is printed on the advance certificate, which takes only rows a
+    // person confirmed were paid from the advance (lib/certificates/payload). A reason on any
+    // other ADV row would reach no document, so it is refused rather than kept.
+    if (reason && (row as { paidBy?: string | null }).paidBy === "advance" && !advanceFundedConfirmed(row as unknown as Expense)) { refused = "advance-unconfirmed"; return null; }
     const next = reason
       ? { ...row, noReceipt: { reason, by: o.actor.id, role: o.actor.role ?? null, at: now.toISOString() } satisfies NoReceipt }
       : withoutNoReceipt(row);
     if (next === row) return null;
     return cur.map((r, j) => (j === i ? next : r));
   });
-  if (refused) return { ok: false, status: refused === "has-receipt" ? 409 : 404, error: refused };
+  if (refused) return { ok: false, status: refused === "row-not-found" ? 404 : 409, error: refused };
   if (!written) return { ok: false, status: 409, error: "busy" };
   await audit({ actorId: o.actor.id, actorRole: o.actor.role ?? null, action: reason ? "jobsheet.no_receipt_set" : "jobsheet.no_receipt_cleared", entityType: "JobSheet", entityId: sheet.id,
     detail: { ref: sheet.ref, rowId, row: description, ...(reason ? { reason } : {}) } });

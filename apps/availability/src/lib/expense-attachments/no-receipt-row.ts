@@ -23,6 +23,16 @@ export const NO_RECEIPT_REASONS_TH = [
   "ตั๋วไม่มีราคาแสดง (มีแค่หางตั๋ว)",
 ] as const;
 
+/**
+ * Ready-made reasons for a Company ADV ticket row (owner, 1 Dec 2026): the temples take cash
+ * only, so there is no slip, and the ticket is the only receipt. "Other" is typed.
+ */
+export const NO_RECEIPT_TICKET_REASONS_TH = [
+  "วัดรับเงินสด ไกด์ไม่ได้เก็บตั๋ว",
+  "วัดรับเงินสด ตั๋วหาย",
+  "วัดรับเงินสด แขกเก็บตั๋วไป",
+] as const;
+
 const hasReceipt = (r: RowLike) => !!((r.receiptUrl ?? "").trim() || (r.receiptFileId ?? "").trim());
 
 /** The reason on a row, when the row still has no receipt; null otherwise. */
