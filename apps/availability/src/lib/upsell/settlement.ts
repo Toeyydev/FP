@@ -114,7 +114,9 @@ async function guideJob(db: Db | Tx, guide: Guide, jobSheetId: string) {
   if (!job) refuse(404, "NO_JOB", "No such job");
   if (job!.guideId !== guide.guideId) refuse(403, "NOT_YOUR_JOB", "Only the guide of this job hands in its cash");
   const report = await db.tourReport.findUnique({ where: { guideId_date_slotIdx: { guideId: job!.guideId, date: job!.date, slotIdx: job!.slotIdx } }, select: { id: true } });
-  if (!report) refuse(409, "REPORT_NOT_SENT", "Hand in the Extras cash after sending the end-tour report");
+  // After the end-tour report — or once the tour day has passed: a sale the office recorded later on
+  // an old job whose report was never sent must still be handed in (owner, 2 Dec 2026).
+  if (!report && job!.date >= bangkokToday()) refuse(409, "REPORT_NOT_SENT", "Hand in the Extras cash after sending the end-tour report");
   return job!;
 }
 

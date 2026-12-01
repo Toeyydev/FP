@@ -23,7 +23,7 @@ export type Sale = { saleNo: string; jobRef: string | null; productName: string;
 export type Cash = { heldSatang: number; toRemitSatang: number; remitBy: "BANK_TRANSFER"; remitWhen: "END_TOUR_REPORT"; status: string };
 export type Extras =
   | { show: false }
-  | { show: true; jobSheetId: string; jobRef: string | null; jobPax: number; closed: { code: string; message: string } | null; products: Product[]; sales: Sale[]; cash: Cash };
+  | { show: true; jobSheetId: string; jobRef: string | null; jobPax: number; closed: { code: string; message: string } | null; handInOpen?: boolean; products: Product[]; sales: Sale[]; cash: Cash };
 export type Pending = { requestKey: string; body: Record<string, unknown>; productName: string; kind?: Kind; inline?: boolean };
 export type View =
   | { kind: "block" }
