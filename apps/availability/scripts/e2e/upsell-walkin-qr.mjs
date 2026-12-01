@@ -262,7 +262,10 @@ try {
   await guide.waitForSelector(".js-handin .ups-transfer-ref-code", { timeout: 15000 });
   const code = await text(guide, ".ups-code");
   const jobRefNow = (await prisma.jobSheet.findFirstOrThrow({ where: { guideId: GUIDE_ID, date: TODAY, slotIdx: SLOT } })).ref;
-  check("after the report: one ref.โอนเงิน (the Job Ref) and the hand-in covers both walk-in sales (฿2,100) before any transfer", (await text(guide, ".js-handin .ups-transfer-ref-code")).trim() === jobRefNow && /฿2,100/.test(code) && (await prisma.cashSettlementTransfer.count()) === 0, code.slice(0, 240));
+  const saleRefsNow = (await prisma.upsellSale.findMany({ where: { status: { not: "REVERSED" } }, orderBy: { saleNo: "asc" }, select: { saleNo: true } })).map((x) => x.saleNo);
+  const refsNow = (await guide.$$eval(".js-handin .ups-transfer-ref-code", (xs) => xs.map((x) => x.textContent.trim()))).sort();
+  check("after the report: a ref.โอนเงิน per sale (the Sale Refs), told to transfer separately, and the hand-in covers both walk-in sales (฿2,100) before any transfer",
+    !!jobRefNow && JSON.stringify(refsNow) === JSON.stringify(saleRefsNow) && saleRefsNow.length === 2 && /โอนแยกทีละรายการ/.test(code) && /฿2,100/.test(code) && (await prisma.cashSettlementTransfer.count()) === 0, code.slice(0, 240));
   await shot(guide, "guide-handin-code-390");
 
   // ── An Admin refunds the QR guest (the company pays it back): the guest's page tells the truth ──

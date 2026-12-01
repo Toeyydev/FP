@@ -183,15 +183,18 @@ try {
   await guide.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
   await goto(guide, JOB_PATH);
   await guide.waitForSelector(".js-handin", { timeout: 15000 });
-  // One ref.โอนเงิน — the Job Ref — shown from the start; nothing is minted by reading the page.
+  // ref.โอนเงิน = each sale's Sale Ref (owner, 2 Dec 2026) — the reference of its PEAK receipt; one
+  // transfer per sale. Shown from the start; nothing is minted by reading the page.
   const sheetRef = (await prisma.jobSheet.findUniqueOrThrow({ where: { id: sheet.id } })).ref;
-  const memo = (await text(guide, ".js-handin .ups-transfer-ref-code")).trim();
+  const saleNos = (await prisma.upsellSale.findMany({ where: { status: { not: "REVERSED" } }, orderBy: { saleNo: "asc" }, select: { saleNo: true } })).map((x) => x.saleNo);
+  const refsShown = (await guide.$$eval(".js-handin .ups-transfer-ref-code", (xs) => xs.map((x) => x.textContent.trim()))).sort();
+  const memo = refsShown.join(",");
   const codeCard = await text(guide, ".ups-code");
-  check("the hand-in shows ONE ref.โอนเงิน = the Job Ref, copyable, with the sales it covers — no separate code to get", memo === sheetRef && !!(await guide.$(".js-handin .ups-copy-ref")) && !(await guide.$(".ups-prepare")) && /FOLK-UPS-/.test(codeCard) && /To hand in/.test(codeCard), `${memo} vs ${sheetRef}`);
+  check("the hand-in shows ref.โอนเงิน = the Sale Ref of each sale, copyable, with the sales it covers — no separate code to get", memo === saleNos.join(",") && saleNos.length > 0 && !!(await guide.$(".js-handin .ups-copy-ref")) && !(await guide.$(".ups-prepare")) && /To hand in/.test(codeCard) && (saleNos.length < 2 || /โอนแยกทีละรายการ/.test(codeCard)), `${memo} vs ${saleNos.join(",")}`);
   check("reading the page makes no hand-in document", (await prisma.cashSettlement.count()) === 0);
   check("no receiving account yet: the guide is told to keep the cash and contact Admin — no Send, no upload", !!(await guide.$(".ups-no-account")) && !(await guide.$(".ups-send")) && !(await guide.$(".ups-upload")));
   await goto(guide, JOB_PATH);
-  check("after a refresh: the same ref, still no document", (await text(guide, ".js-handin .ups-transfer-ref-code")).trim() === memo && (await prisma.cashSettlement.count()) === 0);
+  check("after a refresh: the same ref, still no document", (await guide.$$eval(".js-handin .ups-transfer-ref-code", (xs) => xs.map((x) => x.textContent.trim()))).sort().join(",") === memo && (await prisma.cashSettlement.count()) === 0);
 
   // The Admin sets the account (from PEAK in production; the PEAK lookup itself is tested elsewhere).
   const admin = await prisma.user.findUniqueOrThrow({ where: { email: ADMIN } });
@@ -254,7 +257,7 @@ try {
   await goto(guide, JOB_PATH);
   await guide.waitForSelector(".ups-returned", { timeout: 10000 });
   const back = await text(guide, ".js-handin");
-  check("returned: the same ref.โอนเงิน", (await text(guide, ".js-handin .ups-transfer-ref-code")).trim() === memo);
+  check("returned: the same ref.โอนเงิน", (await guide.$$eval(".js-handin .ups-transfer-ref-code", (xs) => xs.map((x) => x.textContent.trim()))).sort().join(",") === memo);
   check("returned: the slip stays, do not transfer again", /do not transfer again/i.test(back) && (await guide.$$(".ups-slip")).length === 1, back.slice(0, 300));
   await tap(guide, ".ups-send");
   await guide.waitForFunction(() => /ส่งสลิปแล้ว รอบริษัทตรวจ/.test(document.querySelector(".js-handin")?.textContent ?? ""), { timeout: 10000 });

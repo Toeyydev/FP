@@ -146,7 +146,7 @@ export default function UpsellHandIn({ jobSheetId }: { jobSheetId: string }) {
 
       {/* What to transfer, and where — gone once the company has the money (the card above says so). */}
       {v.status !== "CONFIRMED" && <div className="ups-code" style={{ border: `1px solid ${C.brand}`, borderRadius: 12, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-        <TransferRef jobRef={v.jobRef} />
+        <TransferRef refs={v.coverage.filter((c) => c.status !== "REVERSED" && c.heldSatang > 0).map((c) => ({ saleNo: c.saleNo, amountSatang: c.heldSatang }))} />
         <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: "4px 12px", fontSize: 13.5, fontVariantNumeric: "tabular-nums" }}>
           {v.coverage.map((c) => <Fragment key={c.saleNo}><dt style={{ color: C.soft, overflowWrap: "anywhere" }}>{c.saleNo} · {c.productName}{c.reversal === "REFUNDED_BY_COMPANY" ? ` · refunded by the company (sale ${baht(c.grossSatang)}) — the cash is still yours to hand in` : ""}</dt><dd style={{ margin: 0, textAlign: "right" }}>{baht(c.heldSatang)}</dd></Fragment>)}
           <dt style={{ fontWeight: 800 }}>To hand in</dt><dd className="ups-owed" style={{ margin: 0, textAlign: "right", fontWeight: 800 }}>{baht(v.toRemitSatang)}</dd>

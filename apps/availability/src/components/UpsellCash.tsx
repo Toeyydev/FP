@@ -164,7 +164,7 @@ export function SlipsDialog({ h, known, onClose, onDone, onReload, onReturn }: {
     <div className="scrim show" onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
       <div className="modal js-slips-dialog" role="dialog" aria-modal="true" aria-labelledby="sl-h" style={{ width: "min(620px, 100%)" }}>
         <h3 id="sl-h">Check the slips · {baht(sub.expectedSatang)} owed</h3>
-        <div className="mctx">{h.guideId} · ref.โอนเงิน {h.jobRef ?? "—"} · hand-in {h.settlementNo} · {h.jobDate} · submission {sub.submissionNo} · owed now {baht(h.owedSatang)}</div>
+        <div className="mctx">{h.guideId} · ref.โอนเงิน {h.submission?.saleRefs.length ? h.submission.saleRefs.join(", ") : "—"} · job {h.jobRef ?? "—"} · hand-in {h.settlementNo} · {h.jobDate} · submission {sub.submissionNo} · owed now {baht(h.owedSatang)}</div>
         <div className="mbody">
           {slips.map((x) => (
             <div key={x.id} className="js-slip" style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 10, display: "grid", gap: 6, fontSize: 13.5 }}>

@@ -34,16 +34,29 @@ const btn = (primary: boolean) => ({
 const plain = { minHeight: 44, width: "100%", borderRadius: 10, border: "1px solid #D4D4D8", background: "#fff", color: C.ink, font: "inherit", fontSize: 14, fontWeight: 600, cursor: "pointer" } as const;
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
-/** ref.โอนเงิน — the one code the guide puts in the transfer memo: this job's Job Ref. */
-export function TransferRef({ jobRef }: { jobRef: string | null }) {
+/**
+ * ref.โอนเงิน — what the guide puts in the transfer memo: the Sale Ref (owner, 2 Dec 2026), the
+ * same reference as the sale's PEAK receipt. One transfer per sale (one transfer = one PEAK
+ * document): with two sales on a job, two refs, each with its own amount.
+ */
+export function TransferRef({ refs }: { refs: { saleNo: string; amountSatang: number }[] }) {
+  if (!refs.length) return null;
+  return (
+    <div className="ups-transfer-refs" style={{ display: "grid", gap: 6 }}>
+      {refs.length > 1 && <small className="ups-transfer-split" style={{ color: C.ink, fontSize: 13, fontWeight: 700 }}>โอนแยกทีละรายการ — {refs.length} ครั้ง แต่ละครั้งใส่ ref ของรายการนั้น และแนบสลิปทุกครั้ง</small>}
+      {refs.map((r) => <OneRef key={r.saleNo} saleNo={r.saleNo} amountSatang={r.amountSatang} />)}
+    </div>
+  );
+}
+
+function OneRef({ saleNo, amountSatang }: { saleNo: string; amountSatang: number }) {
   const [copied, setCopied] = useState(false);
-  if (!jobRef) return null;
-  const copy = async () => { try { await navigator.clipboard.writeText(jobRef); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* select it by hand */ } };
+  const copy = async () => { try { await navigator.clipboard.writeText(saleNo); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* select it by hand */ } };
   return (
     <div className="ups-transfer-ref" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, border: `1px dashed ${C.brand}`, borderRadius: 10, padding: "8px 12px" }}>
       <span style={{ minWidth: 0 }}>
-        <small style={{ color: C.soft, fontSize: 12 }}>ref.โอนเงิน — ใส่ในบันทึกช่วยจำตอนโอน</small><br />
-        <b className="ups-transfer-ref-code" style={{ fontFamily: mono, fontSize: 16, overflowWrap: "anywhere", userSelect: "all" }}>{jobRef}</b>
+        <small style={{ color: C.soft, fontSize: 12 }}>ref.โอนเงิน — ใส่ในบันทึกช่วยจำตอนโอน · {baht(amountSatang)}</small><br />
+        <b className="ups-transfer-ref-code" style={{ fontFamily: mono, fontSize: 16, overflowWrap: "anywhere", userSelect: "all" }}>{saleNo}</b>
       </span>
       <button type="button" className="ups-copy-ref" onClick={() => void copy()} style={{ minHeight: 44, padding: "0 14px", flex: "none", borderRadius: 8, border: `1px solid ${C.brand}`, background: "#fff", color: C.brand, font: "inherit", fontWeight: 700, cursor: "pointer" }}>{copied ? "Copied" : "Copy"}</button>
     </div>
@@ -180,7 +193,7 @@ export default function UpsellExtras() {
       </ul>
     )}
     {(x.sales.length > 0 || x.cash.heldSatang !== 0) && <>
-      {x.closed?.code !== "REPORT_SENT" && <TransferRef jobRef={x.jobRef} />}
+      {x.closed?.code !== "REPORT_SENT" && <TransferRef refs={x.sales.filter((s) => s.status !== "REVERSED").map((s) => ({ saleNo: s.saleNo, amountSatang: s.grossSatang }))} />}
       <dl className="ups-cash" style={{ margin: 0, background: C.warnBg, border: `1px solid ${C.warnLine}`, borderRadius: 10, padding: 12, display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.3fr)", gap: "6px 12px", fontSize: 13.5, color: C.warnInk, fontVariantNumeric: "tabular-nums" }}>
         <dt>Cash held <small>เงินสดที่ถืออยู่</small></dt><dd className="ups-held" style={{ margin: 0, textAlign: "right", fontWeight: 800 }}>{baht(x.cash.heldSatang)}</dd>
         <dt style={{ fontWeight: 800 }}>To hand in <small style={{ fontWeight: 500, fontSize: 12 }}>ยอดที่ต้องนำส่ง</small></dt><dd className="ups-remit" style={{ margin: 0, textAlign: "right", fontWeight: 800, fontSize: 16 }}>{baht(x.cash.toRemitSatang)}</dd>
