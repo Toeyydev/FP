@@ -16,6 +16,8 @@ import { effectivePayer } from "@/lib/payer-rules";
 import { financialIdentity } from "@/lib/protected-expense-fields";
 import { jobStatusOf, summariesFor, JOB_STATUS_LABEL, type JobAdvanceStatus } from "@/lib/advances/summaries";
 import type { SheetRow } from "@/lib/advances/settlement";
+import { isPooledRow, partsOf, remainingSatang } from "@/lib/advances/pool";
+import { categoryAllowed } from "@/lib/advances/categories";
 import { returnSummary } from "@/lib/advances/returns";
 import { advanceWritesFrozen } from "@/lib/advances/freeze";
 
@@ -37,6 +39,8 @@ export type JobAdvanceRow = {
 export type JobAdvanceLine = {
   index: number; identity: string; description: string; amount: number; category: string | null;
   advanceId: string | null; settled: boolean; settledBy: string | null;
+  /** Paid from the job's advances together (lib/advances/pool); `settledBy` then lists each part. */
+  pooled?: boolean;
 };
 export type JobReceiptRow = {
   peakSync?: { status: string; documentNo: string | null; error: string | null } | null;
@@ -145,6 +149,18 @@ export async function jobAdvanceView(db: Db, input: { guideId: string; date: str
     const amountSatang = Math.round(expenseAmount(e) * 100);
     if (!(amountSatang > 0)) return;
     const { payer, basis } = effectivePayer(e);
+    // Paid from the job's advances together (lib/advances/pool): usable while any live
+    // advance of the job may pay for it; settled once its parts add up to the row.
+    const pooled = isPooledRow(e) && live.some((a) => categoryAllowed(a, e));
+    const parts = partsOf(e);
+    if (pooled) {
+      lines.push({
+        index, identity: financialIdentity(e), description: (e.description ?? "").trim(), amount: fromSatang(amountSatang),
+        category: expenseCategory(e), advanceId: null, pooled: true, settled: remainingSatang(e) === 0,
+        settledBy: parts.length ? parts.map((p) => `${p.advanceNo} ${fromSatang(p.amountSatang).toLocaleString("en-US")}`).join(" + ") : null,
+      });
+      return;
+    }
     const usable = payer === "GUIDE_ADVANCE" && (basis === "OPERATOR" || basis === "GUIDE") && !!e.advanceId && liveIdSet.has(e.advanceId);
     if (!usable && !e.advanceSettlement) { awaitingSatang += amountSatang; }
     lines.push({
@@ -153,8 +169,8 @@ export async function jobAdvanceView(db: Db, input: { guideId: string; date: str
       settled: !!e.advanceSettlement, settledBy: e.advanceSettlement?.advanceNo ?? null,
     });
   });
-  const linkedSatang = lines.filter((l) => l.advanceId).reduce((t, l) => t + Math.round(l.amount * 100), 0);
-  const unsettledSatang = lines.filter((l) => l.advanceId && !l.settled).reduce((t, l) => t + Math.round(l.amount * 100), 0);
+  const linkedSatang = lines.filter((l) => l.advanceId || l.pooled).reduce((t, l) => t + Math.round(l.amount * 100), 0);
+  const unsettledSatang = lines.filter((l) => (l.advanceId || l.pooled) && !l.settled).reduce((t, l) => t + Math.round(l.amount * 100), 0);
   const totals = {
     totalAdvancePaid: total((s) => s.issued),
     usedFromAdvance: total((s) => s.used),

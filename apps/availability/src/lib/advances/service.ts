@@ -486,7 +486,7 @@ export async function updateAdvanceCategories(prisma: PrismaClient, input: { adv
   if (!removed.length && !added.length) return { ok: true, allowedCategories: after };
   if (removed.length && a.slotIdx >= 0) {
     const sheet = await prisma.jobSheet.findUnique({ where: { guideId_date_slotIdx: { guideId: a.guideId, date: a.date, slotIdx: a.slotIdx } }, select: { expenses: true } });
-    const using = ((sheet?.expenses as unknown as SheetRow[]) ?? []).filter((e) => (e.advanceId === a.id || e.advanceSettlement?.advanceId === a.id) && removed.includes(expenseCategory(e) as never));
+    const using = ((sheet?.expenses as unknown as SheetRow[]) ?? []).filter((e) => (e.advanceId === a.id || e.advanceSettlement?.advanceId === a.id || (e.advanceSettlementParts ?? []).some((p) => p.advanceId === a.id)) && removed.includes(expenseCategory(e) as never));
     if (using.length) return fail(409, `${a.advanceNo} still pays for ${using.map((e) => `"${(e.description ?? "").trim() || "a row"}" (${expenseCategory(e)})`).join(", ")} — change those rows first; ${removed.join(", ")} cannot be removed`);
   }
   // Only from the categories this request saw — a concurrent edit is refused, not overwritten.

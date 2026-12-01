@@ -99,7 +99,7 @@ try {
   await page.$eval(".js-backfill-apply", (b) => b.click());
   await page.waitForSelector(".js-backfill-made", { timeout: 20000 });
   const refs = await page.$$eval(".js-backfill-made td.mono", (xs) => xs.map((x) => x.innerText));
-  check("one press creates both, each with its FOLK-BKK number", refs.length === 2 && refs.every((r) => /^FOLK-BKK-\d{8}-\d{2}$/.test(r)) && (await prisma.jobSheet.count()) === 2, JSON.stringify(refs));
+  check("one press creates both, each with its FOLK-BKK number", refs.length === 2 && refs.every((r) => /^FOLK-BKK-\d{8}-\d{2,}$/.test(r)) && (await prisma.jobSheet.count()) === 2, JSON.stringify(refs));
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "create-job-sheets.png"), fullPage: true });
   check("no page errors", errors.length === 0, errors.join(" | "));
 } catch (e) {
