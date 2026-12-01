@@ -43,6 +43,7 @@ import GuideAdvanceCard from "@/components/GuideAdvanceCard";
 import GuideTourExpenses from "@/components/GuideTourExpenses";
 import GuideTicketReceipts from "@/components/GuideTicketReceipts";
 import OperatorExpenseReview from "@/components/OperatorExpenseReview";
+import GuideNotesPanel from "@/components/GuideNotesPanel";
 import { ticketTopUp } from "@/lib/advances/ticket-topup";
 import { fillDownKeepingReported, guideReportedLabel, snapshotOf, varianceFromGuide, type Row as SnapshotRow } from "@/lib/guide-snapshot";
 import { fixedItemOf, isAdvanceRow, operatorRowProblems, shownAs, type ReportRow } from "@/lib/guide-fixed-expenses";
@@ -1357,6 +1358,8 @@ export default function JobSheetEditor() {
        </div>
        {/* Tour day (check-in → report) beside "Check this job" — the two things an operator
            reads first. The process strip moved under History & files. */}
+       {/* Everything the guide wrote about this job, first (owner, 2 Dec 2026; lib/guide-notes). */}
+       {canEdit && <GuideNotesPanel guideId={sheet.guideId} date={sheet.date} slotIdx={sheet.slotIdx} version={(sheet as { updatedAt?: string | null }).updatedAt ?? null} />}
        {canEdit && (<div className="js-top">
        {tourDay && <TourDayTimeline steps={tourDay.steps} scheduled={tourDay.scheduled} date={sheet.date} />}
        {/* Check this job — Idea B (owner, 2026-10-16): the operator's four questions, in order.
