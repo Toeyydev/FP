@@ -22,6 +22,7 @@
 import { expenseAmount, expenseCategory, isReviewExpense, type Expense } from "@/lib/jobsheet";
 import { paymentPayer } from "@/lib/payer-rules";
 import { categoryAllowed } from "@/lib/advances/categories";
+import { planPool, type PoolRow } from "@/lib/advances/pool";
 
 /** The machine-readable reason, the same string wherever this is reported. */
 export const ADVANCE_NOT_RECORDED = "ADVANCE_NOT_RECORDED";
@@ -78,6 +79,7 @@ export function advanceGap(expenses: readonly (Expense & { advanceId?: string | 
   const live = advances ?? [];
   const rows: AdvanceGapRow[] = [];
   const covered = new Map<JobAdvance, number>();
+  const pooled: { e: Expense; rowNo: number; amount: number }[] = [];
   let rowNo = 0;
   for (const e of expenses ?? []) {
     if (isReviewExpense(e)) continue;
@@ -86,6 +88,14 @@ export function advanceGap(expenses: readonly (Expense & { advanceId?: string | 
     if (!(amount > 0)) continue;
     // paymentPayer: the payer the transfer relies on — the very rule that leaves the row out.
     if (paymentPayer(e) !== "GUIDE_ADVANCE") continue;
+    // Paid from the job's advances together (lib/advances/pool): covered by what those
+    // advances have left once the rows linked to each alone are counted — worked out below.
+    if ((e as { advancePool?: boolean | null }).advancePool === true && !e.advanceId) {
+      const eligible = live.filter((a) => categoryAllowed(a, e));
+      if (eligible.length) { pooled.push({ e, rowNo, amount }); continue; }
+      rows.push({ rowNo, description: (e.description ?? "").trim() || `row ${rowNo}`, category: expenseCategory(e) ?? null, amount: round2(amount), why: live.length ? "CATEGORY_NOT_ALLOWED" : "NO_ADVANCE" });
+      continue;
+    }
     const linked = e.advanceId ? live.find((a) => a.id === e.advanceId) : undefined;
     if (e.advanceId && !linked) {
       rows.push({ rowNo, description: (e.description ?? "").trim() || `row ${rowNo}`, category: expenseCategory(e) ?? null, amount: round2(amount), why: "LINKED_ADVANCE_NOT_LIVE" });
@@ -105,7 +115,14 @@ export function advanceGap(expenses: readonly (Expense & { advanceId?: string | 
   const issued = live.reduce((s, a) => s + satang(Number(a.amount) || 0), 0);
   // Enforce each advance's own ceiling. Pooling them would let unused meal money
   // conceal an overspent ticket advance even when every row carries a link.
-  const excess = live.reduce((s, a) => s + Math.max(0, (covered.get(a) ?? 0) - satang(Number(a.amount) || 0)), 0);
+  let excess = live.reduce((s, a) => s + Math.max(0, (covered.get(a) ?? 0) - satang(Number(a.amount) || 0)), 0);
+  // Pooled rows: only the advances that may pay for each row's category, with what they have
+  // left after their linked rows — so meal money still never covers tickets.
+  if (pooled.length) {
+    const room = live.map((a, i) => ({ id: a.id ?? `#${i}`, advanceNo: a.id ?? `#${i}`, allowedCategories: a.allowedCategories, availableSatang: Math.max(0, satang(Number(a.amount) || 0) - (covered.get(a) ?? 0)) }));
+    const asRows = pooled.map(({ e, amount }) => ({ ...e, advanceId: null, advancePool: true, advanceSettlement: null, advanceSettlementParts: null, price: amount, pax: 1, paidBySource: "operator", paidBy: "advance" }));
+    excess += planPool(asRows as PoolRow[], room).uncovered.reduce((s, u) => s + u.amountSatang, 0);
+  }
   if (!rows.length && !excess) return null;
   return { code: ADVANCE_NOT_RECORDED, amount: round2((rows.reduce((s, r) => s + satang(r.amount), 0) + excess) / 100), rows, excess: excess / 100, issued: issued / 100 };
 }

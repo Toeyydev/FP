@@ -94,6 +94,8 @@ type AdvanceRow = { peakSync?: import("./AdvancePeakStatus").AdvancePeakState | 
   advanceNo?: string; receiptNo?: string; receivedDate?: string; status?: string; settled?: number; outstanding?: number; allocated?: number; unallocated?: number; allocatedHere?: number;
   allowedCategories?: string[]; advanceDate?: string; used?: number; returned?: number };
 type AdvanceTotals = { totalAdvancePaid: number; usedFromAdvance: number; totalReturned: number; deductedFromPayments: number; outstanding: number; taggedFromAdvance: number; tagsNotYetSettled: number; awaitingLink?: number };
+/** A row paid from the job's advances together (lib/advances/pool), as the server stores it. */
+type PooledView = { advancePool?: boolean | null; advanceSettlementParts?: { advanceNo: string; amountSatang: number }[] | null };
 // A Company Advance row as settlement sees it (lib/advances/job-view JobAdvanceLine).
 type AdvanceLine = { index: number; identity: string; description: string; amount: number; category: string | null; advanceId: string | null; settled: boolean; settledBy: string | null };
 type AdvanceData = { advances: AdvanceRow[]; returns: AdvanceRow[]; totals: AdvanceTotals; lines?: AdvanceLine[]; jobSheetId?: string | null; sheetVersion?: string | null; status: string; frozen: boolean };
@@ -1655,9 +1657,8 @@ export default function JobSheetEditor() {
                       guessing it silently either overpays or underpays a real person. */}
                   <select style={{ ...L, appearance: "none", WebkitAppearance: "none", backgroundImage: "none", cursor: "pointer", ...(paid === "GUIDE_ADVANCE" ? { borderColor: "var(--primary)", fontWeight: 600 } : paid === "GUIDE_PERSONAL" ? { borderColor: "#b45309", fontWeight: 600 } : paid === "UNSPECIFIED" ? { borderColor: "var(--assign)", color: "var(--assign)", fontWeight: 600 } : {}) }} value={paid === "GUIDE_ADVANCE" ? "advance" : paid === "GUIDE_PERSONAL" ? "guide" : paid === "COMPANY_DIRECT" ? "company" : ""} onChange={(ev) => {
                     const v = ev.target.value;
-                    const fits = advancesFor(expenseCategory(e));
-                    // More than one advance could have paid: the operator chooses — never guessed.
-                    if (v === "advance" && fits.length > 1) { setChooser({ index: i, options: fits }); return; }
+                    // More than one advance could have paid: it is paid from them together — the
+                    // server pools it, nothing to choose (owner, 1–2 Dec 2026; lib/advances/pool).
                     setAdvanceChoices((c) => { const { [i]: _drop, ...rest } = c; return rest; });
                     setExpense(i, { paidBy: v, paidBySource: "operator" });
                   }} className="js-payer-select" title={PAYMENT_SOURCES.map((x) => `${x.label} (${x.th}) — ${x.effect}`).join("\n")}>
@@ -1669,6 +1670,17 @@ export default function JobSheetEditor() {
                       No advance on this job may pay for {expenseCategory(e) ?? "uncategorised"} costs — choose another payer, or allow the category on the advance.
                     </div>
                   )}
+                  {paid === "GUIDE_ADVANCE" && !(advanceChoices[i] || (e as { advanceId?: string }).advanceId) && (advancesFor(expenseCategory(e)).length > 1 || (e as PooledView).advancePool) && (() => {
+                    const pot = advancesFor(expenseCategory(e));
+                    const parts = (e as PooledView).advanceSettlementParts ?? [];
+                    return (
+                      <div className="js-advance-pooled" style={{ fontSize: 10.5, color: "var(--ink-soft)", marginTop: 2, whiteSpace: "normal" }}>
+                        {parts.length
+                          ? <>หักแล้ว: {parts.map((p) => `${p.advanceNo} ${thb(p.amountSatang / 100)}`).join(" + ")}</>
+                          : <>→ หักจาก ADV รวม {thb(pot.reduce((s, a) => s + (Number(a.amount) || 0), 0))} ({pot.length} ใบ) · ตอน Approve</>}
+                      </div>
+                    );
+                  })()}
                   {paid === "GUIDE_ADVANCE" && (advanceChoices[i] || (e as { advanceId?: string }).advanceId) && (
                     <div className="js-advance-chosen" style={{ fontSize: 10.5, color: "var(--ink-soft)", marginTop: 2 }}>
                       → {liveAdvances.find((a) => a.id === (advanceChoices[i] || (e as { advanceId?: string }).advanceId))?.advanceNo ?? "an advance"}{advanceChoices[i] ? " (chosen — saved with the sheet)" : ""}
@@ -1677,8 +1689,7 @@ export default function JobSheetEditor() {
                   {/* One advance fits but the row has no link: it was confirmed before the advance was
                       recorded, and the server never links such a row by itself (lib/advances/link) —
                       so a person must choose it here, or it can never be settled. */}
-                  {paid === "GUIDE_ADVANCE" && (advancesFor(expenseCategory(e)).length > 1
-                    || (advancesFor(expenseCategory(e)).length === 1 && !(advanceChoices[i] || (e as { advanceId?: string }).advanceId))) && (
+                  {paid === "GUIDE_ADVANCE" && advancesFor(expenseCategory(e)).length === 1 && !(advanceChoices[i] || (e as { advanceId?: string }).advanceId) && (
                     <button type="button" className="btn sm js-advance-pick" style={{ marginTop: 4 }} onClick={() => setChooser({ index: i, options: advancesFor(expenseCategory(e)) })}>
                       {(advanceChoices[i] || (e as { advanceId?: string }).advanceId) ? "Change advance…" : "Choose advance…"}
                     </button>

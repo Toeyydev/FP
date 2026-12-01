@@ -89,13 +89,16 @@ describe("2 · linking a Company Advance row to an advance on save", () => {
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: "jobsheet.saved" }, orderBy: { createdAt: "desc" } });
     expect(audit.detail).toMatchObject({ advanceLinks: [{ to: a.advanceNo }], ignoredClientOwnedFields: true });
   });
-  it("two advances could have paid → refused until the operator chooses; the choice is checked", async () => {
+  // Owner, 1–2 Dec 2026: two advances that may both pay for the row are one pot — the save is
+  // accepted and the row is paid from them together (lib/advances/pool). A choice still pins it.
+  it("two advances could have paid → paid from them together (no question); an explicit choice is still checked and honoured", async () => {
     const a = await advance(), b = await advance();
     const rows = [{ description: "Grand Palace", expenseType: "entrance", price: 500, pax: 1, paidBy: "advance", paidBySource: "operator" } as Row];
-    const refused = await save(rows);
-    expect(refused.status).toBe(409);
-    expect(refused.body.error).toBe("advance-link");
-    expect(refused.body.reasons[0]).toMatch(/more than one advance .* choose which/);
+    const pooled = await save(rows);
+    expect(pooled.status).toBe(200);
+    const stored = (await prisma.jobSheet.findFirstOrThrow({ where: { guideId: G } })).expenses as Record<string, unknown>[];
+    expect(stored[0].advancePool).toBe(true);
+    expect(stored[0].advanceId).toBeUndefined();
     expect((await save(rows, { advanceChoices: [{ index: 0, advanceId: "nope" }] })).status).toBe(409);
     expect((await save(rows, { advanceChoices: [{ index: 0, advanceId: b.id }] })).status).toBe(200);
     expect((await prisma.jobSheet.findFirstOrThrow({ where: { guideId: G } })).expenses).toMatchObject([{ advanceId: b.id }]);

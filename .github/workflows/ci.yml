@@ -350,6 +350,15 @@ jobs:
           AUTH_SECRET: ci-build-only-not-a-real-secret
           E2E_SCREEN_DIR: ${{ runner.temp }}/historical-evidence-screens/expense-review
 
+      # A job's ticket transfers as one pot (owner 2026-12-02): no per-row advance choice; Approve
+      # settles each transfer exactly, a row split across two transfers, nothing left to return.
+      - name: Advance pool in a real browser
+        run: node scripts/e2e/advance-pool.mjs
+        env:
+          SKIP_ENV_VALIDATION: "1"
+          AUTH_SECRET: ci-build-only-not-a-real-secret
+          E2E_SCREEN_DIR: ${{ runner.temp }}/historical-evidence-screens/advance-pool
+
       # Payments EXP first (owner 2026-11-15): Create PEAK EXP is the action, no synthetic PAY memo,
       # the EXP card leads with the EXP number + four states, Retry after a refused PEAK payment,
       # the payments list leads with the EXP. Nothing reaches PEAK.
