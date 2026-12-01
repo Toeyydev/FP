@@ -391,3 +391,21 @@ describe("Job Sheet + Extras cash (owner, 21 Nov 2026): find a sale again, and s
     expect(await listCashSales(prisma, 100, "   ")).toHaveLength(3);
   });
 });
+
+// Owner, 2 Dec 2026: the office recorded a sale later on an old job whose end-tour report was never
+// sent. Once the tour day has passed the guide hands the cash in without one; on the day itself the
+// report still comes first.
+describe("a past job with no end-tour report", () => {
+  it("on the tour day: refused until the report; once the day has passed: the guide uploads the slip and sends", async () => {
+    await sale(1); await account("7890");
+    expect(await code(upload())).toBe("REPORT_NOT_SENT");
+    const yesterday = addDays(TODAY, -1);
+    await prisma.jobSheet.update({ where: { id: jobId }, data: { date: yesterday } });
+    await prisma.assignment.updateMany({ where: { guideId: G, slotIdx: 2 }, data: { date: yesterday } });
+    expect(await prisma.tourReport.count()).toBe(0);
+    const s = await upload();
+    expect(s.status).toBe("ACTIVE");
+    const sent = await submitHandInSlips(prisma, guide, { jobSheetId: jobId, slipIds: [s.id] });
+    expect(sent.settlement.status).toBe("SUBMITTED");
+  });
+});

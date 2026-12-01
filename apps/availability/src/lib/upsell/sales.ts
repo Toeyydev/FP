@@ -172,6 +172,9 @@ export type JobExtras =
   | {
       show: true; jobSheetId: string; jobRef: string | null; jobPax: number;
       closed: { code: string; message: string } | null;
+      /** The guide may hand in the cash now: the end-tour report is sent, or the tour day has passed
+       *  (a sale the office recorded later on an old job, owner 2 Dec 2026). */
+      handInOpen: boolean;
       products: { productCode: string; name: string; productVersionId: string; unitPriceSatang: number; pricingBasis: string; guestsLeft: number; kind: "ROUTE_EXTENSION" | "WALK_IN"; jobPax: number; seatsPerGuide: number;
         /** Route Extension: this job's bookings, each with what it may still buy and why not. */
         rows?: GuestRow[]; unlinked?: { name: string; bookingNo: string; pax: number }[]; legacyGuests?: number }[];
@@ -241,6 +244,7 @@ export async function jobExtras(db: Db, job: { guideId: string; date: string; sl
   return {
     show: true, jobSheetId: sheet.id, jobRef: sheet.ref, jobPax: pax,
     closed: closed ?? (pax <= 0 ? { code: "NO_GUESTS", message: "This job has no guests." } : null),
+    handInOpen: closed?.code === "REPORT_SENT" || sheet.date < today,
     products, sales: await (async () => { const ids = sales.map((x) => x.id); const [rc, al] = await Promise.all([receiptsOf(db, ids), allocationsOf(db, ids)]); return sales.map((x) => saleView(x, sheet.ref, rc.get(x.id), al.get(x.id))); })(), cash,
   };
 }

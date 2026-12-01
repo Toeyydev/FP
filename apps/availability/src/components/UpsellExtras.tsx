@@ -177,7 +177,7 @@ export default function UpsellExtras() {
         <WalkInGuestQr jobSheetId={x.jobSheetId} onSold={() => void c.load()} />
       </div>
     ))}
-    {x.closed && x.sales.length > 0 && x.closed.code !== "REPORT_SENT" && <p style={{ margin: 0, fontSize: 13, color: C.soft }}>{x.closed.message}</p>}
+    {x.closed && x.sales.length > 0 && !x.handInOpen && <p style={{ margin: 0, fontSize: 13, color: C.soft }}>{x.closed.message}</p>}
     {x.sales.length > 0 && (
       <ul className="ups-sales" style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 8 }}>
         {x.sales.map((s) => (
@@ -193,16 +193,16 @@ export default function UpsellExtras() {
       </ul>
     )}
     {(x.sales.length > 0 || x.cash.heldSatang !== 0) && <>
-      {x.closed?.code !== "REPORT_SENT" && <TransferRef refs={x.sales.filter((s) => s.status !== "REVERSED").map((s) => ({ saleNo: s.saleNo, amountSatang: s.grossSatang }))} />}
+      {!x.handInOpen && <TransferRef refs={x.sales.filter((s) => s.status !== "REVERSED").map((s) => ({ saleNo: s.saleNo, amountSatang: s.grossSatang }))} />}
       <dl className="ups-cash" style={{ margin: 0, background: C.warnBg, border: `1px solid ${C.warnLine}`, borderRadius: 10, padding: 12, display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1.3fr)", gap: "6px 12px", fontSize: 13.5, color: C.warnInk, fontVariantNumeric: "tabular-nums" }}>
         <dt>Cash held <small>เงินสดที่ถืออยู่</small></dt><dd className="ups-held" style={{ margin: 0, textAlign: "right", fontWeight: 800 }}>{baht(x.cash.heldSatang)}</dd>
         <dt style={{ fontWeight: 800 }}>To hand in <small style={{ fontWeight: 500, fontSize: 12 }}>ยอดที่ต้องนำส่ง</small></dt><dd className="ups-remit" style={{ margin: 0, textAlign: "right", fontWeight: 800, fontSize: 16 }}>{baht(x.cash.toRemitSatang)}</dd>
         <dt>Hand-in</dt><dd className="ups-status" style={{ margin: 0, textAlign: "right", fontWeight: 700 }}>{handInLabel(x.cash.status).th}</dd>
         <dt>Guide payout</dt><dd style={{ margin: 0, textAlign: "right" }}>Unchanged</dd>
       </dl>
-      {x.closed?.code !== "REPORT_SENT" && x.cash.toRemitSatang > 0 && <small className="ups-next" style={{ color: C.soft }}>Next: send the end-tour report, then transfer with the ref above and upload the slip here.</small>}
+      {!x.handInOpen && x.cash.toRemitSatang > 0 && <small className="ups-next" style={{ color: C.soft }}>Next: send the end-tour report, then transfer with the ref above and upload the slip here.</small>}
     </>}
-    {x.closed?.code === "REPORT_SENT" && <UpsellHandIn jobSheetId={x.jobSheetId} />}
+    {x.handInOpen && <UpsellHandIn jobSheetId={x.jobSheetId} />}
   </>);
 }
 
