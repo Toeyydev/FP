@@ -278,27 +278,22 @@ try {
   await pause(300);
   check("8 · …and choosing it opens no chooser", (await page.$(".js-advance-chooser")) === null);
 
-  // 9 — two eligible advances for the ticket row (A and B both allow entrance): the chooser lists both.
+  // 9 — two eligible advances for the ticket row (A and B both allow entrance): no question asked
+  // (owner, 1–2 Dec 2026) — the row is paid from the job's advances together (lib/advances/pool).
+  // A stale or invalid explicit choice is still refused by the server (phase1b-settlement itest).
   await setPayer(page, 1, "advance");
-  await page.waitForSelector(".js-advance-chooser", { timeout: 5000 });
-  const chooserText = await text(page, ".js-advance-chooser");
-  check("9 · two advances fit → the chooser shows both, with amount, outstanding, status and categories", chooserText.includes(A.advanceNo) && chooserText.includes(B.advanceNo) && /entrance, meal/.test(chooserText) && /entrance, transport, other/.test(chooserText), chooserText.slice(0, 200));
-  await page.click(`.js-advance-choose[data-advance="${B.advanceNo}"]`);
-  await pause(300);
-
-  // 10 — the chosen advance is reversed before the save: the server refuses, nothing linked.
-  await prisma.guideAdvance.update({ where: { id: B.id }, data: { reversedAt: new Date(), reversalReason: "e2e stale check" } });
-  await clickSave(page); await pause(1800);
-  const stale = await bodyText(page);
-  check("10 · a choice that is no longer valid at save time is refused by the server, and said why", /Not saved/.test(stale) && /cannot pay for this row|can't be confirmed/.test(stale), stale.match(/Not saved[\s\S]{0,200}/)?.[0]);
-  await prisma.guideAdvance.update({ where: { id: B.id }, data: { reversedAt: null, reversalReason: null } });
-  await page.reload({ waitUntil: "networkidle0" }); await page.waitForSelector(".js-payer-select");
+  await pause(400);
+  const pooledText = await text(page, ".js-advance-pooled").catch(() => "");
+  check("9 · two advances fit → no chooser; the row says it is taken from the job's advances together", (await page.$(".js-advance-chooser")) === null && /หักจาก ADV รวม ฿1,500\.00 \(2 ใบ\)/.test(pooledText), pooledText);
   await setPayer(page, 0, "advance"); await pause(200);
-  await setPayer(page, 1, "advance"); await page.waitForSelector(".js-advance-chooser");
-  await page.click(`.js-advance-choose[data-advance="${B.advanceNo}"]`); await pause(200);
   await clickSave(page); await pause(2000);
+  const r0 = await rows();
+  check("9 · saved: the meal row is linked to A (the only one allowing meals), the ticket row is pooled", r0[0].advanceId === A.id && !r0[1].advanceId && r0[1].advancePool === true, JSON.stringify(r0.map((r) => [r.advanceId, r.advancePool])));
+  // The panel steps below settle B by hand with the ticket row: tie it to B as an explicit choice
+  // over the API would (advanceChoices) — the server-side path for that is covered by the itests.
+  await prisma.jobSheet.update({ where: { id: data.j0.id }, data: { expenses: r0.map((r, i) => (i === 1 ? (({ advancePool: _p, ...rest }) => ({ ...rest, advanceId: B.id }))(r) : r)) } });
   const r1 = await rows();
-  check("9 · saved: the meal row is linked to A, the ticket row to the chosen B", r1[0].advanceId === A.id && r1[1].advanceId === B.id, JSON.stringify(r1.map((r) => r.advanceId)));
+  check("9 · the ticket row tied to B for the panel steps", r1[0].advanceId === A.id && r1[1].advanceId === B.id, JSON.stringify(r1.map((r) => r.advanceId)));
 
   // Approve the sheet (the approval itself is covered elsewhere) and reopen.
   await prisma.jobSheet.update({ where: { id: data.j0.id }, data: { approvalStatus: "APPROVED", approvedAt: new Date(), approvedBy: data.admin.id } });
