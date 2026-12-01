@@ -623,6 +623,8 @@ export function receiptDriveName(opts: { ref?: string | null; guideId: string; d
 // groups first — then re-sync the attraction (Grand Palace / Wat Pho / Wat Arun)
 // ticket expenses to who actually showed up. The fixed guide fee is untouched.
 const ATTRACTION_PREFIXES = ["grand palace", "wat pho", "wat arun"];
+/** A Grand Palace / Wat Pho / Wat Arun ticket row: its count follows the ticket-included guests. */
+export const isAttractionTicketRow = (e: Pick<Expense, "description">) => ATTRACTION_PREFIXES.some((a) => (e.description ?? "").trim().toLowerCase().startsWith(a));
 
 // Re-sync the attraction (Grand Palace / Wat Pho / Wat Arun) ticket expenses to the
 // number of ticket-included guests who actually showed up (sum of actualPax).

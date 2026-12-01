@@ -359,6 +359,15 @@ jobs:
           AUTH_SECRET: ci-build-only-not-a-real-secret
           E2E_SCREEN_DIR: ${{ runner.temp }}/historical-evidence-screens/advance-pool
 
+      # Ticket money still to send (owner 2026-12-01): a booking with tickets included added after
+      # the ticket advance went out — the advance line says how much more, Record advance is filled in.
+      - name: Ticket advance top-up in a real browser
+        run: node scripts/e2e/ticket-topup.mjs
+        env:
+          SKIP_ENV_VALIDATION: "1"
+          AUTH_SECRET: ci-build-only-not-a-real-secret
+          E2E_SCREEN_DIR: ${{ runner.temp }}/historical-evidence-screens/ticket-topup
+
       # Payments EXP first (owner 2026-11-15): Create PEAK EXP is the action, no synthetic PAY memo,
       # the EXP card leads with the EXP number + four states, Retry after a refused PEAK payment,
       # the payments list leads with the EXP. Nothing reaches PEAK.

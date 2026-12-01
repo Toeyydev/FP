@@ -43,6 +43,7 @@ import GuideAdvanceCard from "@/components/GuideAdvanceCard";
 import GuideTourExpenses from "@/components/GuideTourExpenses";
 import GuideTicketReceipts from "@/components/GuideTicketReceipts";
 import OperatorExpenseReview from "@/components/OperatorExpenseReview";
+import { ticketTopUp } from "@/lib/advances/ticket-topup";
 import { fillDownKeepingReported, guideReportedLabel, snapshotOf, varianceFromGuide, type Row as SnapshotRow } from "@/lib/guide-snapshot";
 import { fixedItemOf, isAdvanceRow, operatorRowProblems, shownAs, type ReportRow } from "@/lib/guide-fixed-expenses";
 import type { GuideAdvanceCard as GuideAdvanceCardData } from "@/lib/advances/guide-card";
@@ -483,6 +484,9 @@ export default function JobSheetEditor() {
   // Expense rows marked "From company advance" — the summary shows even before an advance exists.
   const advRows = sheet ? sheet.expenses.filter((e) => e.paidBy === "advance").length : 0;
   const liveAdvances = advance.advances.filter((a) => a.status !== "VOID");
+  // Ticket money still to send (owner, 1 Dec 2026): bookings with tickets included can arrive
+  // after the advance went out, and the office lost track of the total (lib/advances/ticket-topup).
+  const topUp = ticketTopUp(sheet.bookings, sheet.expenses, liveAdvances.map((a) => ({ amount: Number(a.amount) || 0 })));
   // What of the job's advance the guide still holds — shown on "Pay & PEAK" before a transfer.
   const advanceStillOut = advanceLoaded && advance.advances.length > 0 ? Math.max(0, advT.outstanding) : 0;
   const payThis = payRows?.find((r) => r.date === sheet?.date && r.slotIdx === sheet?.slotIdx) ?? null;
@@ -2201,13 +2205,19 @@ export default function JobSheetEditor() {
               {advT.outstanding !== 0 && <span><small>To return</small> <b className="num adv-due">{thb(advT.outstanding)}</b></span>}
               <span className={`badge ${advance.status === "SETTLED" ? "ok" : advance.status === "NEEDS_REVIEW" ? "pending" : "invited"}`}>{advance.status === "SETTLED" ? "✓ Settled" : advance.status === "NEEDS_REVIEW" ? "Needs review" : advance.status === "RETURN_DUE" || tourCompleted ? "Return due" : advance.status === "IN_USE" ? "In use" : "Open"}</span>
             </> : <span className="adv-missing">{advRows > 0 ? `${advRows} row${advRows === 1 ? "" : "s"} marked “From company advance” · ` : ""}No advance recorded for this job</span>}
+            {topUp.toSendSatang > 0 && (
+              <span className="js-advance-topup" style={{ flexBasis: "100%", display: "flex", flexWrap: "wrap", gap: "4px 10px", alignItems: "baseline", background: "#FFF7E8", border: "1px solid #F1D9AE", borderRadius: 8, padding: "6px 10px" }}>
+                <span>ค่าตั๋วที่ต้องใช้ <b className="num">{thb(topUp.neededSatang / 100)}</b> · โอนแล้ว <b className="num">{thb(topUp.sentSatang / 100)}</b></span>
+                <b style={{ color: "#9A3412" }}>→ ต้องโอนเพิ่ม <span className="num">{thb(topUp.toSendSatang / 100)}</span></b>
+              </span>
+            )}
             <span className="adv-sum-links">
               {liveAdvances.map((a) => <a key={a.id} className="mono" href={existingAdvanceHref(a.id)}>{a.advanceNo} →</a>)}
               {/* Owner, 2026-11-07: record an advance right here again. Opens the form below
                   (the same one, posting to the same advance ledger as Payments → Advances). */}
               <button type="button" className="btn sm js-advance-record" disabled={advBusy || advance.frozen}
-                onClick={() => { setAdvOpenState(true); setAdvKind("advance"); setAdvForm((f) => ({ ...f, amount: "", txRef: "", note: "", file: null, confirmedArrived: false }));
-                  window.setTimeout(() => document.querySelector(".js-advance-form")?.scrollIntoView({ block: "center", behavior: "smooth" }), 50); }}>+ Record advance</button>
+                onClick={() => { setAdvOpenState(true); setAdvKind("advance"); setAdvForm((f) => ({ ...f, amount: topUp.toSendSatang > 0 ? String(topUp.toSendSatang / 100) : "", txRef: "", note: "", file: null, confirmedArrived: false }));
+                  window.setTimeout(() => document.querySelector(".js-advance-form")?.scrollIntoView({ block: "center", behavior: "smooth" }), 50); }}>+ Record advance{topUp.toSendSatang > 0 ? ` ${thb(topUp.toSendSatang / 100)}` : ""}</button>
               {/* Owner, 23 Nov 2026: record the guide's return right here too (a no-show, nothing
                   bought). Same form and ledger as Payments → Advances → Record return…; the return
                   goes to PEAK once it is checked against the bank and allocated, as before. */}
