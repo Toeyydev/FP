@@ -55,7 +55,7 @@ export default function UpsellJobStaff({ guideId, date, slotIdx, isAdmin = false
           <ul className="js-extras-sales" style={{ listStyle: "none", margin: "0 0 8px", padding: 0, fontSize: 12.5, display: "grid", gap: 2 }}>
             {sales.map((s) => (
               <li key={s.saleNo} className="js-extras-sale" style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <span style={{ minWidth: 0, overflowWrap: "anywhere", textDecoration: s.status === "REVERSED" ? "line-through" : "none" }}>{s.saleNo} · {s.productName} · {s.guests} {s.guests === 1 ? "guest" : "guests"}</span>
+                <span style={{ minWidth: 0, overflowWrap: "anywhere", textDecoration: s.status === "REVERSED" ? "line-through" : "none" }}>{s.saleNo} · {s.productName} · {s.guests} {s.guests === 1 ? "guest" : "guests"}{s.guestNames?.length ? <> · <span className="js-extras-sale-guest">{s.guestNames.join(", ")}</span></> : null}</span>
                 <b style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{baht(s.grossSatang)}</b>
               </li>
             ))}

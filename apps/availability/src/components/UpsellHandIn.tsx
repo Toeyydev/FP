@@ -19,7 +19,7 @@ export type View = {
   heldSatang: number; toRemitSatang: number; status: string; settlementNo: string | null; submissionNo: number; returnedReason: string | null;
   memo: string | null; jobRef: string | null;
   /** Every sale on this job whose cash this guide took — kept after the hand-in, for the record. */
-  sales?: { saleNo: string; productName: string; guests: number; grossSatang: number; heldSatang: number; status: string; reversal: string | null }[];
+  sales?: { saleNo: string; productName: string; guests: number; grossSatang: number; heldSatang: number; status: string; reversal: string | null; guestNames?: string[] }[];
   coverage: { saleNo: string; productName: string; guests: number; grossSatang: number; heldSatang: number; status: string; reversal: string | null }[];
   receivingAccount: { id: string; version: number; label: string; display: string } | null;
   transfers: Transfer[];
