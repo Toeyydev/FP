@@ -31,7 +31,7 @@ export const GUIDE_CASH_HELD = "UPSELL_GUIDE_CASH_HELD";
 
 export const UNDECIDED_REVERSAL_DOCUMENT = "Void or credit note is decided per document type after the PEAK UAT — not chosen yet";
 
-type Needs = { taxProfileId?: string | null; revenueCategory?: string | null; guideCashHeld?: boolean; unearnedRevenue?: boolean; receivingAccountId?: string | null; blocked?: string[] };
+type Needs = { taxProfileId?: string | null; revenueCategory?: string | null; guideCashHeld?: boolean; unearnedRevenue?: boolean; receivingAccountId?: string | null; guideContactOf?: string | null; blocked?: string[] };
 
 /** The mapping an event would use now, and every reason it cannot be sent yet. Reads only. */
 export async function evaluateMapping(db: Db, needs: Needs): Promise<{ snapshot: Record<string, unknown>; reasons: string[] }> {
@@ -54,6 +54,11 @@ export async function evaluateMapping(db: Db, needs: Needs): Promise<{ snapshot:
     for (const c of categories) {
       if (!rows.some((r) => r.folkopsCategory === c)) reasons.push(`No PEAK account is mapped to ${REVENUE_CATEGORY_LABEL[c] ?? c} (${c})`);
     }
+  }
+  if (needs.guideContactOf) {
+    const u = await db.user.findFirst({ where: { guideId: needs.guideContactOf, peakContactId: { not: null } }, select: { peakContactId: true } });
+    snapshot.guideContactId = u?.peakContactId ?? null;
+    if (!u) reasons.push(`${needs.guideContactOf} is not linked to a PEAK contact — link the guide (Job Sheet › PEAK contact)`);
   }
   if (needs.receivingAccountId !== undefined) {
     const a = needs.receivingAccountId ? await db.upsellReceivingAccount.findUnique({ where: { id: needs.receivingAccountId } }) : null;

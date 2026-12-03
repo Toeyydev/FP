@@ -56,6 +56,7 @@ beforeEach(async () => {
   vi.stubEnv("UPSELL_ONSITE_TOUR_ENABLED", "1");
   vi.stubEnv("UPSELL_WALKIN_QR_ENABLED", "1");
   guide = { userId: (await seedGuide(G)).id, role: "GUIDE", guideId: G };
+  await prisma.user.update({ where: { id: guide.userId }, data: { peakContactId: "ct-guide-test" } }); // the hand-in journal is filed under the guide
   other = { userId: (await seedGuide(G2, { email: "g982@example.test" })).id, role: "GUIDE", guideId: G2 };
   admin = { userId: (await prisma.user.create({ data: { email: "admin-qr@example.test", displayName: "Admin Example", role: "ADMIN", state: "ACTIVE" } })).id, role: "ADMIN", guideId: null };
   for (const [id, name] of [[TOUR, "Invented Three Temples"], ["T-002", "Invented Three Temples PM"]]) await prisma.tour.upsert({ where: { id }, update: {}, create: { id, name, time: "08.00 AM" } });

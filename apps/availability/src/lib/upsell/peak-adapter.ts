@@ -36,7 +36,9 @@ export type UpsellPeakConfig = {
   receiptPayment?: { mode: "ACCOUNT_CODE" } | { mode: "PAYMENT_METHOD"; paymentMethodId: string };
   /** PEAK journal type for the hand-in clearing journal (verified on UAT). */
   clearingJournalTypeId: string;
-  /** The PEAK contact the clearing journal is filed under (PEAK requires one on a journal). */
+  /** A fallback PEAK contact for the clearing journal (PEAK requires one). Normally unset: the
+   *  journal is filed under the guide who handed the cash in (owner, 3 Dec 2026 — guests are
+   *  walk-in customers, so no shared contact is kept). */
   clearingContactId: string;
   /** Per receiving account (its PEAK payment method id): the bank account code and sub-id in PEAK. */
   receivingAccounts: Record<string, { accountCode: string; accountSubId: string }>;
@@ -67,7 +69,7 @@ type ClearingPayload = {
   reference: string; memo: string; settlementNo: string; jobRef: string | null; guideId: string; transferDate: string;
   description: string; totalSatang: number; saleRefs: string[];
 };
-type Snapshot = { accounts?: Record<string, { code: string }>; receivingAccount?: { peakPaymentMethodId: string } | null; taxProfile?: { vatRegistration?: string; peakDocumentKind?: string | null; status?: string } | null };
+type Snapshot = { guideContactId?: string | null; accounts?: Record<string, { code: string }>; receivingAccount?: { peakPaymentMethodId: string } | null; taxProfile?: { vatRegistration?: string; peakDocumentKind?: string | null; status?: string } | null };
 
 const refuse = (error: string): PeakPostResult => ({ ok: false, outcome: "REJECTED", error });
 const baht = (satang: number) => (satang / 100).toFixed(2);
@@ -81,7 +83,8 @@ export function clearingJournal(payload: unknown, snapshot: unknown, config: Ups
   if (!p.memo) return { error: "The hand-in code is missing" };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(p.transferDate ?? "")) return { error: "The transfer date is missing" };
   if (!config.clearingJournalTypeId) return { error: "Set the PEAK journal type for the hand-in clearing (PEAK_UPSELL_CONFIG.clearingJournalTypeId)" };
-  if (!config.clearingContactId) return { error: "Set the PEAK contact for the hand-in clearing (PEAK_UPSELL_CONFIG.clearingContactId)" };
+  const contactId = s.guideContactId || config.clearingContactId;
+  if (!contactId) return { error: `Link ${p.guideId ?? "the guide"} to a PEAK contact first — the hand-in journal is filed under the guide` };
   // The accounts are the ones frozen on the event when it was recorded — not today's mapping.
   const held = s.accounts?.[GUIDE_CASH_HELD]?.code;
   if (!held) return { error: `No PEAK account is mapped to guide cash held (${GUIDE_CASH_HELD})` };
@@ -95,7 +98,7 @@ export function clearingJournal(payload: unknown, snapshot: unknown, config: Ups
     journal: {
       issuedDate: p.transferDate!.replaceAll("-", ""),
       journalTypeId: config.clearingJournalTypeId,
-      contactId: config.clearingContactId,
+      contactId,
       reference: p.reference,
       description,
       journalEntries: [
