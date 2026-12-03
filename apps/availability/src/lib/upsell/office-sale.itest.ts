@@ -10,6 +10,7 @@ import { seedUpsellProducts } from "./catalog";
 import { addDays, bangkokToday } from "./products";
 import { UpsellSaleError, officeExtras, recordOfficeSale, recordRouteExtensionSale } from "./sales";
 import { routeExtensionCandidates } from "./guest-allocation";
+import { markMerged } from "@/test/upsell-allocation";
 import { handInView, prepareHandIn, setReceivingAccount, submitHandInSlips, uploadHandInSlip } from "./settlement";
 
 const TODAY = bangkokToday();
@@ -25,7 +26,7 @@ const seat = () => prisma.upsellProductVersion.findFirstOrThrow({ where: { produ
 
 async function job(date: string, opts: { report?: boolean; ota?: boolean } = {}) {
   await prisma.assignment.create({ data: { guideId: G, date, slotIdx: SLOT, tourId: TOUR, pax: 2 } });
-  if (opts.ota !== false) await prisma.booking.create({ data: { source: "bokun", externalId: `ext-${date}`, confirmationCode: `FX-${date}`, tourId: TOUR, date, slotIdx: SLOT, pax: 2, status: "ASSIGNED", customerName: "Invented Palace Guest", rateTitle: "Invented Grand Palace only (rate)" } });
+  if (opts.ota !== false) await markMerged(prisma, [(await prisma.booking.create({ data: { source: "bokun", externalId: `ext-${date}`, confirmationCode: `FX-${date}`, tourId: TOUR, date, slotIdx: SLOT, pax: 2, status: "ASSIGNED", customerName: "Invented Palace Guest", rateTitle: "Invented Grand Palace only (rate)" } })).id]);
   if (opts.report) await prisma.tourReport.create({ data: { guideId: G, date, slotIdx: SLOT, tourId: TOUR } });
   return (await prisma.jobSheet.create({ data: { guideId: G, date, slotIdx: SLOT, tourId: TOUR, bookings: opts.ota === false ? [] : [{ name: "Invented Palace Guest", bookingNo: `FX-${date}`, bookedPax: 2 }] } })).id;
 }

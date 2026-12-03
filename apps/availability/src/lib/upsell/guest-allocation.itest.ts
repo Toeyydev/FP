@@ -10,6 +10,7 @@ import { seedUpsellProducts } from "./catalog";
 import { addDays, bangkokToday } from "./products";
 import { UpsellSaleError, jobExtras, recordRouteExtensionSale } from "./sales";
 import { cashAckText, routeExtensionCandidates } from "./guest-allocation";
+import { markMerged } from "@/test/upsell-allocation";
 import { decideReversal, requestErrorReversal, errorAffirmationText } from "./settlement";
 
 const TODAY = bangkokToday();
@@ -33,8 +34,13 @@ async function sell(pick: [string, number][], over: Record<string, unknown> = {}
   return recordRouteExtensionSale(prisma, { requestKey: key(), jobSheetId: sheetId, productVersionId: v.id, guests: pick.reduce((n, [, k]) => n + k, 0), expectedUnitPriceSatang: v.unitPriceSatang,
     allocations, ...over }, g);
 }
-const booking = (n: string, ref: string, pax: number, product: string | null, rate: string | null, over: Record<string, unknown> = {}) =>
-  prisma.booking.create({ data: { source: "bokun", externalId: `ext-${ref}`, confirmationCode: ref, tourId: FULL, date: TODAY, slotIdx: SLOT, pax, status: "ASSIGNED", customerName: n, productName: product, rateTitle: rate, ...over } });
+// Each guest joined this full-temples job by รวมรอบ from the palace-only tour unless `merged: false`.
+const booking = async (n: string, ref: string, pax: number, product: string | null, rate: string | null, over: Record<string, unknown> = {}) => {
+  const { merged = true, ...data } = over;
+  const b = await prisma.booking.create({ data: { source: "bokun", externalId: `ext-${ref}`, confirmationCode: ref, tourId: FULL, date: TODAY, slotIdx: SLOT, pax, status: "ASSIGNED", customerName: n, productName: product, rateTitle: rate, ...data } });
+  if (merged) await markMerged(prisma, [b.id]);
+  return b;
+};
 
 beforeAll(requireTestDatabase);
 beforeEach(async () => {
@@ -72,6 +78,19 @@ describe("the guide's view: every booking, its original purchase as context, wha
       ["FX-0003", "Invented Grand Palace, Wat Pho & Wat Arun Tour", "Invented full tour (rate)", 2, "SELLABLE"],
     ].sort());
     expect(p.unlinked).toEqual([{ name: "Invented Typed Row", bookingNo: "TYPED-1", pax: 1 }]);
+  });
+
+  it("only guests merged in from the palace-only tour (รวมรอบ): the tour's own guests are not offered and cannot be sold", async () => {
+    const own = await booking("Invented Own Guest", "FX-0004", 2, "Invented Grand Palace, Wat Pho & Wat Arun Tour", "Invented full tour (rate)", { merged: false });
+    const fromFull = await booking("Invented Moved Guest", "FX-0005", 1, null, null, { merged: false });
+    await prisma.auditLog.create({ data: { action: "booking.moved", entityType: "Booking", entityId: fromFull.id, detail: { reason: "รวมรอบ", joined: { guideId: G, tourId: FULL }, fromTourId: "T-002" } } });
+    const refs = (await rows()).map((r) => r.bookingRef);
+    expect(refs).toEqual(expect.arrayContaining(["FX-0001", "FX-0002", "FX-0003"]));
+    expect(refs).not.toContain("FX-0004");
+    expect(refs).not.toContain("FX-0005");
+    const c = await routeExtensionCandidates(prisma, (await prisma.jobSheet.findUniqueOrThrow({ where: { id: jobId } })), (await version()).productId);
+    expect(c.unlinked.map((u) => u.bookingNo)).toEqual(["TYPED-1"]);
+    expect(await code(sell([[own.id, 1]]))).not.toBe("OK");
   });
 });
 

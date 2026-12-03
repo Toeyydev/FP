@@ -65,7 +65,7 @@ export function isChannelProductName(name?: string | null): boolean {
 // tour regardless of time, so a booking that lands on the 14:00 slot must be corrected to
 // the palace-only tour. Every other slot's mapping is left exactly as resolved.
 const COMBINED_PALACE_TOUR_IDS = new Set(["T-001", "T-002"]);
-const PALACE_ONLY_TOUR_ID = "T-005";
+export const PALACE_ONLY_TOUR_ID = "T-005";
 const SLOT_1400 = SLOT_TIMES.indexOf("14:00");
 //
 // And the other way (owner, 2026-10-25): the palace-only tour runs ONLY at 14:00. A booking

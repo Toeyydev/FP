@@ -9,6 +9,7 @@ export async function chooseGuests(db: PrismaClient, jobSheetId: string, product
   const sheet = await db.jobSheet.findUnique({ where: { id: jobSheetId } });
   const ver = await db.upsellProductVersion.findUnique({ where: { id: productVersionId }, include: { product: true } });
   if (!sheet || !ver) return {};
+  await markMerged(db, (await db.booking.findMany({ where: { date: sheet.date, slotIdx: sheet.slotIdx }, select: { id: true } })).map((b) => b.id));
   const c = await routeExtensionCandidates(db, sheet, ver.productId);
   let left = guests;
   const allocations: { bookingId: string; guests: number; fingerprint: string }[] = [];
@@ -28,4 +29,13 @@ export async function fixtureAllocations(db: PrismaClient, jobSheetId: string, g
   if (!b || (b.pax ?? 0) < guests) b = await db.booking.create({ data: { source: "manual", externalId: `fixture-${Math.random().toString(36).slice(2)}`, tourId: sheet.tourId, date: sheet.date, slotIdx: sheet.slotIdx, pax: Math.max(guests, 6), status: "ASSIGNED", customerName: "Invented Fixture Guest" } });
   return { create: [{ bookingId: b.id, guests, bookingRef: "", bookingPaxAtSale: b.pax ?? guests, source: "manual", packageKey: "", packageName: "", rateKey: "", rateName: "",
     cashAckText: "ยืนยันเก็บเงินแล้ว (test fixture)", cashAckById: "fixture", cashAckAt: new Date() }] };
+}
+
+/** As รวมรอบ records it: these bookings joined this tour from the palace-only tour (T-005), so
+ *  their guests may buy the Route Extension (owner, 3 Dec 2026). Once per booking. */
+export async function markMerged(db: PrismaClient, bookingIds: string[]) {
+  const done = new Set((await db.auditLog.findMany({ where: { action: "booking.moved", entityId: { in: bookingIds } }, select: { entityId: true } })).map((a) => a.entityId));
+  const todo = bookingIds.filter((id) => !done.has(id));
+  if (todo.length) await db.auditLog.createMany({ data: todo.map((id) => ({ action: "booking.moved", entityType: "Booking", entityId: id, actorRole: "TEST",
+    detail: { reason: "รวมรอบ", joined: { guideId: "test", tourId: "T-001" }, fromTourId: "T-005", pinned: true } })) });
 }

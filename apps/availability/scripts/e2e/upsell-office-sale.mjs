@@ -88,7 +88,8 @@ async function seed() {
   // A tour three days ago, report sent: a guest who booked the palace only paid the guide ฿200 for
   // the 2 temples, and the guide told the office instead of pressing Sell.
   await prisma.assignment.create({ data: { guideId: GUIDE_ID, date: PAST, slotIdx: SLOT, tourId: TOUR, pax: 2 } });
-  await prisma.booking.create({ data: { source: "bokun", externalId: "e2e-office-a", confirmationCode: "INV-OFFICE-1", tourId: TOUR, date: PAST, slotIdx: SLOT, pax: 2, status: "ASSIGNED", customerName: "Invented Guest P", rateTitle: "Invented Grand Palace only (rate)" } });
+  const merged = await prisma.booking.create({ data: { source: "bokun", externalId: "e2e-office-a", confirmationCode: "INV-OFFICE-1", tourId: TOUR, date: PAST, slotIdx: SLOT, pax: 2, status: "ASSIGNED", customerName: "Invented Guest P", rateTitle: "Invented Grand Palace only (rate)" } });
+  await prisma.auditLog.create({ data: { action: "booking.moved", entityType: "Booking", entityId: merged.id, detail: { reason: "รวมรอบ", joined: { guideId: GUIDE_ID, tourId: TOUR }, fromTourId: "T-005" } } }); // joined from the palace-only tour
   await prisma.tourReport.create({ data: { guideId: GUIDE_ID, date: PAST, slotIdx: SLOT, tourId: TOUR } });
   return prisma.jobSheet.create({ data: { guideId: GUIDE_ID, date: PAST, slotIdx: SLOT, tourId: TOUR, bookings: [{ name: "Invented Guest P", bookingNo: "INV-OFFICE-1", bookedPax: 2 }] } });
 }
