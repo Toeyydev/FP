@@ -186,6 +186,7 @@ try {
   check("the office is told the guide transfers with ref = the Sale Ref, and uploads the slip", !!sale && done.includes(`with ref ${sale.saleNo}`) && /uploads the slip/.test(done), done);
   await desk.waitForSelector(".js-extras-sale", { timeout: 10000 });
   check("the Job Sheet now lists the sale", (await text(desk, ".js-extras-sales")).includes(sale?.saleNo ?? "missing"));
+  check("the sale names the guest it was for", (await text(desk, ".js-extras-sale-guest")) === "Invented Guest P");
   const audit = await prisma.auditLog.findFirst({ where: { action: "upsell.sale.recorded_by_office" } });
   check("audit: who, for which guide, why, the cash date", audit?.actorId === admin.id && audit.detail?.forGuideId === GUIDE_ID && /told us by LINE/.test(audit.detail?.reason ?? "") && audit.detail?.receivedOn === PAST);
   await shot(desk, "recorded-1280");

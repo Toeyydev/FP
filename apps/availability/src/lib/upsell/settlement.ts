@@ -91,13 +91,18 @@ export async function handInView(db: Db, guideId: string, jobSheetId: string) {
     db.jobSheet.findUnique({ where: { id: jobSheetId }, select: { ref: true } }),
   ]);
   const coverage = covered(sales);
+  // Who each sale was for (the booking's guest name), so staff see it on the Job Sheet. Read only;
+  // kept off `coverage`, which is stored with a hand-in.
+  const allocs = sales.length ? await db.upsellSaleAllocation.findMany({ where: { sale: { saleNo: { in: sales.map((x) => x.saleNo) } } }, orderBy: { createdAt: "asc" },
+    select: { sale: { select: { saleNo: true } }, booking: { select: { customerName: true } } } }) : [];
+  const namesOf = (saleNo: string) => [...new Set(allocs.filter((a) => a.sale.saleNo === saleNo).map((a) => a.booking.customerName?.trim()).filter((n): n is string => !!n))];
   // Read only: a GET never makes a hand-in code — prepareHandIn does, once.
   return {
     heldSatang: held, toRemitSatang: held,
     status: settlement?.status ?? "NOT_SENT", settlementNo: settlement?.settlementNo ?? null, submissionNo: settlement?.submissionNo ?? 0,
     memo: settlement ? bankMemo(settlement.settlementNo) : null, jobRef: job?.ref ?? null, coverage,
     // Every sale on the job whose cash this guide took, handed in or not — the record staff read.
-    sales,
+    sales: sales.map((x) => ({ ...x, guestNames: namesOf(x.saleNo) })),
     returnedReason: settlement?.returnedReason ?? null,
     receivingAccount: account ? { id: account.id, version: account.version, label: account.label, display: account.accountDisplay } : null,
     transfers: (settlement?.transfers ?? []).map((t) => ({ id: t.id, seq: t.seq, amountSatang: t.amountSatang, transferredAt: t.transferredAt.toISOString(), transferDate: t.transferDate, bankRef: t.bankRef, hasSlip: !!(t.slipUrl || t.evidenceId), toAccount: t.receivingAccountDisplay, status: t.status, withdrawnReason: t.withdrawnReason })),
