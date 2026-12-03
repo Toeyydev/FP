@@ -4,6 +4,11 @@
 // claimed as proof. Pressing the button is the cash-received acknowledgement: its exact words, who
 // and when are kept with each allocation. A booking's guests can have the extra only once.
 //
+// Who may buy it (owner, 3 Dec 2026): only palace-only guests — on the palace-only tour (T-005)
+// itself, or merged into the combined tour by รวมรอบ from it. The combined tour's own guests
+// already have Wat Pho and Wat Arun. The merge is the join's booking.moved record
+// (detail.joined, detail.fromTourId).
+//
 // Which bookings are this guide's: the conservative rule automatic writes use
 // (lib/sheet-bookings attributableBookings): live, this job's tour, not on a co-guide's sheet,
 // and on a departure with several guides only the bookings tagged to this guide.
@@ -14,7 +19,7 @@
 
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { productKey } from "@/lib/bookings";
+import { PALACE_ONLY_TOUR_ID, productKey } from "@/lib/bookings";
 import { attributableBookings, sheetRefs } from "@/lib/sheet-bookings";
 import { bookingRef } from "@/lib/booking-ref";
 
@@ -57,7 +62,9 @@ export async function routeExtensionCandidates(db: Db, sheet: { id: string; guid
     db.assignment.count({ where: { date: sheet.date, slotIdx: sheet.slotIdx } }),
     db.jobSheet.findMany({ where: { date: sheet.date, slotIdx: sheet.slotIdx, NOT: { guideId: sheet.guideId } }, select: { bookings: true } }),
   ]);
-  const mine = attributableBookings(atSlot, sheet.guideId, { tourId: sheet.tourId, guidesAtSlot, otherSheetRefs: sheetRefs(otherSheets) }).filter((b) => LIVE.includes(b.status));
+  const onJob = attributableBookings(atSlot, sheet.guideId, { tourId: sheet.tourId, guidesAtSlot, otherSheetRefs: sheetRefs(otherSheets) }).filter((b) => LIVE.includes(b.status));
+  const merged = await mergedFromPalaceOnly(db, onJob.map((b) => b.id));
+  const mine = onJob.filter((b) => b.tourId === PALACE_ONLY_TOUR_ID || merged.has(b.id));
   const ids = mine.map((b) => b.id);
   const used = new Map<string, number>();
   for (const a of ids.length ? await db.upsellSaleAllocation.findMany({ where: { bookingId: { in: ids }, status: "ACTIVE", sale: { productVersion: { productId } } }, select: { bookingId: true, guests: true } }) : []) {
@@ -76,7 +83,7 @@ export async function routeExtensionCandidates(db: Db, sheet: { id: string; guid
   });
 
   // Job-sheet rows with no booking behind them (typed by hand, imported): never matched by name.
-  const refs = new Set(mine.map((b) => bookingRef(b.externalRef, b.confirmationCode)).filter(Boolean));
+  const refs = new Set(onJob.map((b) => bookingRef(b.externalRef, b.confirmationCode)).filter(Boolean));
   const sheetRows = (Array.isArray(sheet.bookings) ? sheet.bookings : []) as { name?: string; bookingNo?: string; bookedPax?: number | null; status?: string }[];
   const unlinked = sheetRows.filter((r) => !/cancel/i.test(r.status ?? "") && !refs.has((r.bookingNo ?? "").trim())).map((r) => ({ name: r.name ?? "", bookingNo: r.bookingNo ?? "", pax: r.bookedPax ?? 0 }));
 
@@ -85,6 +92,16 @@ export async function routeExtensionCandidates(db: Db, sheet: { id: string; guid
   const legacyGuests = legacy._sum.guests ?? 0;
   const jobRemaining = Math.max(0, rows.reduce((n, r) => n + r.remaining, 0) - legacyGuests);
   return { rows, unlinked, legacyGuests, jobRemaining };
+}
+
+/** The bookings, of these, that a รวมรอบ join ever brought in from the palace-only tour. */
+export async function mergedFromPalaceOnly(db: Db, bookingIds: string[]): Promise<Set<string>> {
+  if (!bookingIds.length) return new Set();
+  const moves = await db.auditLog.findMany({ where: { action: "booking.moved", entityType: "Booking", entityId: { in: bookingIds } }, select: { entityId: true, detail: true } });
+  return new Set(moves.filter((m) => {
+    const d = (m.detail ?? {}) as { joined?: unknown; fromTourId?: unknown };
+    return !!d.joined && d.fromTourId === PALACE_ONLY_TOUR_ID;
+  }).map((m) => m.entityId as string));
 }
 
 export type AllocationRequest = { bookingId: string; guests: number; fingerprint: string };
