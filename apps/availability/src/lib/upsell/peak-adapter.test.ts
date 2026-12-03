@@ -41,6 +41,13 @@ describe("clearingJournal", () => {
     const r = clearingJournal(PAYLOAD, snap, cfg as UpsellPeakConfig);
     expect("error" in r && r.error).toContain(msg);
   });
+  it("is filed under the guide's PEAK contact when the event froze one (owner, 3 Dec 2026), with no shared contact set", () => {
+    const r = clearingJournal(PAYLOAD, { ...SNAPSHOT, guideContactId: "ct-guide" }, { ...CONFIG, clearingContactId: "" });
+    if (!("journal" in r)) throw new Error(r.error);
+    expect(r.journal.contactId).toBe("ct-guide");
+    const both = clearingJournal(PAYLOAD, { ...SNAPSHOT, guideContactId: "ct-guide" }, CONFIG);
+    expect("journal" in both && both.journal.contactId).toBe("ct-guide");
+  });
   it("refuses a reference longer than PEAK allows and a missing amount", () => {
     expect("error" in clearingJournal({ ...PAYLOAD, reference: "X".repeat(33) }, SNAPSHOT, CONFIG)).toBe(true);
     expect("error" in clearingJournal({ ...PAYLOAD, totalSatang: 0 }, SNAPSHOT, CONFIG)).toBe(true);

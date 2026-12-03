@@ -64,6 +64,7 @@ beforeEach(async () => {
   vi.stubEnv("UPSELL_ENABLED", "1");
   vi.stubEnv("UPSELL_ROUTE_EXTENSION_ENABLED", "1");
   guide = { userId: (await seedGuide(G)).id, guideId: G };
+  await prisma.user.update({ where: { id: guide.userId }, data: { peakContactId: "ct-guide-test" } }); // the hand-in journal is filed under the guide
   guide2 = { userId: (await seedGuide(G2, { email: "g962@example.test" })).id, guideId: G2 };
   for (const [id, name] of [[TOUR, "Invented Palace Tour"], ["T-001", "Invented Three Temples"], ["T-002", "Invented Three Temples PM"]]) {
     await prisma.tour.upsert({ where: { id }, update: {}, create: { id, name, time: "14.00 PM" } });
@@ -715,6 +716,26 @@ describe("PR4-P automatic sync: business action → worker → PEAK, no Admin se
     expect(docs.map((d) => d.kind)).toEqual(["RECEIPT", "RECEIPT", "JOURNAL"]);
     expect(docs.slice(0, 2).map((d) => d.reference)).toEqual(receipts.map((r) => (r.payload as { reference: string }).reference));
     expect((docs[0].body as { taxStatus: number; isTaxInvoice: number }).taxStatus).toBe(2);
+    // The hand-in journal is filed under the guide's own PEAK contact, not a shared one (owner, 3 Dec 2026).
+    expect((docs[2].body as { contactId: string }).contactId).toBe("ct-guide-test");
+  });
+
+  it("a guide not linked to a PEAK contact: the clearing waits, then goes once the guide is linked", async () => {
+    vi.stubEnv("UPSELL_PEAK_AUTO_SYNC", "1");
+    await prisma.user.update({ where: { id: guide.userId }, data: { peakContactId: null } });
+    await ready(); await configured();
+    const t = (await transfer(80000, "KB-7731-0309")).transfer;
+    const sub = await submitHandIn(prisma, guide, { jobSheetId: jobId, transferIds: [t.id] });
+    await confirmHandIn(prisma, admin, { settlementId: sub.settlement.id, submissionNo: 1, transferIds: [t.id] });
+    const { docs, adapter } = fakePeak();
+    await syncUpsellPeakBatch(prisma, adapter); await syncUpsellPeakBatch(prisma, adapter);
+    const waiting = await prisma.upsellPeakEvent.findFirstOrThrow({ where: { eventKind: "BANK_CLEARING" } });
+    expect(waiting.status).toBe("BLOCKED");
+    expect(waiting.blockedReasons.join(" ")).toMatch(/not linked to a PEAK contact/);
+    await prisma.user.update({ where: { id: guide.userId }, data: { peakContactId: "ct-linked-later" } });
+    await syncUpsellPeakBatch(prisma, adapter); await syncUpsellPeakBatch(prisma, adapter);
+    expect(await prisma.upsellPeakEvent.findUniqueOrThrow({ where: { id: waiting.id } })).toMatchObject({ status: "POSTED" });
+    expect((docs.find((d) => d.kind === "JOURNAL")!.body as { contactId: string }).contactId).toBe("ct-linked-later");
   });
 
   it("the clearing is shown waiting while a receipt it depends on is not in PEAK", async () => {

@@ -303,7 +303,8 @@ export async function confirmHandIn(db: Db, admin: Admin, input: { settlementId:
           description: `Extras hand-in ${s.settlementNo} · ${jobRefNow ?? "job"} · ${s.guideId} · ${(sub.coverage as { saleNo: string }[]).map((c) => c.saleNo).join(", ")}`.slice(0, 250),
           receivingAccountId: accountId, receivingAccountKey: lines[0].receivingAccountKey, totalSatang: lines.reduce((n, t) => n + t.amountSatang, 0),
           lines: lines.map((t) => ({ transferId: t.id, bankTransactionId: txOf.get(t.id), amountSatang: t.amountSatang, transferredAt: t.transferredAt.toISOString(), bankRef: t.bankRef })) },
-        needs: { guideCashHeld: true, receivingAccountId: accountId },
+        // Filed under the guide's PEAK contact (owner, 3 Dec 2026) — waits until the guide is linked.
+        needs: { guideCashHeld: true, receivingAccountId: accountId, guideContactOf: s.guideId },
         bankTransactionIds: [...new Set(lines.map((t) => txOf.get(t.id)!))],
       });
     }
