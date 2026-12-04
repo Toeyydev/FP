@@ -164,3 +164,39 @@ export function keepSettledRows<T extends SheetRow>(before: readonly T[], after:
 
 /** Does any row carry a settlement? A writer that would replace the rows wholesale must refuse. */
 export const hasSettledRows = (rows: readonly SheetRow[] | null | undefined) => (rows ?? []).some((r) => !!r.advanceSettlement);
+
+/**
+ * Whether the live settlements of one job sheet together claim any row more than once — the
+ * one thing that would make posting each of them as its own PEAK journal book a cost twice.
+ * A job can be settled by several advances, and by one advance more than once (lib/advances/
+ * auto); each is its own journal. What must hold across them: a row settled whole is settled
+ * by one entry only, and the parts of a pooled row add up to no more than the row. Null when
+ * they are consistent; a reason when not, or when an entry is too old to carry its lines.
+ * Pure.
+ */
+export function overlappingSettlements(entries: readonly { id: string; snapshot: unknown }[]): string | null {
+  const whole = new Map<string, number>();
+  const parts = new Map<string, { sum: number; row: number | null }>();
+  for (const e of entries) {
+    const lines = (e.snapshot as { lines?: SnapshotLine[] } | null)?.lines;
+    if (!Array.isArray(lines) || !lines.length) return `Settlement ${e.id} does not list its rows — the job's settlements need an accounting review before posting`;
+    for (const l of lines) {
+      if (!l || typeof l.identity !== "string" || !Number.isSafeInteger(l.amountSatang)) return `Settlement ${e.id} has a line without its row — the job's settlements need an accounting review before posting`;
+      if (l.pooled) {
+        const p = parts.get(l.identity) ?? { sum: 0, row: null };
+        p.sum += l.amountSatang;
+        if (Number.isSafeInteger(l.rowAmountSatang)) p.row = l.rowAmountSatang!;
+        parts.set(l.identity, p);
+      } else whole.set(l.identity, (whole.get(l.identity) ?? 0) + 1);
+    }
+  }
+  for (const [identity, count] of whole) {
+    const what = identity.split("|")[0] || "a row";
+    if (count > 1) return `"${what}" is settled whole by ${count} settlements of this job — reverse the extra one before posting`;
+    if (parts.has(identity)) return `"${what}" is settled whole and in parts on this job — reverse one before posting`;
+  }
+  for (const [identity, p] of parts) {
+    if (p.row === null || p.sum > p.row) return `The parts of "${identity.split("|")[0] || "a row"}" settled on this job come to more than the row — reverse the extra part before posting`;
+  }
+  return null;
+}
