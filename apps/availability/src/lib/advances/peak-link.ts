@@ -260,11 +260,17 @@ async function ledgerProblems(prisma: PrismaClient, advanceIds: string[]): Promi
   });
 }
 
-/** The live settlement of this advance on this job sheet, if there is one. */
-async function liveSettlement(prisma: PrismaClient, advanceId: string, jobSheetId: string) {
-  return prisma.guideAdvanceEntry.findFirst({
-    where: { advanceId, sourceType: "JOB_SHEET", sourceId: jobSheetId, type: "EXPENSE_SETTLEMENT", reversedByEntryId: null },
+/**
+ * The live settlement of this advance on this job sheet that the request means. An advance can
+ * settle a sheet more than once (lib/advances/auto); then the request must name the entry —
+ * `ambiguous` says it did not, rather than guessing one.
+ */
+async function liveSettlement(prisma: PrismaClient, advanceId: string, jobSheetId: string, entryId?: string | null) {
+  const live = await prisma.guideAdvanceEntry.findMany({
+    where: { advanceId, sourceType: "JOB_SHEET", sourceId: jobSheetId, type: "EXPENSE_SETTLEMENT", reversedByEntryId: null }, orderBy: { createdAt: "asc" },
   });
+  if (entryId) return { entry: live.find((e) => e.id === entryId) ?? null, ambiguous: false };
+  return { entry: live.length === 1 ? live[0] : null, ambiguous: live.length > 1 };
 }
 
 /** What this event is, what it must amount to, and who it is for. Reads only. */
@@ -326,9 +332,11 @@ async function describeEvent(prisma: PrismaClient, req: LinkRequest): Promise<Ch
   if (sheet.guideId !== a.guideId) return fail(409, "That job sheet belongs to another guide");
   if (sheet.date !== a.date || sheet.slotIdx !== a.slotIdx) return fail(409, `${a.advanceNo} was not issued for ${sheet.ref ?? "this job"}`);
   if (sheet.approvalStatus !== "APPROVED") return fail(409, "Approve the job sheet before linking its settlement to PEAK");
-  const entry = await liveSettlement(prisma, a.id, sheet.id);
+  const found = await liveSettlement(prisma, a.id, sheet.id, req.entryId);
+  if (found.ambiguous) return fail(409, `${a.advanceNo} settled ${sheet.ref ?? "this job sheet"} more than once — choose which settlement this PEAK document carries`);
+  const entry = found.entry;
+  if (!entry && req.entryId) return fail(409, "That is not a live settlement for this advance and job — reload the page");
   if (!entry) return fail(409, `${sheet.ref ?? "This job sheet"} has no live settlement against ${a.advanceNo} — settle the rows first (on the advance card); linking never writes a settlement`);
-  if (req.entryId && req.entryId !== entry.id) return fail(409, "That is not the live settlement for this advance and job — reload the page");
   // Already recorded as carried by the job's guide-payment document: a link to another PEAK
   // document would be a second claim on the same cost.
   const closed = await prisma.advancePeakSync.findUnique({ where: { id: `EXPENSE:${entry.id}` }, select: { status: true, documentNo: true, error: true } });
@@ -560,7 +568,7 @@ type ExistingLink = { documentNo: string; documentType: string; sourceId: string
 /** The link this event already has, if any. A settlement is identified by its live ledger entry. */
 async function findExistingLink(prisma: PrismaClient, req: LinkRequest): Promise<ExistingLink | null> {
   let sourceId: string | null;
-  if (req.kind === "EXPENSE") sourceId = (await liveSettlement(prisma, req.advanceId, req.jobSheetId))?.id ?? null;
+  if (req.kind === "EXPENSE") sourceId = (await liveSettlement(prisma, req.advanceId, req.jobSheetId, req.entryId)).entry?.id ?? null;
   else sourceId = req.kind === "RETURN" ? req.receiptId : req.advanceId;
   if (!sourceId) return null;
   const link = await peakLinkFor(prisma, req.kind, sourceId);

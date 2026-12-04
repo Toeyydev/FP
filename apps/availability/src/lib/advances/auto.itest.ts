@@ -25,7 +25,7 @@ import { autoSettleSheet, settleableRows } from "./auto";
 import { summariesFor } from "./summaries";
 import { POST as APPROVE } from "@/app/api/jobsheet/approve/route";
 import { POST as VERIFY } from "@/app/api/advances/returns/[id]/verify/route";
-import type { SheetRow } from "./settlement";
+import { overlappingSettlements, type SheetRow } from "./settlement";
 
 const G = "G-941", DATE = "2099-10-12", JOBNO = "FOLK-TEST-AUTO-01";
 const KEY = { guideId: G, date: DATE, slotIdx: 0 };
@@ -286,6 +286,32 @@ describe("a job's transfers as one pot (pooled rows, lib/advances/pool)", () => 
     expect(row.advanceSettlement?.advanceNo).toBe(a2.advanceNo);
     expect(await summaryOf(a1.id)).toMatchObject({ outstanding: 100000 });
     expect(await summaryOf(a2.id)).toMatchObject({ outstanding: 0 });
+  });
+  it("an advance that settled one row before settles again for a pooled row the earlier transfers could not cover — a second entry; nothing to return", async () => {
+    const a1 = await seedAdvance(1000), a2 = await seedAdvance(1000), a3 = await seedAdvance(2000);
+    // First approval: only Wat Arun is linked (to the third transfer); the other tickets were
+    // tied to the first transfer, which could not hold them, so nothing settled them.
+    await seedSheet([advanceRow("Grand Palace (example)", 500, 4, { advanceId: a1.id }), advanceRow("Wat Pho (example)", 300, 4, { advanceId: a1.id }), advanceRow("Wat Arun (example)", 200, 4, { advanceId: a3.id })]);
+    await prisma.jobSheet.update({ where: sheetKey, data: { approvalStatus: "APPROVED" } });
+    expect((await autoSettleSheet(prisma, KEY, admin)).find((x) => x.advanceNo === a3.advanceNo)).toMatchObject({ ok: true, amount: 800 });
+    // Re-saved since: the two tickets are now paid from the job's pot (as lib/advances/link does on a save).
+    const rows = (await rowsNow()).map((r, i) => (i < 2 ? { ...r, advanceId: undefined, advancePool: true, advanceSettlement: undefined } : r));
+    await prisma.jobSheet.update({ where: sheetKey, data: { expenses: rows as unknown as Prisma.InputJsonValue } });
+    // The first transfer's 1,000 settled nothing yet: its rows were never settleable as linked.
+    const res = await autoSettleSheet(prisma, KEY, admin, "jobsheet.save");
+    expect(res).toEqual([
+      { advanceNo: a1.advanceNo, ok: true, amount: 1000, rows: 1, reasons: [] },
+      { advanceNo: a2.advanceNo, ok: true, amount: 1000, rows: 1, reasons: [] },
+      { advanceNo: a3.advanceNo, ok: true, amount: 1200, rows: 1, reasons: [] },
+    ]);
+    for (const a of [a1, a2, a3]) expect(await summaryOf(a.id)).toMatchObject({ outstanding: 0, status: "SETTLED", driftSatang: 0 });
+    const entries = await settlements();
+    expect(entries.filter((e) => e.advanceId === a3.id).map((e) => e.amountSatang)).toEqual([80000, 120000]);
+    // Each is its own journal; together they claim every row once.
+    expect(overlappingSettlements(entries)).toBeNull();
+    // Saving again settles nothing more.
+    expect(await autoSettleSheet(prisma, KEY, admin, "jobsheet.save")).toEqual([]);
+    expect(await settlements()).toHaveLength(4);
   });
   it("an old row nobody marked as pooled is never swept in", async () => {
     await seedAdvance(1000); await seedAdvance(1000);

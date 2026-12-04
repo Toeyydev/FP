@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planPool, remainingSatang, type PoolRow } from "./pool";
-import { checkSettlementLines, markSettled, unmarkSettled, type SheetRow } from "./settlement";
+import { checkSettlementLines, markSettled, overlappingSettlements, unmarkSettled, type SheetRow } from "./settlement";
 import { advanceGap } from "./coverage";
 import { financialIdentity } from "@/lib/protected-expense-fields";
 
@@ -89,5 +89,22 @@ describe("coverage of pooled rows (the payment hold)", () => {
   it("a meal advance does not cover pooled tickets", () => {
     const gap = advanceGap(rows, [...live.slice(0, 2), { id: "m", amount: 5000, allowedCategories: ["meal"] }]);
     expect(gap).toMatchObject({ excess: 2000 });
+  });
+});
+
+describe("overlappingSettlements — a job's settlements, each posted as its own journal", () => {
+  const whole = (identity: string, amountSatang: number) => ({ index: 0, identity, category: "entrance", amountSatang, advanceId: "a", description: identity });
+  const part = (identity: string, amountSatang: number, rowAmountSatang: number) => ({ ...whole(identity, amountSatang), pooled: true as const, rowAmountSatang });
+  const entry = (id: string, lines: unknown[]) => ({ id, snapshot: { lines } });
+  it("several settlements that claim every row once are fine", () => {
+    expect(overlappingSettlements([entry("e1", [part("Palace|x", 100000, 200000)]), entry("e2", [part("Palace|x", 100000, 200000)]), entry("e3", [whole("Arun|x", 80000)]), entry("e4", [part("Pho|x", 120000, 120000)])])).toBeNull();
+  });
+  it("a row settled whole twice, whole and in parts, or parts over the row: refused", () => {
+    expect(overlappingSettlements([entry("e1", [whole("Arun|x", 80000)]), entry("e2", [whole("Arun|x", 80000)])])).toMatch(/settled whole by 2/);
+    expect(overlappingSettlements([entry("e1", [whole("Arun|x", 80000)]), entry("e2", [part("Arun|x", 80000, 80000)])])).toMatch(/whole and in parts/);
+    expect(overlappingSettlements([entry("e1", [part("Pho|x", 100000, 120000)]), entry("e2", [part("Pho|x", 100000, 120000)])])).toMatch(/more than the row/);
+  });
+  it("an old settlement without its lines is left for an accounting review", () => {
+    expect(overlappingSettlements([{ id: "e1", snapshot: { rows: [{ amount: 100 }] } }])).toMatch(/accounting review/);
   });
 });

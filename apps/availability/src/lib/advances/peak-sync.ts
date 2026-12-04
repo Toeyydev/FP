@@ -5,6 +5,7 @@ import { advanceJournal, type AdvancePeakConfig, type JournalSource } from "./pe
 import { advanceWritesFrozen, existingPeakLinksEnabled } from "./freeze";
 import { localSwitches, readServiceReport, workerMayPost } from "@/lib/peak-switches";
 import { amountsByAccount, expenseAccountsFrom, settlementLines } from "./expense-accounts";
+import { overlappingSettlements } from "./settlement";
 
 // Explicit configuration is shared by web and worker. Never infer bank IDs or journal
 // type numbers from a label. Only the deployment owner can enable automatic posting.
@@ -64,8 +65,11 @@ async function sourceFor(db: PrismaClient, kind: string, id: string, config: Adv
     if (issued?.status !== "POSTED" && !e.advance.peakDocumentNo && !e.advance.peakRef) throw new Error("Sync or reconcile the original advance first");
     const sheet = await db.jobSheet.findUniqueOrThrow({ where: { id: e.sourceId } });
     if (sheet.approvalStatus !== "APPROVED") throw new Error("Job sheet must remain approved before posting");
-    const siblings = await db.guideAdvanceEntry.count({ where: { sourceId: e.sourceId, type: "EXPENSE_SETTLEMENT", reversedByEntryId: null } });
-    if (siblings !== 1) throw new Error("Multiple settlements on this job need consolidated accounting review");
+    // A job settled by several advances (its transfers as one pot), or by one advance more than
+    // once, posts one journal per settlement — so long as no row is claimed twice across them.
+    const siblings = await db.guideAdvanceEntry.findMany({ where: { sourceType: e.sourceType, sourceId: e.sourceId, type: "EXPENSE_SETTLEMENT", reversedByEntryId: null }, select: { id: true, snapshot: true } });
+    const overlap = overlappingSettlements(siblings);
+    if (overlap) throw new Error(overlap);
     // The settlement's explicit lines are the only amounts (lib/advances/expense-accounts);
     // the older `rows` copy is never posted, and each line books to its category's mapped account.
     const lines = settlementLines(e, e.advance);
