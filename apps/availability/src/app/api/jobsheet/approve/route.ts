@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { autoSettleSheet } from "@/lib/advances/auto";
+import { prepareFoodTourAdvance } from "@/lib/advances/food-tour";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
@@ -63,6 +64,10 @@ export async function POST(req: NextRequest) {
   // follows by itself (lib/advances/auto). Whatever the ledger refuses is reported and
   // left for a person — it never undoes the approval. Done before the sheet is re-read
   // below, because settling marks rows and moves the sheet's version.
+  // A food tour: its food rows are paid from the job's advance (lib/advances/food-tour) —
+  // recorded first, so the settlement below clears them and the advance shows what is left.
+  const advanceActor = { actorId: session!.user!.id ?? null, actorRole: session!.user!.role ?? null };
+  const foodTour = nowApproved && !isApproved(existing.approvalStatus) ? await prepareFoodTourAdvance(prisma, { guideId, date, slotIdx }, advanceActor) : null;
   const advanceSettled = nowApproved && !isApproved(existing.approvalStatus)
     ? await autoSettleSheet(prisma, { guideId, date, slotIdx }, { actorId: session!.user!.id ?? null, actorRole: session!.user!.role ?? null })
     : [];
@@ -88,5 +93,5 @@ export async function POST(req: NextRequest) {
   });
   // Certificate numbers are for admins (certificate-signature-admin-only): an operator's
   // approval leaves a draft in the admin's queue and is told nothing about it.
-  return NextResponse.json({ ok: true, ...sheet, advanceSettled, ...(isAdmin(session!.user!.role) ? { certificates } : {}) });
+  return NextResponse.json({ ok: true, ...sheet, advanceSettled, ...(foodTour ? { foodTour } : {}), ...(isAdmin(session!.user!.role) ? { certificates } : {}) });
 }

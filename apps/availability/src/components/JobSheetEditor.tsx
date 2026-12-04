@@ -762,9 +762,12 @@ export default function JobSheetEditor() {
     const auto = (Array.isArray(d.advanceSettled) ? d.advanceSettled : []) as { advanceNo: string; ok: boolean; amount: number; reasons: string[] }[];
     const settledNote = auto.filter((x) => x.ok).map((x) => `${thb(x.amount)} settled against ${x.advanceNo}`).join(" · ");
     const refusedNote = auto.filter((x) => !x.ok).map((x) => `${x.advanceNo || "Advance"} not settled: ${x.reasons[0] ?? "see Advances"}`).join(" · ");
+    // A food tour: approval records the food rows as paid from the advance (lib/advances/food-tour).
+    const food = d.foodTour as { advanceNo: string | null; rows: number; amount: number; reasons: string[] } | undefined;
+    const foodNote = !food ? "" : food.reasons.length ? `Food rows left for you: ${food.reasons[0]}` : food.rows ? `Food ${thb(food.amount)} recorded as paid from ${food.advanceNo}` : "";
     const certs = (Array.isArray(d.certificates) ? d.certificates : []) as { certificateNo: string | null; status: string; stopped: string | null }[];
     const certNote = certs.map((c) => c.stopped ? `Certificate not finished: ${c.stopped}` : c.status === "READY_TO_ATTEST" ? `Certificate ${c.certificateNo} is ready to certify` : `Certificate ${c.certificateNo} issued`).join(" · ");
-    setMsg(isApproved(d.approvalStatus) ? ["Approved ✓", settledNote, refusedNote, certNote].filter(Boolean).join(" — ") : "Approval removed");
+    setMsg(isApproved(d.approvalStatus) ? ["Approved ✓", foodNote, settledNote, refusedNote, certNote].filter(Boolean).join(" — ") : "Approval removed");
     // PEAK readiness is computed SERVER-side and one of its reasons is "Job sheet
     // is not approved". Without this refetch the panel kept the stale list and
     // contradicted the ✓ Approved badge printed four lines above it — on the one
