@@ -11,7 +11,7 @@ import { prisma } from "@/lib/db";
 import { fixtureAllocations } from "@/test/upsell-allocation";
 import { requireTestDatabase, resetDatabase, seedGuide } from "@/test/db";
 import { seedUpsellProducts, SEED_PRODUCTS } from "./catalog";
-import { getProduct, listProducts, saveProduct, setProductActive, UpsellProductError, addDays, bangkokToday } from "./products";
+import { getProduct, listProducts, saveProduct, setProductActive, startFirstVersionEarlier, UpsellProductError, addDays, bangkokToday } from "./products";
 import { GET as listRoute } from "@/app/api/admin/upsell-products/route";
 import { GET as getRoute, PUT as putRoute } from "@/app/api/admin/upsell-products/[code]/route";
 import { POST as activeRoute } from "@/app/api/admin/upsell-products/[code]/active/route";
@@ -277,6 +277,30 @@ describe("Save", () => {
     ]);
     expect(results.sort()).toEqual(["OK", "STALE"]);
     expect(await code(saveProduct(prisma, "RTE-WPWA", { ...form, price: "230" }, admin()))).toBe("STALE");
+  });
+  it("v1 that already has sales may start earlier — the tour that started Extras, recorded at the first price; nothing else moves", async () => {
+    const [v1] = await versionsOf("RTE-WPWA");
+    await sellUnder(v1.id);
+    const before = JSON.stringify({ ...(await versionsOf("RTE-WPWA"))[0], activeFrom: null });
+    const r = await startFirstVersionEarlier(prisma, "RTE-WPWA", { expectedUpdatedAt: await stamp("RTE-WPWA"), activeFrom: "2026-11-16", reason: "Tour before Extras opened (example)" }, admin());
+    expect(r).toMatchObject({ version: 1, activeFrom: "2026-11-16" });
+    const [after] = await versionsOf("RTE-WPWA");
+    expect(after.activeFrom.toISOString().slice(0, 10)).toBe("2026-11-16");
+    expect(JSON.stringify({ ...after, activeFrom: null })).toBe(before);
+    expect(await prisma.auditLog.findFirstOrThrow({ where: { action: "upsell.product.start_moved_earlier" } })).toMatchObject({ actorId: adminId, detail: expect.objectContaining({ to: "2026-11-16", reason: "Tour before Extras opened (example)" }) });
+  });
+  it("start earlier: only earlier, never before Extras began, never later versions, with a reason; the database refuses a later version too", async () => {
+    const go = async (activeFrom: string, reason = "a reason (example)") => code(startFirstVersionEarlier(prisma, "RTE-WPWA", { expectedUpdatedAt: await stamp("RTE-WPWA"), activeFrom, reason }, admin()));
+    expect(await go(addDays(TODAY, 1))).toBe("BAD_DATES");
+    expect(await go("2026-10-31")).toBe("BAD_DATES");
+    expect(await go("2026-11-16", "x")).toBe("BAD_FORM");
+    const [v1] = await versionsOf("RTE-WPWA");
+    await sellUnder(v1.id);
+    await saveProduct(prisma, "RTE-WPWA", { ...(await formOf("RTE-WPWA")), price: "260", activeFrom: addDays(TODAY, 2) }, admin());
+    const [, v2] = await versionsOf("RTE-WPWA");
+    await sellUnder(v2.id);
+    await expect(prisma.upsellProductVersion.update({ where: { id: v2.id }, data: { activeFrom: new Date(`${TODAY}T00:00:00Z`) } })).rejects.toThrow(/only the first version may start earlier/);
+    await expect(prisma.upsellProductVersion.update({ where: { id: v1.id }, data: { unitPriceSatang: 1 } })).rejects.toThrow(/UPSELL_VERSION_FROZEN/);
   });
   it("refuses nothing-changed, a past start, overlap and a field the type does not have", async () => {
     expect(await code(saveProduct(prisma, "RTE-WPWA", await formOf("RTE-WPWA"), admin()))).toBe("NOTHING_CHANGED");

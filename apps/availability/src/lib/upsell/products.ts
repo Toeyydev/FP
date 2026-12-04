@@ -447,6 +447,47 @@ export async function saveProduct(db: Db, code: string, body: unknown, actor: Ac
   }
 }
 
+export const START_EARLIER_FORM = z.object({ expectedUpdatedAt: z.string().min(1), activeFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), reason: z.string().trim().min(5).max(300) }).strict();
+
+/**
+ * Whether a product's FIRST version may start earlier than it does (owner, 2026-12-05). Pure.
+ * The first price is the only price there was before it, so moving its start back changes the
+ * terms of no sale — it only lets a tour run before the product was set up (the job that
+ * started Extras) be recorded at that price. Only earlier, only the first version, never
+ * before the earliest date Extras covers.
+ */
+export function planStartEarlier(first: { activeFrom: string } | undefined, from: string, today: string): void {
+  if (!first) throw new UpsellProductError(409, "NO_VERSION", "This product has no version.");
+  if (from >= first.activeFrom) throw new UpsellProductError(400, "BAD_DATES", `v1 already starts ${first.activeFrom} — choose an earlier date.`);
+  if (from > today) throw new UpsellProductError(400, "BAD_DATES", "The start date cannot be in the future.");
+  if (from < EARLIEST_START) throw new UpsellProductError(400, "BAD_DATES", `Extras records sales from ${EARLIEST_START} on.`);
+}
+/** The earliest day a product's first version may start: the month Extras began. */
+export const EARLIEST_START = "2026-11-01";
+
+/** Move the first version's start date earlier — admin, with a reason, in the audit log. */
+export async function startFirstVersionEarlier(db: Db, code: string, body: unknown, actor: Actor, today = bangkokToday()) {
+  const parsed = START_EARLIER_FORM.safeParse(body);
+  if (!parsed.success) throw new UpsellProductError(400, "BAD_FORM", "Send the new start date and a reason (at least 5 characters).");
+  const f = parsed.data;
+  try {
+    return await db.$transaction(async (tx) => {
+      const p = await lockProduct(tx, code);
+      assertFresh(p.updatedAt, f.expectedUpdatedAt);
+      const first = await tx.upsellProductVersion.findFirst({ where: { productId: p.id }, orderBy: { version: "asc" }, select: { id: true, version: true, activeFrom: true } });
+      planStartEarlier(first ? { activeFrom: toDay(first.activeFrom) } : undefined, f.activeFrom, today);
+      await tx.upsellProductVersion.update({ where: { id: first!.id }, data: { activeFrom: toDate(f.activeFrom) } });
+      const after = await tx.upsellProduct.update({ where: { id: p.id }, data: { updatedAt: new Date() }, select: { updatedAt: true } });
+      await tx.auditLog.create({ data: { actorId: actor.id, actorRole: actor.role, action: "upsell.product.start_moved_earlier", entityType: "UpsellProduct", entityId: p.id,
+        detail: { productCode: code, version: first!.version, from: toDay(first!.activeFrom), to: f.activeFrom, reason: f.reason } } });
+      return { version: first!.version, activeFrom: f.activeFrom, updatedAt: after.updatedAt.toISOString() };
+    }, { timeout: 10_000, maxWait: 5_000 });
+  } catch (e) {
+    if (e instanceof UpsellProductError) throw e;
+    fromDbError(e);
+  }
+}
+
 export const ACTIVE_FORM = z.object({ expectedUpdatedAt: z.string().min(1), active: z.boolean() }).strict();
 
 /** Activate or deactivate. Active alone sells nothing: a product is live only while its

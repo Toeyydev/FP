@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORM, planSave, rulesFromForm, sameRules, addDays, isRealDay, liveStatus, needsTours, UpsellProductError, type FormInput } from "./products";
+import { FORM, planSave, planStartEarlier, rulesFromForm, sameRules, addDays, isRealDay, liveStatus, needsTours, UpsellProductError, type FormInput } from "./products";
 import { REVENUE_CATEGORY, SEED_PRODUCTS, ONSITE_SOURCE_TOURS } from "./catalog";
 
 // Pure rules of Settings › Upsell products. The database checks the same per-type rules
@@ -172,5 +172,16 @@ describe("live status", () => {
     expect(liveStatus({ active: true, switchOn: false, onSaleToday: true })).toBe("SWITCH_OFF");
     // Between versions (v1 ended, v2 not started) nothing can be sold.
     expect(liveStatus({ active: true, switchOn: true, onSaleToday: false })).toBe("NOT_ON_SALE_TODAY");
+  });
+});
+
+describe("planStartEarlier — v1 may start earlier", () => {
+  const c = (f: () => void) => { try { f(); return "OK"; } catch (e) { return (e as { code?: string }).code; } };
+  it("earlier than now, not before Extras began, not in the future", () => {
+    expect(c(() => planStartEarlier({ activeFrom: "2026-11-18" }, "2026-11-16", "2026-12-05"))).toBe("OK");
+    expect(c(() => planStartEarlier({ activeFrom: "2026-11-18" }, "2026-11-18", "2026-12-05"))).toBe("BAD_DATES");
+    expect(c(() => planStartEarlier({ activeFrom: "2026-11-18" }, "2026-10-31", "2026-12-05"))).toBe("BAD_DATES");
+    expect(c(() => planStartEarlier({ activeFrom: "2026-12-10" }, "2026-12-07", "2026-12-05"))).toBe("BAD_DATES");
+    expect(c(() => planStartEarlier(undefined, "2026-11-16", "2026-12-05"))).toBe("NO_VERSION");
   });
 });
