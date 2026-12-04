@@ -472,11 +472,44 @@ export function UpsellProductEdit({ code }: { code: string }) {
                 {t === "NEW_TOUR" && ` · food ${baht(v.fixedCostPerGuestSatang)} · incentive ${baht(v.incentivePerGuestSatang)}`}
                 {t !== "NEW_TOUR" && ` · ${v.eligibleTourIds.length ? v.eligibleTourIds.join(", ") : "no tours"}`}
                 {` · ${v.sales} ${v.sales === 1 ? "sale" : "sales"} · ${v.locked ? "locked" : "editable"} · by ${v.createdBy}`}
+                {d.canEdit && v.version === d.versions[0]?.version && v.activeFrom > "2026-11-01" && (
+                  <StartEarlier code={code} from={v.activeFrom} today={d.today} expectedUpdatedAt={d.product.updatedAt} onDone={(text) => { setMsg({ ok: true, text }); void load(); }} />
+                )}
               </li>
             ))}
           </ol>
         </details>
       </div>
     </Shell>
+  );
+}
+
+/** v1 only: start it earlier, so a tour run before the product was set up can be recorded at
+ *  the first price (lib/upsell/products startFirstVersionEarlier). Admin, with a reason. */
+function StartEarlier({ code, from, today, expectedUpdatedAt, onDone }: { code: string; from: string; today: string; expectedUpdatedAt: string; onDone: (text: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState("");
+  const [reason, setReason] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const max = addDays(from, -1) < today ? addDays(from, -1) : today;
+  const btn = { minHeight: 44, borderRadius: 8, padding: "0 14px", font: "inherit", cursor: "pointer" } as const;
+  if (!open) return <div style={{ marginTop: 4 }}><button type="button" className="js-start-earlier" onClick={() => setOpen(true)} style={{ ...btn, background: "#fff", border: `1px solid ${C.line}`, color: C.brand }}>Start earlier…</button></div>;
+  async function save() {
+    setBusy(true); setErr("");
+    const r = await fetch(`/api/admin/upsell-products/${encodeURIComponent(code)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedUpdatedAt, activeFrom: date, reason }) }).catch(() => null);
+    const j = r ? await r.json().catch(() => ({})) : {};
+    setBusy(false);
+    if (!r || !r.ok) { setErr(j.message || "Not saved — try again."); return; }
+    setOpen(false); onDone(`v1 now on sale from ${shortDay(date)}.`);
+  }
+  return (
+    <div className="js-start-earlier-form" style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center", marginTop: 6 }}>
+      <label style={{ display: "flex", gap: 6, alignItems: "center" }}>From <input type="date" value={date} min="2026-11-01" max={max} onChange={(e) => setDate(e.target.value)} style={{ ...inputStyle, padding: "0 10px", width: "auto" }} /></label>
+      <input type="text" aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (e.g. tour before Extras opened)" style={{ ...inputStyle, flex: "1 1 220px", minWidth: 0 }} />
+      <button type="button" disabled={busy || !date || reason.trim().length < 5} onClick={save} style={{ ...btn, background: C.brand, border: 0, color: "#fff" }}>Save</button>
+      <button type="button" onClick={() => setOpen(false)} style={{ ...btn, background: "#fff", border: `1px solid ${C.line}`, color: C.ink }}>Cancel</button>
+      {err && <span role="alert" style={{ color: "var(--danger)", flexBasis: "100%" }}>{err}</span>}
+    </div>
   );
 }

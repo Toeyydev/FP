@@ -293,6 +293,21 @@ try {
   await page.click("details summary");
   const fl = await fits(page); check("390px Food Tour with two versions open fits", fl.over <= 1, fl.culprits.join(" "));
   await shot(page, "FOOD-BKK-v2-390");
+  // v1 (sold) may start earlier: a tour run before the product was set up (owner, 2026-12-05).
+  check("only v1 offers Start earlier", (await page.$$(".js-start-earlier")).length === 1);
+  await page.click(".js-start-earlier");
+  await page.evaluate(() => {
+    const set = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, v); el.dispatchEvent(new Event("input", { bubbles: true })); };
+    const form = document.querySelector(".js-start-earlier-form");
+    set(form.querySelector('input[type="date"]'), "2026-11-16");
+    set(form.querySelector('input[type="text"]'), "Tour before Extras opened (example)");
+  });
+  const sf = await fits(page); check("390px Start earlier form fits", sf.over <= 1, sf.culprits.join(" "));
+  await shot(page, "FOOD-BKK-start-earlier-390");
+  await page.evaluate(() => [...document.querySelectorAll(".js-start-earlier-form button")].find((b) => b.textContent === "Save").click());
+  await page.waitForFunction(() => /v1 now on sale from/.test(document.querySelector('[role="status"]')?.textContent ?? ""), { timeout: 10000 });
+  const sv = await prisma.upsellProductVersion.findMany({ where: { product: { productCode: "FOOD-BKK" } }, orderBy: { version: "asc" } });
+  check("Start earlier moves only v1's start; v1 keeps its rules and v2 is untouched", sv[0].activeFrom.toISOString().slice(0, 10) === "2026-11-16" && sv[0].incentivePerGuestSatang === 10000 && sv[1].activeFrom.getTime() === fv[1].activeFrom.getTime(), JSON.stringify(sv.map((x) => [x.version, x.activeFrom])));
   await page.close();
 
   // ── ACCOUNTANT: reads, no controls, writes refused ──
