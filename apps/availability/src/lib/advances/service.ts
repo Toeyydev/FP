@@ -47,7 +47,7 @@ export type Actor = { actorId: string | null; actorRole: string | null };
  * The entry keeps that person as its actor — they made the decision — and is marked SYSTEM,
  * and its audit row says it was automatic and why, so it is never mistaken for a click.
  */
-export type AutomaticTrigger = "jobsheet.approve" | "jobsheet.save" | "return.verify";
+export type AutomaticTrigger = "jobsheet.approve" | "jobsheet.save" | "return.verify" | "return.recorded";
 const automaticDetail = (t: AutomaticTrigger | undefined) => (t ? { automatic: true, trigger: t } : {});
 export type Fail = { ok: false; status: number; reasons: string[] };
 const fail = (status: number, ...reasons: string[]): Fail => ({ ok: false, status, reasons });
