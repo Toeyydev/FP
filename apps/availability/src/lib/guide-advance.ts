@@ -9,6 +9,7 @@ import { uploadSlip, type SlipFile } from "@/lib/advance-slip";
 import { thb } from "@/lib/jobsheet";
 import { bangkokToday } from "@/lib/guide-schedule";
 import type { Expense } from "@/lib/jobsheet";
+import { autoAllocateReturn } from "@/lib/advances/auto";
 
 /**
  * What a guide still owes on money the company advanced them for one job.
@@ -217,8 +218,8 @@ export async function recordAdvanceReturn(o: {
   const receipt = await recordReceipt(prisma, {
     guideId, receivedDate: bangkokDate(at), amount, byGuide: o.byGuide, confirmedArrived: !o.byGuide && !!o.confirmedArrived, today: bangkokToday(Date.now()),
     bankAccount: o.bankAccount ?? null, bankRef: o.txRef ?? null, method: o.method || "bank",
-    // What the money is for, as structured fields (intent only — allocation stays an operator's
-    // act): this job, and the advance the guide named, or the job's only live advance.
+    // What the money is for: this job, and the advance the guide named, or the job's only live
+    // advance. A guide's claim allocates nothing; a confirmed return is allocated below.
     note: o.note?.trim() || null,
     jobSheetId: sheet.id,
     advanceId: o.advanceId ?? (await soleLiveAdvance(where)),
@@ -227,6 +228,13 @@ export async function recordAdvanceReturn(o: {
   });
   if (!receipt.ok) return { ok: false, status: receipt.status, error: "not-allowed", hint: receipt.reasons.join(" · ") };
   const row = { id: receipt.receipt.id };
+  // Recorded by an operator as already in the bank, it is confirmed now and never passes
+  // Verify — so it goes against the advance it names here, exactly as a verified return does
+  // (lib/advances/auto: capped at what the advance holds; an excess stays for a person).
+  // Left unallocated, its PEAK journal stayed blocked (FOLK-ADR-202611-002, 7 Dec 2026).
+  if (receipt.receipt.status === "VERIFIED") {
+    await autoAllocateReturn(prisma, row.id, { actorId: o.actorId, actorRole: o.actorRole }, "return.recorded");
+  }
 
   // Close the loop: a guide-recorded return asks an operator to verify the transfer
   // arrived; an operator-recorded one tells the guide it was received.

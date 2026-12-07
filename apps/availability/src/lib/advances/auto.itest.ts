@@ -22,6 +22,7 @@ import { requireTestDatabase, resetDatabase, seedGuide } from "@/test/db";
 import { recordReceipt, reverseEntry } from "./service";
 import { settlementLines } from "./expense-accounts";
 import { autoSettleSheet, settleableRows } from "./auto";
+import { recordAdvanceReturn } from "@/lib/guide-advance";
 import { summariesFor } from "./summaries";
 import { POST as APPROVE } from "@/app/api/jobsheet/approve/route";
 import { POST as VERIFY } from "@/app/api/advances/returns/[id]/verify/route";
@@ -236,6 +237,44 @@ describe("confirming a return puts it against the advance the guide named", () =
     expect(r.status).not.toBe(200); // no bank reference: nothing confirmed
     expect(await prisma.guideAdvanceReceipt.findUniqueOrThrow({ where: { id: receiptId } })).toMatchObject({ status: "CLAIMED", allocatedSatang: 0 });
     expect(await prisma.guideAdvanceEntry.count({ where: { type: "RETURN_ALLOCATION" } })).toBe(0);
+  });
+});
+
+// 7 Dec 2026: a return the office records on the job sheet as already in the bank is confirmed
+// as it is recorded and never passes Verify — it was left unallocated and its PEAK journal blocked.
+describe("a return the office records as already in the bank is allocated at once", () => {
+  const record = (amount: number, byGuide: boolean) => recordAdvanceReturn({
+    ...KEY, amount, txRef: `BANK-REC-${++n}`, bankAccount: "sub-bank", method: "bank", note: null,
+    actorId: byGuide ? null : admin.actorId, actorRole: byGuide ? "GUIDE" : "ADMIN", byGuide, confirmedArrived: !byGuide,
+  });
+
+  it("the whole 1,000 back, nothing spent: recorded confirmed, allocated, the advance settled", async () => {
+    const adv = await seedAdvance(1000);
+    await seedSheet([]);
+    await approve();
+    const r = await record(1000, false);
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await prisma.guideAdvanceReceipt.findFirstOrThrow({ where: { guideId: G } })).toMatchObject({ status: "VERIFIED", allocatedSatang: 100000, advanceId: adv.id });
+    expect(await summaryOf(adv.id)).toMatchObject({ used: 0, returned: 100000, outstanding: 0, status: "SETTLED", driftSatang: 0 });
+    const allocAudit = await prisma.auditLog.findFirstOrThrow({ where: { action: "advance.return_allocated" } });
+    expect(allocAudit.detail).toMatchObject({ automatic: true, trigger: "return.recorded" });
+    expect(allocAudit.actorId).toBe(admin.actorId);
+  });
+
+  it("more back than the advance holds: the advance is cleared, the excess left for a person", async () => {
+    const adv = await seedAdvance(1000);
+    await seedSheet([advanceRow("Temple", 300, 2, { advanceId: adv.id })]);
+    await approve(); // 600 used, 400 left
+    expect((await record(500, false)).ok).toBe(true);
+    expect(await prisma.guideAdvanceReceipt.findFirstOrThrow({ where: { guideId: G } })).toMatchObject({ allocatedSatang: 40000, amountSatang: 50000 });
+    expect(await summaryOf(adv.id)).toMatchObject({ outstanding: 0, status: "SETTLED" });
+  });
+
+  it("a guide's own claim is not allocated — it waits for an operator to confirm it", async () => {
+    await seedAdvance(1000);
+    await seedSheet([]);
+    expect((await record(1000, true)).ok).toBe(true);
+    expect(await prisma.guideAdvanceReceipt.findFirstOrThrow({ where: { guideId: G } })).toMatchObject({ status: "CLAIMED", allocatedSatang: 0 });
   });
 });
 

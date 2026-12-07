@@ -118,7 +118,10 @@ export type AutoAllocated = { advanceNo: string; ok: boolean; amount: number; le
  * to what the advance still holds; anything beyond that is an excess, which is refunded to
  * the guide through its own two-step process and is never allocated away.
  */
-export async function autoAllocateReturn(prisma: PrismaClient, receiptId: string, actor: Actor): Promise<AutoAllocated> {
+// `trigger`: the confirm step (Verify), or an operator recording a return already seen in the
+// bank, which is confirmed as it is recorded and never passes Verify (FOLK-ADR-202611-002,
+// 7 Dec 2026: recorded confirmed, left unallocated, its PEAK journal blocked).
+export async function autoAllocateReturn(prisma: PrismaClient, receiptId: string, actor: Actor, trigger: "return.verify" | "return.recorded" = "return.verify"): Promise<AutoAllocated> {
   if (advanceWritesFrozen()) return null;
   if (await accountingWriteRefusal(prisma).catch(() => null)) return null; // unsafe PEAK switches: a person allocates later
   try {
@@ -131,7 +134,7 @@ export async function autoAllocateReturn(prisma: PrismaClient, receiptId: string
     const outstanding = summary && summary.status !== null && summary.driftSatang === 0 ? summary.outstanding : 0;
     const amountSatang = Math.min(free, outstanding);
     if (!(amountSatang > 0)) return null;
-    const res = await allocateReceipt(prisma, { receiptId, allocations: [{ advanceId: advance.id, amount: fromSatang(amountSatang) }], requestKey: `auto-allocate:${receiptId}`, actor, automatic: "return.verify" });
+    const res = await allocateReceipt(prisma, { receiptId, allocations: [{ advanceId: advance.id, amount: fromSatang(amountSatang) }], requestKey: `auto-allocate:${receiptId}`, actor, automatic: trigger });
     return res.ok
       ? { advanceNo: advance.advanceNo, ok: true, amount: fromSatang(amountSatang), left: fromSatang(free - amountSatang), reasons: [] }
       : { advanceNo: advance.advanceNo, ok: false, amount: 0, left: fromSatang(free), reasons: res.reasons };
