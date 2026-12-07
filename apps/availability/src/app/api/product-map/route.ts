@@ -2,26 +2,32 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { productKey, slotAwareTourId } from "@/lib/bookings";
+import { productKey, slotAwareTourId, isChannelProductName } from "@/lib/bookings";
 import { reconcileBookings } from "@/lib/booking-reconcile";
 import { audit } from "@/lib/audit";
 
 const ops = (r?: string) => r === "OPERATOR" || r === "ADMIN";
 
-// GET — operator: existing product→tour maps, all tours, and the distinct
-// product names of bookings that arrived with NO tour (need mapping).
+// GET — operator: existing product→tour maps, all tours, and the distinct product names of
+// live bookings that no mapping covers. Not only bookings with no tour: a booking can take a
+// tour from its hidden twin (the channel's Grand Palace default) while its own product name
+// is mapped to nothing, and then the name never showed here and could not be mapped
+// (GYG "Wat Pho & Wat Arun … No Tickets Included", Dec 2026). A name that is only the
+// channel's ("GetYourGuide") names no tour and is left out.
 export async function GET() {
   const session = await auth();
   if (!ops(session?.user?.role)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const [maps, tours, unmappedBookings] = await Promise.all([
     prisma.productMap.findMany({ orderBy: { productName: "asc" } }),
     prisma.tour.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
-    prisma.booking.findMany({ where: { tourId: null, productName: { not: null }, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } }, select: { productName: true } }),
+    prisma.booking.findMany({ where: { productName: { not: null }, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } }, select: { productName: true } }),
   ]);
   const tourName = new Map(tours.map((t) => [t.id, t.name]));
+  const mapped = new Set(maps.map((m) => m.productKey));
   const counts: Record<string, { name: string; count: number }> = {};
   for (const b of unmappedBookings) {
     const name = b.productName!; const k = productKey(name);
+    if (mapped.has(k) || isChannelProductName(name)) continue;
     counts[k] = counts[k] || { name, count: 0 }; counts[k].count++;
   }
   return NextResponse.json({
