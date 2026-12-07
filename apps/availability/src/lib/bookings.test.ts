@@ -1,6 +1,6 @@
 import { isDirectWebsiteBooking } from "@/lib/bookings";
 import { describe, it, expect } from "vitest";
-import { productKey, normTime, timeToSlot, parseBokun, detectChannel, isCancellation, isChannelProductName, slotAwareTourId, channelOnlyEveningTourId, sameTour } from "@/lib/bookings";
+import { productKey, normTime, timeToSlot, parseBokun, detectChannel, isCancellation, isChannelProductName, slotAwareTourId, channelOnlyEveningTourId, sameTour, tourFromDuplicate } from "@/lib/bookings";
 import { isEveningSlot, SLOT_TIMES } from "@/lib/slots";
 
 describe("channel-only bookings — don't default evening tours to Grand Palace", () => {
@@ -340,5 +340,36 @@ describe("isDirectWebsiteBooking — who is kept out of the dispatch inbox", () 
   });
   it("a booking with no numbers at all is left in the inbox for an operator", () => {
     expect(isDirectWebsiteBooking({ confirmationCode: null, externalRef: null })).toBe(false);
+  });
+});
+
+describe("tourFromDuplicate — the tour the staying copy takes from a hidden twin", () => {
+  const slot = (t: string) => SLOT_TIMES.indexOf(t);
+  const channelCopy = { tourId: "T-001", productName: "GetYourGuide" };
+  const realName = { tourId: null, productName: "Test Product: Temple Walk No Tickets Included" };
+
+  it("does not take the channel's Grand Palace default at a time no palace tour departs", () => {
+    expect(tourFromDuplicate(channelCopy, realName, slot("15:00"))).toBeNull();
+    expect(tourFromDuplicate(channelCopy, realName, slot("10:00"))).toBeNull();
+    expect(tourFromDuplicate(channelCopy, realName, null)).toBeNull();
+  });
+
+  it("still takes it at a palace departure, so a renamed palace product stays on the board (#300)", () => {
+    expect(tourFromDuplicate(channelCopy, realName, slot("08:30"))).toBe("T-001");
+    expect(tourFromDuplicate(channelCopy, realName, slot("13:30"))).toBe("T-001");
+    expect(tourFromDuplicate(channelCopy, realName, slot("14:00"))).toBe("T-001");
+  });
+
+  it("takes a tour that came from a real product name at any time", () => {
+    expect(tourFromDuplicate({ tourId: "T-004", productName: "Test Product A" }, realName, slot("15:00"))).toBe("T-004");
+  });
+
+  it("takes the channel tour when the staying copy has no real product name either", () => {
+    expect(tourFromDuplicate(channelCopy, { tourId: null, productName: "Viator" }, slot("15:00"))).toBe("T-001");
+  });
+
+  it("never overwrites a tour the staying copy already has, and takes nothing from a copy without one", () => {
+    expect(tourFromDuplicate(channelCopy, { ...realName, tourId: "T-004" }, slot("08:30"))).toBeNull();
+    expect(tourFromDuplicate({ tourId: null, productName: "GetYourGuide" }, realName, slot("08:30"))).toBeNull();
   });
 });
