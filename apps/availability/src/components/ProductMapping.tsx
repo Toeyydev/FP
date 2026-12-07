@@ -26,7 +26,7 @@ export default function ProductMapping() {
     if (!tourId) return;
     const r = await fetch("/api/product-map", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ productName, tourId }) });
     const d = await r.json().catch(() => ({}));
-    if (r.ok) { setMsg(`Mapped — ${d.backfilled ?? 0} existing booking(s) moved onto the tour & combined.`); load(); }
+    if (r.ok) { setMsg(d.backfilled ? `Mapped — ${d.backfilled} booking(s) without a tour moved onto it.` : "Mapped — new bookings of this product will land on this tour."); load(); }
     else setMsg("Could not save mapping.");
   }
   async function unmap(key: string) {
@@ -55,7 +55,7 @@ export default function ProductMapping() {
       {msg && <div className="codeflash" style={{ background: "var(--green-bg)", color: "var(--ink)" }}>{msg}</div>}
 
       <section className="panel">
-        <div className="panel-head"><h2>Unmapped products</h2><span className="hint">Bokun / GetYourGuide products that arrived with no tour — map each to combine & dispatch them</span></div>
+        <div className="panel-head"><h2>Unmapped products</h2><span className="hint">Bokun / GetYourGuide products with no mapping — map each so its bookings land on the right tour</span></div>
         {unmapped.length === 0 ? <div className="op-empty">All products are mapped. New bookings auto-land on their tour.</div> : (
           <div className="grid-scroll">
             <table className="acct-table">

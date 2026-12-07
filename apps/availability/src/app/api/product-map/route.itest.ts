@@ -16,7 +16,7 @@ vi.mock("@/lib/tour-calendar-sync", async (orig) => ({ ...(await orig<typeof imp
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireTestDatabase, resetDatabase, seedGuide } from "@/test/db";
-import { POST } from "@/app/api/product-map/route";
+import { GET, POST } from "@/app/api/product-map/route";
 import { importParsed } from "@/lib/booking-import";
 import { productKey } from "@/lib/bookings";
 import { SLOT_TIMES } from "@/lib/slots";
@@ -92,5 +92,25 @@ describe("a GetYourGuide booking that names no tour", () => {
     expect(await tourOfRef("GYG-CH-1630")).toBe("T-007");
     expect(await tourOfRef("GYG-CH-1730")).toBe("T-008");
     expect(await tourOfRef("GYG-CH-1830")).toBe("T-009");
+  });
+});
+
+describe("the unmapped list", () => {
+  const OTHER_NAME = "Example: Temple Walk No Tickets Included";
+  const live = (ref: string, productName: string, tourId: string | null) => prisma.booking.create({ data: {
+    source: "GetYourGuide", externalRef: ref, confirmationCode: `CODE-${ref}`, customerName: `Guest ${ref}`, date: DATE, slotIdx: S1630, tourId, productName, pax: 2, status: "ASSIGNED",
+  } as never });
+  const names = async () => ((await (await GET()).json()).unmapped as { name: string; count: number }[]);
+
+  it("lists a name no mapping covers even when its booking already holds a tour", async () => {
+    await live("GYG-OTHER-1", OTHER_NAME, "T-007");
+    expect(await names()).toEqual([{ name: OTHER_NAME, count: 1 }]);
+  });
+
+  it("leaves out mapped names and the channel's own name", async () => {
+    await live("GYG-OTHER-2", OTHER_NAME, "T-007");
+    await live("GYG-CHANNEL-1", "GetYourGuide", "T-007");
+    await prisma.productMap.create({ data: { productKey: productKey(OTHER_NAME), productName: OTHER_NAME, tourId: "T-007" } });
+    expect(await names()).toEqual([]);
   });
 });

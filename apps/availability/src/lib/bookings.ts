@@ -97,6 +97,26 @@ export function slotAwareTourId(tourId: string | null | undefined, slotIdx: numb
   return tourId;
 }
 
+// The same booking can arrive twice — the webhook copy with the channel's real product name,
+// the search copy with only the channel's name — and when one copy is hidden as a duplicate,
+// the copy that stays may take the hidden copy's tour (#300). A tour that came from the
+// channel's name alone is the Grand Palace default, which is right only at the times a palace
+// tour departs (08:30, 13:30, 14:00). At any other time it is a guess, and a wrong one: a
+// 15:00 "Wat Pho & Wat Arun … No Tickets" booking took T-001 from its twin and its job showed
+// "Grand Palace" (GYG, 19 Nov 2026). There the staying copy keeps no tour, and the unmapped-
+// product alert asks an operator to map its real name.
+const PALACE_SLOTS = new Set(["08:30", "13:30", "14:00"].map((t) => SLOT_TIMES.indexOf(t)));
+export function tourFromDuplicate(
+  hidden: { tourId?: string | null; productName?: string | null },
+  kept: { tourId?: string | null; productName?: string | null },
+  slotIdx: number | null | undefined,
+): string | null {
+  if (!hidden.tourId || kept.tourId) return null;
+  const guessFromChannel = isChannelProductName(hidden.productName) && !!kept.productName && !isChannelProductName(kept.productName);
+  if (guessFromChannel && (slotIdx == null || !PALACE_SLOTS.has(slotIdx))) return null;
+  return hidden.tourId;
+}
+
 // A booking that arrives with only the channel's name ("GetYourGuide") says nothing about
 // which tour it is — but 16:30, 17:30 and 18:30 run only the food tour (owner, 2026-10-27),
 // so at those times the time alone names it. Left without a tour, an 18:30 food booking sat

@@ -27,6 +27,7 @@ import CertificateReference from "@/components/CertificateReference";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import TicketBadge from "@/components/TicketBadge";
 import MoveDepartureDialog from "@/components/MoveDepartureDialog";
+import ChangeTourDialog from "@/components/ChangeTourDialog";
 import { JOB_SHEET_COMPANY_INFO as CO } from "@/lib/company";
 import { SLOT_TIMES } from "@/lib/slots";
 import { shrinkImage, shrunkName } from "@/lib/shrink-image";
@@ -166,6 +167,7 @@ export default function JobSheetEditor() {
   // Operator review (owner 2026-11-15): each fixed item's PEAK account and the review history.
   const [reviewHist, setReviewHist] = useState<{ at: string; action: string; by: string; detail: Record<string, unknown> }[]>([]);
   const [moveOpen, setMoveOpen] = useState(false); // Move departure (components/MoveDepartureDialog)
+  const [tourOpen, setTourOpen] = useState(false); // Change tour, admin only (components/ChangeTourDialog)
   // The booking reconciliation's last change to the EXPECTED guest count (never attendance).
   const [bookingSync, setBookingSync] = useState<{ at: string; from: number | null; to: number | null; source: string | null } | null>(null);
   const [checkedIn, setCheckedIn] = useState(false);
@@ -1007,6 +1009,10 @@ export default function JobSheetEditor() {
           rows={sheet.bookings.map((b) => ({ name: b.name ?? "", bookingNo: b.bookingNo ?? "", bookedPax: b.bookedPax ?? null }))} contacts={guestContacts}
           onClose={() => setMoveOpen(false)} onMoved={() => { load(); }} />
       )}
+      {tourOpen && (
+        <ChangeTourDialog guideId={sheet.guideId} guideName={header?.name || sheet.guideId} date={sheet.date} slotIdx={sheet.slotIdx}
+          onClose={() => setTourOpen(false)} onChanged={() => { setMsg("Tour changed"); load(); }} />
+      )}
       {/* Top bar. The operator's is Back · title · More ▾ · Save (owner/teacher 2026-10-16:
           the page was cluttered — 11 buttons). Approve lives on "Check this job". The menu's
           buttons stay in the page while it is closed, so every action is still one click
@@ -1015,7 +1021,10 @@ export default function JobSheetEditor() {
       <div className="js-bar js-bar-op no-print">
         <button className="btn ghost" onClick={() => router.back()}>← Back</button>
         <div className="js-title">
-          <b>{tour?.name || sheet.tourId}</b>
+          <b>{tour?.name || sheet.tourId}
+            {isAdmin && <>{" "}<button type="button" className="js-change-tour-link" disabled={isApproved(sheet.approvalStatus)} onClick={() => setTourOpen(true)}>Change tour</button></>}
+          </b>
+          {isAdmin && isApproved(sheet.approvalStatus) && <span className="js-change-tour-lock">Approved — undo the approval to change the tour</span>}
           <span>{new Date(`${sheet.date}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })} · {SLOT_TIMES[sheet.slotIdx] ?? tour?.time ?? ""} · {sum("bookedPax") || 0} guests · {header?.name || sheet.guideId}{sheet.ref ? ` · ${sheet.ref}` : ""}
             {" · "}<select className="js-title-status" value={sheet.status} onChange={(e) => up({ status: e.target.value })} aria-label="Status">
               {Array.from(new Set(["Confirmed", "Pending", "Cancelled", sheet.status])).map((st) => <option key={st}>{st}</option>)}

@@ -1593,6 +1593,9 @@ body:has(.op-layout) .wrap{max-width:1440px}
 .js-title{display:flex;flex-direction:column;gap:1px;flex:1 1 280px;min-width:0}
 .js-title b{font-size:17px;line-height:1.25}
 .js-title span{font-size:12.5px;color:var(--ink-soft)}
+.js-change-tour-link{font:inherit;font-size:12.5px;font-weight:500;color:var(--link,#1d4ed8);background:none;border:0;padding:0 2px;cursor:pointer;text-decoration:underline;white-space:nowrap}
+.js-change-tour-link:disabled{color:var(--ink-soft);text-decoration:none;cursor:default}
+.js-title span.js-change-tour-lock{color:#8a5a0d}
 .js-title-status{font:inherit;font-size:12px;font-weight:700;border:1px solid var(--line);border-radius:999px;padding:1px 6px;background:var(--grey-bg);color:var(--ink)}
 .js-bar-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
 .js-more{position:relative}
