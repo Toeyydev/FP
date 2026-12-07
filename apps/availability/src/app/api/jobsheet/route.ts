@@ -568,6 +568,8 @@ export async function PUT(req: NextRequest) {
   let payerReasons: { row: string; paidBy: string | null; reason: string }[] = [];
   let payerChanges: { row: string; from: string | null; to: string | null }[] = [];
   let amountChanges: { row: string; from: string; to: string }[] = [];
+  let rowChanges: { row: string; was: string }[] = [];
+  let voidWaivers: string[] = [];
   const isOpsSave = ops(session!.user!.role);
   let advanceLinks: { row: string; from: string | null; to: string | null }[] = [];
   let varianceChanges: VarianceChange[] = [];
@@ -613,9 +615,20 @@ export async function PUT(req: NextRequest) {
       tx.guidePaymentJob.findFirst({ where: { guideId: d.guideId, date: d.date, slotIdx: d.slotIdx, active: true }, select: { id: true } }),
     ]);
     const allowPayerChange = isOpsSave && tp?.status !== "PAID" && !activeJob;
-    const merged = mergeServerOwned((current?.expenses as ProtectedRow[]) ?? [], d.expenses as ProtectedRow[], ref || "This job sheet", { allowPayerChange });
+    // A waiver whose certificate was withdrawn (VOID) is no evidence and no longer holds the row
+    // (owner, 7 Dec 2026: voiding left the rows locked for good). It is dropped on this save and named in its audit.
+    const stored = ((current?.expenses as ProtectedRow[]) ?? []).map((r) => ({ ...r }));
+    const waiverIds = [...new Set(stored.map((r) => (r.evidenceWaiver as { certificateId?: string } | undefined)?.certificateId).filter((x): x is string => !!x))];
+    const voided = waiverIds.length ? await tx.expenseCertificate.findMany({ where: { id: { in: waiverIds }, status: "VOID" }, select: { id: true, certificateNo: true } }) : [];
+    if (voided.length) {
+      const gone = new Set(voided.map((c) => c.id));
+      for (const r of stored) if (gone.has((r.evidenceWaiver as { certificateId?: string } | undefined)?.certificateId ?? "")) delete r.evidenceWaiver;
+      voidWaivers = voided.map((c) => c.certificateNo);
+    }
+    const merged = mergeServerOwned(stored, d.expenses as ProtectedRow[], ref || "This job sheet", { allowPayerChange });
     payerChanges = merged.payerChanges ?? [];
     amountChanges = merged.amountChanges ?? [];
+    rowChanges = merged.rowChanges ?? [];
     if (merged.conflicts.length) return { kind: "conflicts" as const, conflicts: merged.conflicts };
     // Stamped AFTER the merge, so a carried stamp is seen and left alone. Stamping the
     // request body instead would have put whoever pressed Save over the person who
@@ -728,7 +741,7 @@ export async function PUT(req: NextRequest) {
   if (varianceChanges.length) {
     await audit({ actorId: session!.user!.id ?? null, actorRole: session!.user!.role ?? null, action: "jobsheet.guide_variance", entityType: "JobSheet", entityId: sheet.id, detail: { ref, changes: varianceChanges } });
   }
-  await audit({ actorId: session!.user!.id ?? null, actorRole: session!.user!.role ?? null, action: "jobsheet.saved", entityType: "JobSheet", entityId: sheet.id, detail: { ref, ...(restoredNoShows.length ? { restoredNoShows } : {}), ...(noShowMismatches.length ? { noShowMismatches } : {}), ...(forged ? { ignoredClientOwnedFields: true } : {}), ...(payerReasons.length ? { payerReasons } : {}), ...(payerChanges.length ? { payerChanges } : {}), ...(amountChanges.length ? { amountChanges } : {}), ...(advanceLinks.length ? { advanceLinks } : {}) } });
+  await audit({ actorId: session!.user!.id ?? null, actorRole: session!.user!.role ?? null, action: "jobsheet.saved", entityType: "JobSheet", entityId: sheet.id, detail: { ref, ...(restoredNoShows.length ? { restoredNoShows } : {}), ...(noShowMismatches.length ? { noShowMismatches } : {}), ...(forged ? { ignoredClientOwnedFields: true } : {}), ...(payerReasons.length ? { payerReasons } : {}), ...(payerChanges.length ? { payerChanges } : {}), ...(amountChanges.length ? { amountChanges } : {}), ...(rowChanges.length ? { rowChanges } : {}), ...(voidWaivers.length ? { voidWaiversDropped: voidWaivers } : {}), ...(advanceLinks.length ? { advanceLinks } : {}) } });
   // The saved sheet goes back to whoever saved it — an operator, usually — so the rows
   // that a certificate stands behind are stripped on the way out for anyone but an admin.
   // The row they just saved is unchanged in the database; what they are not told is that

@@ -90,7 +90,9 @@ export type MergeResult = { rows: ProtectedRow[]; conflicts: string[];
   /** Rows whose recorded payer an operator changed in this save (allowPayerChange). */
   payerChanges?: { row: string; from: string | null; to: string | null }[];
   /** Rows whose guest count an operator corrected in this save (allowPayerChange). */
-  amountChanges?: { row: string; from: string; to: string }[] };
+  amountChanges?: { row: string; from: string; to: string }[];
+  /** Payer-stamped rows an operator rewrote or removed in this save (allowPayerChange). */
+  rowChanges?: { row: string; was: string }[] };
 
 /** The phrase every duplicate-identity refusal carries, so the case is greppable. */
 export const DUPLICATE_IDENTITY = "duplicate protected expense identity";
@@ -159,6 +161,7 @@ export function mergeServerOwned(
   const reported = new Set<string>();
   const payerChanges: NonNullable<MergeResult["payerChanges"]> = [];
   const amountChanges: NonNullable<MergeResult["amountChanges"]> = [];
+  const rowChanges: NonNullable<MergeResult["rowChanges"]> = [];
 
   prev.forEach((old, i) => {
     if (!isProtected(old)) return;
@@ -218,6 +221,18 @@ export function mergeServerOwned(
         amountChanges.push({ row: what, from: describe(old), to: describe(next[at]) });
       }
     }
+    // Owner, 7 Dec 2026 (a Bus row that was really Lotus): on an unpaid job an operator may
+    // rewrite or remove a row whose only protection is a payer stamp. The stamp records who
+    // chose the payer, not that the expense is right; the old row is named in this save's
+    // audit and a rewritten row is stamped afresh. A waiver, certificate request or advance
+    // settlement still refuses — and nothing changes once the job is paid or in a payment.
+    // The same expense under the same name with another price or count stays refused (the
+    // 2026-10-05 rule): only a row that is gone, or now names a different expense, passes.
+    const sameName = (r: ProtectedRow) => (r.description ?? "").trim().replace(/\s+/g, " ").toLowerCase() === (old.description ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+    if (at < 0 && stampOnly(old) && opts.allowPayerChange && (old.description ?? "").trim() && !next.some(sameName)) {
+      rowChanges.push({ row: what, was: describe(old) });
+      return;
+    }
     if (at < 0) {
       const replacing = next[i] ? ` The row now in position ${i + 1} is ${describe(next[i])}.` : "";
       conflicts.push(`${where} row ${i + 1} "${what}" carries ${carries}, and the expense it was granted for (${describe(old)}) is not in this save.${replacing} Withdraw the record first if this row really changed — the acceptance was given for what it used to say.`);
@@ -229,7 +244,7 @@ export function mergeServerOwned(
     }
   });
 
-  return { rows: next, conflicts, ...(payerChanges.length ? { payerChanges } : {}), ...(amountChanges.length ? { amountChanges } : {}) };
+  return { rows: next, conflicts, ...(payerChanges.length ? { payerChanges } : {}), ...(amountChanges.length ? { amountChanges } : {}), ...(rowChanges.length ? { rowChanges } : {}) };
 }
 
 function describe(row: ProtectedRow): string {

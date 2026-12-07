@@ -276,3 +276,42 @@ describe("a wrong count on a confirmed row", () => {
     expect((await rowsNow())[0].pax).toBe(5);
   });
 });
+
+// Owner, 7 Dec 2026: a certificate was withdrawn, yet its rows stayed locked — the waiver still named
+// it, and a payer stamp held a Bus row that was really another expense.
+describe("a withdrawn certificate, and a stamped row that was the wrong expense", () => {
+  const certificate = async (status: "VOID" | "ATTESTED") => {
+    const sheet = await prisma.jobSheet.findUniqueOrThrow({ where: { guideId_date_slotIdx: { guideId: GUIDE, date: DATE, slotIdx: 0 } } });
+    return prisma.expenseCertificate.create({ data: { certificateNo: `CERT-${REF}-0${status === "VOID" ? 1 : 2}`, jobSheetId: sheet.id, guideId: GUIDE, tourDate: DATE, slotIdx: 0, status,
+      payload: {}, payloadHash: `hash-${status}`, coveredRows: [], totalSatang: 6000, sourceSheetUpdatedAt: new Date(), ...(status === "VOID" ? { voidedAt: new Date(), voidReason: "wrong rows (example)" } : {}) } });
+  };
+  it("a waiver whose certificate is VOID no longer holds the row: it may be rewritten, and the waiver is dropped", async () => {
+    await seedSheet([ferry(STAMP), bus(STAMP)]);
+    const c = await certificate("VOID");
+    const w = { ...WAIVER, certificateId: c.id, certificateNo: c.certificateNo };
+    await prisma.jobSheet.update({ where: { guideId_date_slotIdx: { guideId: GUIDE, date: DATE, slotIdx: 0 } }, data: { expenses: [ferry({ ...STAMP, evidenceWaiver: w }), bus({ ...STAMP, evidenceWaiver: w })] as object[] } });
+    const { status, body } = await save([ferry(), { description: "Lotus (Inc. Guide)", price: 10, pax: 4, expenseType: "other", paidBy: "guide", paidBySource: "operator" }]);
+    expect(status, JSON.stringify(body)).toBe(200);
+    const rows = await rowsNow();
+    expect(rows.map((r) => r.description)).toEqual(["Ferry", "Lotus (Inc. Guide)"]);
+    expect(rows[0].evidenceWaiver).toBeUndefined();
+    expect(rows[0].paidByBy).toBe("u_admin");
+    const a = await prisma.auditLog.findFirstOrThrow({ where: { action: "jobsheet.saved" }, orderBy: { createdAt: "desc" } });
+    expect(a.detail).toMatchObject({ voidWaiversDropped: [c.certificateNo], rowChanges: [{ row: "Bus" }] });
+  });
+
+  it("a waiver whose certificate is still in force keeps holding the row", async () => {
+    await seedSheet([bus(STAMP)]);
+    const c = await certificate("ATTESTED");
+    await prisma.jobSheet.update({ where: { guideId_date_slotIdx: { guideId: GUIDE, date: DATE, slotIdx: 0 } }, data: { expenses: [bus({ ...STAMP, evidenceWaiver: { ...WAIVER, certificateId: c.id, certificateNo: c.certificateNo } })] as object[] } });
+    const { status } = await save([{ description: "Lotus (Inc. Guide)", price: 10, pax: 4, expenseType: "other", paidBy: "guide", paidBySource: "operator" }]);
+    expect(status).not.toBe(200);
+    expect((await rowsNow())[0].description).toBe("Bus");
+  });
+
+  it("the same expense with a new price is still refused", async () => {
+    await seedSheet([bus(STAMP)]);
+    const { status } = await save([bus({ price: 20 })]);
+    expect(status).not.toBe(200);
+  });
+});

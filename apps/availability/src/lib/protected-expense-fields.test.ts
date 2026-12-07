@@ -326,3 +326,26 @@ describe("mergeServerOwned — an operator correcting a recorded payer on an unp
     expect(m.conflicts.join(" ")).toMatch(/accepted receipt waiver/);
   });
 });
+
+describe("mergeServerOwned — a stamped row that was the wrong expense (owner, 7 Dec 2026)", () => {
+  const bus = (over: Partial<ProtectedRow> = {}) => stamped({ description: "Bus (example)", price: 15, pax: 3, expenseType: "transport", paidBy: "guide", paidBySource: "operator", ...over } as Partial<ProtectedRow>);
+  const shop = { description: "Shop snack (example)", price: 40, pax: 3, expenseType: "other", paidBy: "guide" } as ProtectedRow;
+  it("on an unpaid job an operator may rewrite it as a different expense; the old row is named, no stamp carried", () => {
+    const m = mergeServerOwned([bus()], [shop], "This sheet", { allowPayerChange: true });
+    expect(m.conflicts).toEqual([]);
+    expect(m.rows[0]).toMatchObject({ description: "Shop snack (example)" });
+    expect(m.rows[0].paidByBy).toBeUndefined();
+    expect(m.rowChanges).toEqual([{ row: "Bus (example)", was: expect.stringContaining("Bus (example)") }]);
+  });
+  it("or remove it", () => {
+    const m = mergeServerOwned([bus()], [], "This sheet", { allowPayerChange: true });
+    expect(m.conflicts).toEqual([]);
+    expect(m.rowChanges).toHaveLength(1);
+  });
+  it("is refused once the job is paid or in a payment", () => {
+    expect(mergeServerOwned([bus()], [shop], "This sheet").conflicts).toHaveLength(1);
+  });
+  it("still holds when it carries a waiver", () => {
+    expect(mergeServerOwned([bus({ evidenceWaiver: waiver } as Partial<ProtectedRow>)], [shop], "This sheet", { allowPayerChange: true }).conflicts).toHaveLength(1);
+  });
+});
