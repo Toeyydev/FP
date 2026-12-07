@@ -250,7 +250,11 @@ async function lockSubmitted(tx: Tx, settlementId: string, submissionNo: number)
 }
 
 export async function confirmHandIn(db: Db, admin: Admin, input: { settlementId: string; submissionNo: number; transferIds?: string[]; slips?: { id: string; reviewVersion: number }[] }) {
-  return step(db, async (tx) => {
+  return step(db, (tx) => confirmIn(tx, admin, input));
+}
+
+async function confirmIn(tx: Tx, admin: Admin, input: { settlementId: string; submissionNo: number; transferIds?: string[]; slips?: { id: string; reviewVersion: number }[] }) {
+  {
     await requireAdmin(tx, admin);
     // Pressed again (or a second Admin at once): the same confirmation answers as confirmed, and
     // nothing is written a second time — one remittance, one set of PEAK events.
@@ -311,6 +315,67 @@ export async function confirmHandIn(db: Db, admin: Admin, input: { settlementId:
     await tx.auditLog.create({ data: { actorId: admin.userId, actorRole: "ADMIN", action: "upsell.hand_in_confirmed", entityType: "CashSettlement", entityId: s.id,
       detail: { settlementNo: s.settlementNo, submissionNo: sub.submissionNo, kind: sub.kind, totalSatang: remitted, transferIds, slipIds: sub.slipIds } } });
     return confirmed;
+  }
+}
+
+// ── The office records the cash as received (owner, 7 Dec 2026) ────────────────────────────
+//
+// "Office confirms it's received": the money is in the company account, the guide sent no slip.
+// An Admin records the one bank transfer from the statement (amount = exactly what is owed, the
+// bank's date/time and reference, the receiving account in use, the statement or slip as proof)
+// with a reason, and it is confirmed in the same transaction — the same transfer, submission,
+// remittance and PEAK bank-clearing event as a guide's hand-in. Nothing else may be pending: a
+// hand-in the guide already sent is checked with its own slips instead.
+
+export async function recordReceivedByOffice(db: Db, admin: Admin, input: { jobSheetId: string; amountSatang: number; transferredAt: string; bankRef: string; evidenceId: string; reason: string }) {
+  const reason = (input.reason ?? "").trim();
+  if (reason.length < 5) refuse(400, "REASON", "Say why the office records it instead of the guide");
+  if (!Number.isInteger(input.amountSatang) || input.amountSatang <= 0) refuse(400, "AMOUNT", "Enter the amount the bank received");
+  const at = new Date(input.transferredAt);
+  if (Number.isNaN(at.getTime()) || at.getTime() > Date.now() + 60_000) refuse(400, "TRANSFER_TIME", "Enter the date and time on the statement — not in the future");
+  const ref = (input.bankRef ?? "").trim();
+  if (!ref || !folkKey(ref)) refuse(400, "BANK_REF", "Enter the bank's transaction reference from the statement");
+  const ev = (input.evidenceId ?? "").trim() ? await db.paymentEvidence.findUnique({ where: { id: input.evidenceId }, select: { id: true, driveLink: true } }) : null;
+  if (!ev) refuse(400, "SLIP", "Attach the statement line or the slip");
+  const job = await db.jobSheet.findUnique({ where: { id: input.jobSheetId }, select: { id: true, guideId: true, ref: true } });
+  if (!job) refuse(404, "NO_JOB", "No such job");
+  const account = await currentReceivingAccount(db);
+  if (!account) refuse(409, "NO_RECEIVING_ACCOUNT", "The account for Extras cash is not set yet");
+  const used = await bankTxPrecheck(db, { direction: "IN", ref, amountSatang: input.amountSatang, account: account!.bankAccountKey });
+  if (used) refuse(409, "BANK_TRANSFER_USED", used);
+
+  return step(db, async (tx) => {
+    await requireAdmin(tx, admin);
+    const guideId = job!.guideId;
+    await tx.$queryRaw`SELECT "id" FROM "JobSheet" WHERE "id" = ${job!.id} FOR UPDATE`;
+    const owed = await heldOn(tx, guideId, job!.id);
+    if (owed <= 0) refuse(409, "NOTHING_OWED", "No Extras cash is held on this job");
+    if (input.amountSatang !== owed) refuse(409, "NOT_EXACT", `${thb(owed)} is owed on this job — record the one transfer of exactly that amount`);
+    let s = await tx.cashSettlement.findUnique({ where: { guideId_sourceJobSheetId: { guideId, sourceJobSheetId: job!.id } } });
+    if (!s) {
+      s = await tx.cashSettlement.create({ data: { settlementNo: await nextUpsellDocNo("FOLK-CSH", new Date(), tx), guideId, sourceJobSheetId: job!.id, expectedSatang: 0, remittedSatang: 0, method: "BANK_TRANSFER", status: "DRAFT" } });
+    }
+    await tx.$queryRaw`SELECT "id" FROM "CashSettlement" WHERE "id" = ${s.id} FOR UPDATE`;
+    s = await tx.cashSettlement.findUniqueOrThrow({ where: { id: s.id } });
+    if (s.status === "SUBMITTED") refuse(409, "HAND_IN_SENT", "The guide already sent this hand-in — check it with Check slips… instead");
+    if (s.status !== "DRAFT" && s.status !== "RETURNED") refuse(409, "HAND_IN_CLOSED", "This job's Extras cash is already confirmed");
+    if (folkKey(ref) === folkKey(s.settlementNo)) refuse(400, "MEMO_AS_REF", "That is the hand-in code (the memo) — enter the bank's own transaction reference");
+    if (await tx.cashSettlementSlip.count({ where: { settlementId: s.id, status: "ACTIVE" } })) refuse(409, "SLIPS_IN_USE", "The guide has uploaded slips for this job — ask them to send, then use Check slips…");
+    if (await tx.cashSettlementTransfer.count({ where: { settlementId: s.id, status: "REPORTED" } })) refuse(409, "TRANSFERS_REPORTED", "The guide has reported transfers for this job — ask them to send, then confirm those");
+    const last = await tx.cashSettlementTransfer.aggregate({ where: { settlementId: s.id }, _max: { seq: true } });
+    const transfer = await tx.cashSettlementTransfer.create({ data: {
+      settlementId: s.id, guideId, seq: (last._max.seq ?? 0) + 1, amountSatang: owed, transferredAt: at, transferDate: bangkokDate(at), bankRef: ref,
+      slipUrl: ev!.driveLink ?? null, evidenceId: ev!.id,
+      receivingAccountId: account!.id, receivingAccountKey: account!.bankAccountKey, receivingAccountDisplay: account!.accountDisplay,
+      reportedById: admin.userId, requestKey: `office:${s.id}:${(last._max.seq ?? 0) + 1}` } });
+    const sent = await tx.cashSettlement.update({ where: { id: s.id }, data: { status: "SUBMITTED", method: "BANK_TRANSFER", expectedSatang: owed, remittedSatang: owed } });
+    const coverage = covered(await coverageOf(tx, guideId, job!.id));
+    const coveredSatang = coverage.reduce((n, c) => n + c.heldSatang, 0);
+    if (coveredSatang !== owed) refuse(409, "COVERAGE_MISMATCH", `The sales held add up to ${thb(coveredSatang)} but ${thb(owed)} is owed — contact the developer`);
+    await tx.cashSettlementSubmission.create({ data: { settlementId: s.id, submissionNo: sent.submissionNo, expectedSatang: owed, totalSatang: owed, transferIds: [transfer.id], coverage: coverage as unknown as Prisma.InputJsonValue, submittedById: admin.userId } });
+    await tx.auditLog.create({ data: { actorId: admin.userId, actorRole: "ADMIN", action: "upsell.hand_in_recorded_by_office", entityType: "CashSettlement", entityId: s.id,
+      detail: { settlementNo: s.settlementNo, jobRef: job!.ref, guideId, submissionNo: sent.submissionNo, amountSatang: owed, transferredAt: at.toISOString(), bankRef: ref, toAccount: account!.accountDisplay, evidenceId: ev!.id, reason } } });
+    return confirmIn(tx, admin, { settlementId: s.id, submissionNo: sent.submissionNo, transferIds: [transfer.id] });
   });
 }
 

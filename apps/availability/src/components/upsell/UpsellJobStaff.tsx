@@ -26,12 +26,14 @@ export default function UpsellJobStaff({ guideId, date, slotIdx, isAdmin = false
   const [office, setOffice] = useState<Office | null>(null);
   const [canRecord, setCanRecord] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
+  const [jobSheetId, setJobSheetId] = useState<string | null>(null);
+  const [receivedOpen, setReceivedOpen] = useState(false);
   const [msg, setMsg] = useState("");
 
   const load = useCallback(async () => {
     const d = await fetch(`/api/upsell/hand-in/by-job?guideId=${encodeURIComponent(guideId)}&date=${date}&slotIdx=${slotIdx}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    setV(d?.view ?? null);
+    setV(d?.view ?? null); setJobSheetId(d?.jobSheetId ?? null);
     if (d?.jobSheetId) {
       const o = await fetch(`/api/upsell/jobs/office-extras?jobSheetId=${encodeURIComponent(d.jobSheetId)}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       setOffice(o?.extras ?? null); setCanRecord(o?.canRecord === true);
@@ -43,6 +45,9 @@ export default function UpsellJobStaff({ guideId, date, slotIdx, isAdmin = false
   const canSell = canRecord && !!office && !office.closed && office.products.some((p) => p.guestsLeft > 0);
   const hasCash = !!v && (sales.length > 0 || v.slips.length > 0 || v.transfers.length > 0);
   if (!hasCash && !canSell && !msg) return null;
+  // Admin, cash still owed, nothing sent by the guide yet (no slip, no reported transfer).
+  const canOfficeReceive = isAdmin && !!v && v.heldSatang > 0 && ["NOT_SENT", "DRAFT", "RETURNED"].includes(v.status)
+    && !v.slips.some((x) => x.status === "ACTIVE") && !v.transfers.some((x) => x.status === "REPORTED");
   const total = sales.filter((s) => s.status !== "REVERSED").reduce((n, s) => n + s.grossSatang, 0);
   return (
     <div className="js-extras-staff" style={{ marginBottom: 12 }}>
@@ -63,6 +68,8 @@ export default function UpsellJobStaff({ guideId, date, slotIdx, isAdmin = false
           </ul>
           <HandInStatusCard v={v} staff />
           <HandInDecide settlementNo={v.status === "SUBMITTED" ? v.settlementNo : null} isAdmin={isAdmin} onChanged={load} />
+          {canOfficeReceive && !receivedOpen && <button className="btn sm js-office-received-open" style={{ marginTop: 8 }} onClick={() => { setMsg(""); setReceivedOpen(true); }}>Record as received…</button>}
+          {canOfficeReceive && receivedOpen && jobSheetId && <OfficeReceivedForm jobSheetId={jobSheetId} owedSatang={v.heldSatang} account={v.receivingAccount ? `${v.receivingAccount.label} · ${v.receivingAccount.display}` : null} tourDate={date} onCancel={() => setReceivedOpen(false)} onDone={async (m) => { setReceivedOpen(false); setMsg(m); await load(); }} />}
         </>
       )}
       {!hasCash && <div style={{ fontSize: 12.5, color: "var(--ink-soft)", marginTop: 4 }}>No extras on this job.</div>}
@@ -141,6 +148,51 @@ function OfficeSaleForm({ office, onCancel, onDone }: { office: Office; onCancel
       {err && <div className="ob bad" role="alert" style={{ display: "block", whiteSpace: "normal", marginTop: 6 }}>{err}</div>}
       <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
         <button className="btn sm primary js-office-sale-save" disabled={busy || !ok} onClick={() => void save()}>{busy ? "…" : "Record sale"}</button>
+        <button className="btn sm" disabled={busy} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+// Owner, 7 Dec 2026: the money is in the company account but the guide sent no slip — an Admin
+// records the one bank transfer from the statement and it is confirmed at once (PEAK bank clearing queued).
+function OfficeReceivedForm({ jobSheetId, owedSatang, account, tourDate, onCancel, onDone }: { jobSheetId: string; owedSatang: number; account: string | null; tourDate: string; onCancel: () => void; onDone: (m: string) => Promise<void> }) {
+  const today = bangkokToday();
+  const [day, setDay] = useState(tourDate <= today ? tourDate : today);
+  const [time, setTime] = useState("");
+  const [ref, setRef] = useState("");
+  const [reason, setReason] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const ok = !!account && !!day && day <= today && !!time && ref.trim().length > 0 && reason.trim().length >= 5 && !!file;
+  const save = async () => {
+    setBusy(true); setErr("");
+    const f = new FormData();
+    f.set("jobSheetId", jobSheetId); f.set("amountSatang", String(owedSatang));
+    f.set("transferredAt", new Date(`${day}T${time}:00+07:00`).toISOString());
+    f.set("bankRef", ref.trim()); f.set("reason", reason.trim()); f.set("file", file!);
+    try {
+      const r = await fetch("/api/upsell/settlements/office", { method: "POST", body: f });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.reasons?.join(" ") ?? d.error ?? `HTTP ${r.status}`);
+      await onDone(`${d.settlementNo ?? "Hand-in"} confirmed — ${baht(owedSatang)} received. PEAK sync queued.`);
+    } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+  const lbl = { display: "block", fontSize: 12, fontWeight: 600, color: "var(--ink-soft)", marginTop: 8 } as const;
+  return (
+    <div className="js-office-received" style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 10, marginTop: 8, fontSize: 13 }}>
+      <div style={head}>Record as received · {baht(owedSatang)}</div>
+      <div style={{ fontSize: 12.5, marginTop: 4, overflowWrap: "anywhere" }}>Into {account ?? <b>no Extras account set</b>}</div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <label style={lbl}>Date in the bank<input type="date" className="js-office-received-date" max={today} value={day} onChange={(e) => setDay(e.target.value)} style={{ display: "block", marginTop: 3 }} /></label>
+        <label style={lbl}>Time<input type="time" className="js-office-received-time" value={time} onChange={(e) => setTime(e.target.value)} style={{ display: "block", marginTop: 3 }} /></label>
+      </div>
+      <label style={lbl}>Bank reference<input className="js-office-received-ref" value={ref} maxLength={80} onChange={(e) => setRef(e.target.value)} style={{ width: "100%", display: "block", marginTop: 3 }} /></label>
+      <label style={lbl}>Statement or slip<input type="file" accept="image/*,application/pdf" className="js-office-received-file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} style={{ display: "block", marginTop: 3, maxWidth: "100%" }} /></label>
+      <label style={lbl}>Reason<textarea className="js-office-received-reason" rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Guide paid in, sent no slip — seen on the statement" style={{ width: "100%", display: "block", marginTop: 3 }} /></label>
+      {err && <div className="ob bad js-office-received-error" role="alert" style={{ display: "block", whiteSpace: "normal", marginTop: 6 }}>{err}</div>}
+      <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+        <button className="btn sm primary js-office-received-save" disabled={busy || !ok} onClick={() => void save()}>{busy ? "…" : `Confirm ${baht(owedSatang)} received`}</button>
         <button className="btn sm" disabled={busy} onClick={onCancel}>Cancel</button>
       </div>
     </div>
