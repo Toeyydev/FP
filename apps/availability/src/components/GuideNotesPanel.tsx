@@ -6,10 +6,25 @@ import { useCallback, useEffect, useState } from "react";
 
 type Note = { key: string; source: string; label: string; at: string | null; text: string; read: { by: string | null; at: string } | null };
 
-/** Go to the office's Extras form on this sheet (UpsellJobStaff) and open it. */
-function openSale(say: (m: string) => void) {
+/** Why the office cannot sell on this job (lib/upsell/sales officeExtras), in its own words. */
+async function whyNoSale(job: { guideId: string; date: string; slotIdx: number }): Promise<string | null> {
+  const q = `guideId=${encodeURIComponent(job.guideId)}&date=${job.date}&slotIdx=${job.slotIdx}`;
+  const r = await fetch(`/api/upsell/hand-in/by-job?${q}`, { cache: "no-store" }).catch(() => null);
+  if (r?.status === 404) return "Extras is switched off."; // the route answers 404 while Extras is off
+  const j = r?.ok ? await r.json().catch(() => null) : null;
+  if (!j?.jobSheetId) return null;
+  const o = await fetch(`/api/upsell/jobs/office-extras?jobSheetId=${encodeURIComponent(j.jobSheetId)}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return typeof o?.extras?.reason === "string" ? o.extras.reason : null;
+}
+
+/** Go to the office's Extras form on this sheet (UpsellJobStaff) and open it — or say why there is none. */
+async function openSale(say: (m: string) => void, job: { guideId: string; date: string; slotIdx: number }) {
   const box = document.querySelector(".js-extras-staff");
-  if (!box) { say("Extras is not open on this job — no product can be sold for it."); return; }
+  if (!box) {
+    const why = await whyNoSale(job);
+    say(`Extras is not open on this job${why ? ` — ${why}` : " — no product can be sold for it."}`);
+    return;
+  }
   box.scrollIntoView({ behavior: "smooth", block: "center" });
   (box.querySelector(".js-office-sale-open") as HTMLButtonElement | null)?.click();
 }
@@ -57,7 +72,7 @@ export default function GuideNotesPanel({ guideId, date, slotIdx, version }: { g
           {/* A guide's own words may report an extra sale (an upgrade sold on the spot): one press to
               the office's Extras form on this sheet, which gives the guide the Job Ref to transfer with. */}
           {(n.source === "TOUR_REPORT" || n.source === "EXPENSE_REPORT") && (
-            <button type="button" className="btn sm js-guide-note-sale" style={{ alignSelf: "center", whiteSpace: "nowrap", marginLeft: "auto" }} onClick={() => openSale(setErr)}>บันทึกขายเพิ่ม →</button>
+            <button type="button" className="btn sm js-guide-note-sale" style={{ alignSelf: "center", whiteSpace: "nowrap", marginLeft: "auto" }} onClick={() => void openSale(setErr, { guideId, date, slotIdx })}>บันทึกขายเพิ่ม →</button>
           )}
         </div>
       ))}
