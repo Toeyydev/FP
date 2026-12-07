@@ -570,7 +570,34 @@ export type OfficeExtras = {
   jobSheetId: string; guideId: string; jobRef: string | null; date: string;
   closed: { code: string; message: string } | null;
   products: { kind: "ROUTE_EXTENSION" | "WALK_IN"; productCode: string; name: string; productVersionId: string; unitPriceSatang: number; guestsLeft: number; rows?: GuestRow[] }[];
+  /** Why nothing can be sold on this job now, in words for the office; null when something can. */
+  reason: string | null;
 };
+
+const dayMonth = (d: Date | string) => new Date(typeof d === "string" ? `${d}T00:00:00Z` : d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/**
+ * Why nothing can be sold, when nothing can. "Extras is not open on this job" said nothing
+ * about why: on FOLK-BKK-20261116-03 (16 Nov 2026) a palace-only guest who joined the combined
+ * round bought Wat Pho + Wat Arun, but its price starts on 18 Nov (owner, 7 Dec 2026).
+ */
+async function nothingToSellReason(db: Db, sheet: { tourId: string; date: string }, products: OfficeExtras["products"]): Promise<string | null> {
+  if (products.some((p) => p.guestsLeft > 0)) return null;
+  const types = (Object.keys(TYPE_ON) as CashType[]).filter((t) => TYPE_ON[t]());
+  if (!types.length) return "Extras is switched off.";
+  const onTour = await db.upsellProduct.findMany({
+    where: { productType: { in: types }, active: true, versions: { some: { eligibleSourceTourIds: { has: sheet.tourId } } } },
+    orderBy: { createdAt: "asc" },
+    select: { productName: true, versions: { where: { eligibleSourceTourIds: { has: sheet.tourId } }, select: { activeFrom: true, activeTo: true }, orderBy: { activeFrom: "asc" } } },
+  });
+  if (!onTour.length) return "No Extras product is sold on this tour.";
+  const t = new Date(`${sheet.date}T00:00:00Z`);
+  const offSale = onTour.filter((p) => !p.versions.some((v) => v.activeFrom <= t && (!v.activeTo || v.activeTo >= t)));
+  const later = offSale.map((p) => ({ name: p.productName, from: p.versions.find((v) => v.activeFrom > t)?.activeFrom }));
+  const reasons = later.map((x) => (x.from ? `${x.name} was not on sale on ${dayMonth(sheet.date)} — it is sold from ${dayMonth(x.from)}.` : `${x.name} was not on sale on ${dayMonth(sheet.date)}.`));
+  if (products.length) reasons.push(`No guest on this job can buy ${products.map((p) => p.name).join(" or ")} now.`);
+  return reasons.join(" ") || "Nothing can be sold on this job.";
+}
 
 /** What the office may record on this job now (the same rules the sale checks), for the Job Sheet. */
 export async function officeExtras(db: Db, jobSheetId: string, now = new Date()): Promise<OfficeExtras | null> {
@@ -579,7 +606,7 @@ export async function officeExtras(db: Db, jobSheetId: string, now = new Date())
   const today = bangkokToday(now);
   const closed = await officeClosedReason(db, sheet, today, sheet.date > today ? today : sheet.date);
   const base = { jobSheetId: sheet.id, guideId: sheet.guideId, jobRef: sheet.ref, date: sheet.date, closed };
-  if (closed) return { ...base, products: [] };
+  if (closed) return { ...base, products: [], reason: closed.message };
   const pax = await jobPax(db, sheet);
   const rte = await Promise.all((await sellable(db, sheet.tourId, sheet.date)).map(async ({ product, version }) => {
     const c = await routeExtensionCandidates(db, sheet, product.id);
@@ -591,5 +618,6 @@ export async function officeExtras(db: Db, jobSheetId: string, now = new Date())
     ? await db.booking.count({ where: { tourId: sheet.tourId, date: sheet.date, slotIdx: sheet.slotIdx, status: { in: LIVE_BOOKING }, NOT: { source: "walk-in" } } }) : 0;
   const seats = walk.map(({ product, version }) => ({ kind: "WALK_IN" as const, productCode: product.productCode, name: product.productName, productVersionId: version.id,
     unitPriceSatang: version.unitPriceSatang, guestsLeft: !version.allowsOtaMix && ota > 0 ? 0 : Math.max(0, PAX_PER_GUIDE - pax) }));
-  return { ...base, products: [...rte, ...seats] };
+  const products = [...rte, ...seats];
+  return { ...base, products, reason: await nothingToSellReason(db, sheet, products) };
 }

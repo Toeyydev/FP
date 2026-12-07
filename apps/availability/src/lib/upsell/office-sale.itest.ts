@@ -153,7 +153,22 @@ describe("what the Job Sheet offers the office", () => {
     const x = await officeExtras(prisma, jobId);
     expect(x?.closed).toBeNull();
     expect(x?.products.map((p) => [p.kind, p.productCode, p.guestsLeft])).toEqual([["ROUTE_EXTENSION", "RTE-WPWA", 2], ["WALK_IN", "THREE-TEMPLES-ONSITE", expect.any(Number)]]);
+    expect(x?.reason).toBeNull();
     const future = await job(addDays(TODAY, 3));
     expect((await officeExtras(prisma, future))?.closed?.code).toBe("NOT_YET");
+  });
+
+  it("a tour run before the product went on sale: nothing offered, and the reason names the product and its start", async () => {
+    const early = addDays(TODAY, -12); // products on sale from TODAY-10
+    const x = await officeExtras(prisma, await job(early));
+    const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+    expect(x?.products.filter((p) => p.guestsLeft > 0)).toEqual([]);
+    const v = await prisma.upsellProduct.findFirstOrThrow({ where: { productCode: "RTE-WPWA" } });
+    expect(x?.reason).toContain(`${v.productName} was not on sale on ${day(early)} — it is sold from ${day(addDays(TODAY, -10))}.`);
+  });
+
+  it("a closed job gives the closing reason", async () => {
+    const x = await officeExtras(prisma, await job(addDays(TODAY, 3)));
+    expect(x?.reason).toBe(x?.closed?.message);
   });
 });

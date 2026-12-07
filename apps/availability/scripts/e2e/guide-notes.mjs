@@ -124,10 +124,11 @@ try {
     const audit = await prisma.auditLog.count({ where: { action: "jobsheet.guide_note_read", actorId: data.op.id } });
     check("1280: the tick is kept after a reload, with who ticked it", after[0].read === "1" && after[1].read === "0" && audit === 1, JSON.stringify({ after: after.map((n) => n.read), audit }));
     await page.$$eval(".js-guide-note-sale", (xs) => xs[0].click());
-    await pause(500);
+    // No form on the page: the reason is fetched (lib/upsell/sales officeExtras.reason) before it is said.
+    await page.waitForFunction(() => /Extras is not open/.test(document.querySelector('.js-guide-notes [role="alert"]')?.textContent ?? "") || !!document.querySelector(".js-office-sale-form"), { timeout: 10000 }).catch(() => {});
     const said = await page.$eval('.js-guide-notes [role="alert"]', (x) => x.textContent).catch(() => "");
     const form = await page.$(".js-office-sale-form, .js-extras-staff");
-    check("1280: บันทึกขายเพิ่ม goes to the office's Extras form — or says Extras is not open for this job", !!form || /Extras is not open/.test(said), said);
+    check("1280: บันทึกขายเพิ่ม goes to the office's Extras form — or says why Extras is not open for this job", !!form || /Extras is not open on this job — (Extras is switched off|.+ was not on sale|No Extras product|No guest on this job)/.test(said), said);
     check("1280: no page errors", errors.length === 0, errors.join(" | ").slice(0, 200));
     if (SHOTS) { await page.$eval(".js-guide-notes", (x) => x.scrollIntoView({ block: "start" })); await page.screenshot({ path: join(SHOTS, "guide-notes-1280.png") }); }
     await page.close();
