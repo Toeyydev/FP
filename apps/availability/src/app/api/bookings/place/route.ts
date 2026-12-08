@@ -9,6 +9,7 @@ import { handoverLock } from "@/lib/tour-handover-server";
 import { reconcileDeparture } from "@/lib/booking-reconcile";
 import { pushTourToCalendars } from "@/lib/tour-calendar-sync";
 import { tourStartMs } from "@/lib/no-show-count";
+import { directAssign, directAssignBlockers } from "@/lib/direct-assign";
 
 export const dynamic = "force-dynamic";
 
@@ -26,10 +27,14 @@ export async function POST(req: NextRequest) {
   const session = await auth();
   const role = session?.user?.role;
   if (role !== "OPERATOR" && role !== "ADMIN") return NextResponse.json({ error: "forbidden" }, { status: 403 });
-  const parsed = z.object({ bookingIds: z.array(z.string().min(1)).min(1).max(50), guideId: z.string().min(1) }).safeParse(await req.json().catch(() => null));
+  // addGuide: the guide is not on the tour yet — put them on it as one more guide (at most
+  // MAX_GUIDES_PER_TOUR), then give them these bookings. For when every guide already on the
+  // tour would go over the seat cap (1 Jan 2027: two guides at 11/12, a party of 2 waiting).
+  const parsed = z.object({ bookingIds: z.array(z.string().min(1)).min(1).max(50), guideId: z.string().min(1), addGuide: z.boolean().optional() }).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
   const ids = [...new Set(parsed.data.bookingIds)];
   const { guideId } = parsed.data;
+  const addGuide = parsed.data.addGuide === true;
 
   const bookings = await prisma.booking.findMany({ where: { id: { in: ids } }, select: { id: true, date: true, slotIdx: true, tourId: true, status: true, assignedGuideId: true, pax: true, externalRef: true, confirmationCode: true } });
   if (bookings.length !== ids.length) return NextResponse.json({ error: "not-found", detail: "A booking is no longer there — reload Bookings." }, { status: 404 });
@@ -43,11 +48,16 @@ export async function POST(req: NextRequest) {
   if (tourStartMs(date, slotIdx) <= Date.now()) return NextResponse.json({ error: "started", detail: "This tour has started — change its guests on the job sheet." }, { status: 409 });
 
   const onTour = await prisma.assignment.findFirst({ where: { guideId, date, slotIdx, tourId }, select: { id: true } });
-  if (!onTour) return NextResponse.json({ error: "guide-not-on-tour", detail: `${guideId} does not run this tour at this time.` }, { status: 400 });
+  if (!onTour && !addGuide) return NextResponse.json({ error: "guide-not-on-tour", detail: `${guideId} does not run this tour at this time.` }, { status: 400 });
   const handover = await handoverLock(date, slotIdx);
   if (handover) return NextResponse.json({ error: "handover-on-slot", detail: handover }, { status: 409 });
 
   const adding = bookings.reduce((s, b) => s + (b.pax ?? 0), 0);
+  if (addGuide && !onTour) {
+    const reasons = await directAssignBlockers({ guideId, date, slotIdx, tourId }, { joining: true });
+    if (reasons.length) return NextResponse.json({ error: "not-assignable", reasons, detail: reasons.join(" · ") }, { status: 409 });
+    if (adding > PAX_PER_GUIDE) return NextResponse.json({ error: "over-cap", detail: `${adding} guests is over ${PAX_PER_GUIDE} for one guide — Split.` }, { status: 400 });
+  }
   const held = (await prisma.booking.aggregate({ where: { date, slotIdx, tourId, assignedGuideId: guideId, status: { in: LIVE } }, _sum: { pax: true } }))._sum.pax ?? 0;
   if (held + adding > PAX_PER_GUIDE) {
     return NextResponse.json({ error: "over-cap", detail: `${guideId} would have ${held + adding} guests — over ${PAX_PER_GUIDE}. Give them to another guide, or Split.` }, { status: 400 });
@@ -61,7 +71,17 @@ export async function POST(req: NextRequest) {
   }
 
   const refs = bookings.map((b) => bookingRef(b.externalRef, b.confirmationCode) || b.id);
-  await audit({ actorId: session!.user!.id ?? null, actorRole: role, action: "bookings.placed", entityType: "Booking", detail: { date, slotIdx, tourId, guideId, bookings: refs, pax: adding, guidePaxBefore: held } });
+  // The new guide's assignment, job sheet, calendar invite and notice — after the bookings
+  // are theirs, so a race that loses the bookings never leaves an empty extra guide.
+  if (addGuide && !onTour) {
+    try {
+      await directAssign({ guideId, date, slotIdx, tourId, pax: adding, note: `${refs.join(", ")}`.slice(0, 280) }, { id: session!.user!.id ?? null, role: role ?? null }, { joining: true });
+    } catch (e) {
+      await prisma.booking.updateMany({ where: { id: { in: ids }, assignedGuideId: guideId }, data: { assignedGuideId: null, status: "PENDING" } });
+      return NextResponse.json({ error: "assign-failed", detail: `Could not put ${guideId} on the tour — nothing changed. ${(e as Error).message ?? ""}`.trim() }, { status: 500 });
+    }
+  }
+  await audit({ actorId: session!.user!.id ?? null, actorRole: role, action: "bookings.placed", entityType: "Booking", detail: { date, slotIdx, tourId, guideId, bookings: refs, pax: adding, guidePaxBefore: held, ...(addGuide && !onTour ? { guideAdded: true } : {}) } });
 
   await reconcileDeparture({ date, slotIdx }, { source: "manual-sync", reason: `operator gave ${refs.join(", ")} to ${guideId}` });
   try { await pushTourToCalendars(guideId, date, slotIdx); } catch { /* the calendar never blocks this */ }

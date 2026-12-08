@@ -30,9 +30,9 @@ const importIt = (p: ParsedBooking) => importParsed(p, { source: "GetYourGuide",
 const rowsOf = async (g: string) => ((await prisma.jobSheet.findUniqueOrThrow({ where: { guideId_date_slotIdx: { guideId: g, date: DATE, slotIdx: 2 } } })).bookings as unknown as SheetBooking[]).map((r) => r.bookingNo);
 const live = (ref: string) => prisma.booking.findFirstOrThrow({ where: { externalRef: ref, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } } });
 const paxOf = async (g: string) => (await prisma.assignment.findFirstOrThrow({ where: { guideId: g, date: DATE, slotIdx: 2 } })).pax;
-const give = async (refs: string[], guideId: string) => {
+const give = async (refs: string[], guideId: string, addGuide = false) => {
   const ids = await Promise.all(refs.map(async (r) => (await live(r)).id));
-  const r = await place(new NextRequest("http://test.local/api/bookings/place", { method: "POST", body: JSON.stringify({ bookingIds: ids, guideId }), headers: { "content-type": "application/json" } }));
+  const r = await place(new NextRequest("http://test.local/api/bookings/place", { method: "POST", body: JSON.stringify({ bookingIds: ids, guideId, ...(addGuide ? { addGuide: true } : {}) }), headers: { "content-type": "application/json" } }));
   return { status: r.status, body: await r.json() };
 };
 type InboxRow = { externalRef: string; guideId: string | null; needsGuide: { guideId: string; pax: number }[] | null };
@@ -112,5 +112,45 @@ describe("a new booking on a tour two guides share", () => {
     expect((await give(["GYGBIG7"], A)).body.error).toBe("already-placed");
     authMock.auth.mockResolvedValue({ user: { id: "x", role: "GUIDE" } });
     expect((await give(["GYGSPLITA6"], B)).status).toBe(403);
+  });
+});
+
+describe("every guide on the shared tour is nearly full (1 Jan 2027: two guides at 11/12, a party of 2)", () => {
+  it("the inbox shows each guide's live pax, not the number frozen at the offer", async () => {
+    await split(null);
+    await prisma.assignment.updateMany({ where: { guideId: A, date: DATE, slotIdx: 2 }, data: { pax: 11 } });
+    await importIt(booking("GYGLATE2", 2));
+    const b = (await inboxRows()).find((x) => x.externalRef === "GYGLATE2");
+    expect(b?.needsGuide?.map((g) => `${g.guideId}:${g.pax}`).sort()).toEqual([`${A}:6`, `${B}:3`]);
+  });
+
+  it("Add a guide: a third guide joins the tour with those bookings; the others are untouched; audited", async () => {
+    await split(null);
+    await importIt(booking("GYGLATE2", 2));
+    const r = await give(["GYGLATE2"], C, true);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toMatchObject({ ok: true, guideId: C, pax: 2, onSheet: true });
+    expect(await prisma.assignment.findFirstOrThrow({ where: { guideId: C, date: DATE, slotIdx: 2 } })).toMatchObject({ tourId: "T-900", pax: 2 });
+    expect((await live("GYGLATE2")).assignedGuideId).toBe(C);
+    expect(await rowsOf(C)).toEqual(["GYGLATE2"]);
+    expect(await rowsOf(A)).toEqual(["GYGSPLITA6"]);
+    expect(await rowsOf(B)).toEqual(["GYGSPLITB3"]);
+    expect((await prisma.auditLog.findFirstOrThrow({ where: { action: "bookings.placed" } })).detail).toMatchObject({ guideId: C, guideAdded: true });
+    expect((await inboxRows()).find((x) => x.externalRef === "GYGLATE2")).toMatchObject({ guideId: C, needsGuide: null });
+  });
+
+  it("refuses a sixth guide, and without addGuide a guide not on the tour — nothing changes", async () => {
+    await split(null);
+    for (const g of ["G-974", "G-975", "G-976"]) {
+      await seedGuide(g, { displayName: `Guide ${g}`, email: `${g.toLowerCase()}@example.test` });
+      await prisma.assignment.create({ data: { guideId: g, date: DATE, slotIdx: 2, tourId: "T-900", pax: 0 } });
+    }
+    await importIt(booking("GYGLATE2", 2));
+    const r = await give(["GYGLATE2"], C, true);
+    expect(r.status).toBe(409);
+    expect(r.body.detail).toMatch(/5 guides/);
+    expect((await give(["GYGLATE2"], C)).body.error).toBe("guide-not-on-tour");
+    expect((await live("GYGLATE2")).assignedGuideId).toBeNull();
+    expect(await prisma.assignment.count({ where: { guideId: C } })).toBe(0);
   });
 });

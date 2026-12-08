@@ -9,26 +9,38 @@ import { manualAssignBlockers } from "@/lib/manual-assign";
 import { notifyGuide } from "@/lib/booking-import";
 import { directAssignmentNotice } from "@/lib/assignment-notice";
 import { ensureJobSheetForAssignment } from "@/lib/jobsheet-auto";
+import { MAX_GUIDES_PER_TOUR } from "@/lib/capacity";
 
 export type DirectAssignInput = { guideId: string; date: string; slotIdx: number; tourId: string; pax?: number | null; note?: string | null };
 type Actor = { id: string | null; role: string | null };
+/** joining: one more guide on a tour that already has guides (api/bookings/place, add a guide). */
+type DirectAssignOpts = { joining?: boolean };
 
 const todayBkk = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 
 /** Every reason the guide cannot be put on this tour directly — all at once; [] when they can. */
-export async function directAssignBlockers(i: DirectAssignInput): Promise<string[]> {
+export async function directAssignBlockers(i: DirectAssignInput, opts: DirectAssignOpts = {}): Promise<string[]> {
   const [g, tour, blocked, leave, staffed, clash] = await Promise.all([
     prisma.user.findUnique({ where: { guideId: i.guideId }, select: { role: true, state: true, external: true } }),
     prisma.tour.findUnique({ where: { id: i.tourId }, select: { id: true } }),
     prisma.blockedDate.findUnique({ where: { date: i.date } }),
     prisma.leaveRequest.findFirst({ where: { guideId: i.guideId, status: "APPROVED", fromDate: { lte: i.date }, toDate: { gte: i.date } }, select: { id: true } }),
-    prisma.assignment.findMany({ where: { date: i.date, slotIdx: i.slotIdx }, select: { guideId: true } }),
+    prisma.assignment.findMany({ where: { date: i.date, slotIdx: i.slotIdx }, select: { guideId: true, tourId: true } }),
     prisma.assignment.findFirst({ where: { guideId: i.guideId, date: i.date, slotIdx: { in: clashingSlotIdxs(i.slotIdx).filter((x) => x !== i.slotIdx) } }, select: { slotIdx: true } }),
   ]);
-  return manualAssignBlockers({
+  // Joining a shared tour: the guides already on it are the point, not a blocker — only the
+  // guide's own place on this slot is, and the tour's guide limit.
+  const staffedBy = staffed.map((a) => a.guideId);
+  const r = manualAssignBlockers({
     guideId: i.guideId, date: i.date, today: todayBkk(), guide: g ? { role: g.role, state: g.state, external: !!g.external } : null, tourExists: !!tour,
-    dateBlocked: !!blocked, onLeave: !!leave, staffedBy: staffed.map((a) => a.guideId), clashSlotIdx: clash?.slotIdx ?? null,
+    dateBlocked: !!blocked, onLeave: !!leave, staffedBy: opts.joining ? staffedBy.filter((x) => x === i.guideId) : staffedBy, clashSlotIdx: clash?.slotIdx ?? null,
   });
+  if (opts.joining) {
+    const onTour = staffed.filter((a) => a.tourId === i.tourId).length;
+    if (onTour === 0) r.push("No guide runs this tour yet — assign one from the tour card");
+    if (onTour >= MAX_GUIDES_PER_TOUR) r.push(`This tour already has ${onTour} guides — ${MAX_GUIDES_PER_TOUR} is the most one tour takes`);
+  }
+  return r;
 }
 
 /**
@@ -36,7 +48,7 @@ export async function directAssignBlockers(i: DirectAssignInput): Promise<string
  * offers, makes the job sheet, invites the guide on the company calendar and tells them.
  * Check directAssignBlockers first.
  */
-export async function directAssign(i: DirectAssignInput, actor: Actor): Promise<{ bookings: number; offersClosed: number }> {
+export async function directAssign(i: DirectAssignInput, actor: Actor, opts: DirectAssignOpts = {}): Promise<{ bookings: number; offersClosed: number }> {
   const { guideId, date, slotIdx, tourId } = i;
   const a = await prisma.assignment.upsert({
     where: { guideId_date_slotIdx: { guideId, date, slotIdx } },
@@ -45,8 +57,10 @@ export async function directAssign(i: DirectAssignInput, actor: Actor): Promise<
   });
   // The slot's guests are on this guide's job now — the same state an accepted offer
   // leaves them in — and any offer still asking other guides is over.
-  const booked = await prisma.booking.updateMany({ where: { date, slotIdx, status: "PENDING", assignedGuideId: null }, data: { status: "OFFERED" } });
-  const open = await prisma.jobOffer.findMany({ where: { date, slotIdx, status: "OPEN" }, select: { id: true } });
+  // Joining a shared tour, the caller has already given this guide their bookings; the
+  // slot's other guests and offers belong to the guides already on it.
+  const booked = opts.joining ? { count: 0 } : await prisma.booking.updateMany({ where: { date, slotIdx, status: "PENDING", assignedGuideId: null }, data: { status: "OFFERED" } });
+  const open = opts.joining ? [] : await prisma.jobOffer.findMany({ where: { date, slotIdx, status: "OPEN" }, select: { id: true } });
   if (open.length) {
     await prisma.jobOffer.updateMany({ where: { id: { in: open.map((o) => o.id) }, status: "OPEN" }, data: { status: "EXPIRED" } });
     await prisma.notification.deleteMany({ where: { offerId: { in: open.map((o) => o.id) } } });
@@ -55,7 +69,7 @@ export async function directAssign(i: DirectAssignInput, actor: Actor): Promise<
   await audit({
     actorId: actor.id, actorRole: actor.role,
     action: "assign.manual", entityType: "Assignment", entityId: a.id,
-    detail: { guideId, date, slotIdx, tourId, bookings: booked.count, offersClosed: open.length },
+    detail: { guideId, date, slotIdx, tourId, bookings: booked.count, offersClosed: open.length, ...(opts.joining ? { joinedSharedTour: true } : {}) },
   });
   forgetCached(DASHBOARD_CACHE_KEY);
   // The company calendar event with this guide invited, as an accepted offer gets — the

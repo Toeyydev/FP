@@ -7,6 +7,8 @@
 // single source of truth for the cap — API routes and UI import it, never hardcode.
 export const PAX_PER_GUIDE = 12;
 export const SPLIT_AT = 13;
+// At most this many guides share one departure (owner, 8 Dec 2026).
+export const MAX_GUIDES_PER_TOUR = 5;
 
 export function guidesNeeded(pax: number): number {
   return Math.max(1, Math.ceil((pax || 0) / PAX_PER_GUIDE));

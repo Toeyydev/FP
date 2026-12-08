@@ -43,13 +43,14 @@ function browserPath() {
 
 const TODAY = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 const TOMORROW = new Date(Date.now() + 31 * 3600 * 1000).toISOString().slice(0, 10);
+const DAY3 = new Date(Date.now() + 55 * 3600 * 1000).toISOString().slice(0, 10);
 async function seed() {
   const tables = ["AuditLog", "Notification", "Booking", "Assignment", "Checkin", "JobSheet", "RefreshToken", "User", "Tour"];
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`);
   await prisma.tour.create({ data: { id: "T-900", name: "Riverside Temples", time: "13:30", durationMin: 180 } });
   const hash = bcrypt.hashSync(PASSWORD, 8);
   const op = await prisma.user.create({ data: { email: "op-s@example.test", displayName: "Op Example", fullName: "Op Example", role: "OPERATOR", state: "ACTIVE", passwordHash: hash } });
-  for (const [g, name] of [["G-981", "Fon Example"], ["G-982", "Mai Example"]]) {
+  for (const [g, name] of [["G-981", "Fon Example"], ["G-982", "Mai Example"], ["G-983", "Dao Example"]]) {
     await prisma.user.create({ data: { email: `${g.toLowerCase()}@example.test`, displayName: name, fullName: name, guideId: g, role: "GUIDE", state: "ACTIVE" } });
   }
   for (const [g, ref, pax] of [["G-982", "E2E-SP-1", 6], ["G-981", "E2E-SP-2", 3]]) {
@@ -64,6 +65,15 @@ async function seed() {
       bookings: [{ name: b.customerName, bookingNo: ref, bookedPax: pax, actualPax: null, tickets: "", status: "" }] } });
   }
   await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: TOMORROW, slotIdx: 2, pax: 2, customerName: "Guest E2E-NEW", externalRef: "E2E-NEW-2", status: "PENDING" } });
+  // The day after: Fon and Mai both at 11 of 12, and a party of 2 nobody can take — a third
+  // guide has to be added (owner, 8 Dec 2026: up to 5 guides on one tour).
+  for (const [g, ref] of [["G-981", "E2E-FULL-1"], ["G-982", "E2E-FULL-2"]]) {
+    await prisma.assignment.create({ data: { guideId: g, date: DAY3, slotIdx: 2, tourId: "T-900", pax: 11 } });
+    const b = await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: DAY3, slotIdx: 2, pax: 11, customerName: `Guest ${ref}`, externalRef: ref, status: "OFFERED", assignedGuideId: g } });
+    await prisma.jobSheet.create({ data: { ref: `FOLK-TEST-FULL-${g}`, guideId: g, date: DAY3, slotIdx: 2, tourId: "T-900", status: "Confirmed", expenses: [],
+      bookings: [{ name: b.customerName, bookingNo: ref, bookedPax: 11, actualPax: null, tickets: "", status: "" }] } });
+  }
+  await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: DAY3, slotIdx: 2, pax: 2, customerName: "Guest E2E-ADD", externalRef: "E2E-ADD-2", status: "PENDING" } });
   return { op };
 }
 
@@ -126,10 +136,15 @@ try {
     check(`${width}px: no sideways scroll (Split)`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 
     await openInbox(page);
-    const card = await page.$eval(".js-needs-guide", (x) => x.closest(".op-toolbar").innerText);
-    const buttons = await page.$$eval(".js-give-to", (bs) => bs.map((b) => `${b.dataset.guide}|${b.innerText.trim()}|${b.disabled}`));
+    const cardOf = (ref) => page.evaluate((r) => [...document.querySelectorAll(".js-needs-guide")].map((x) => x.closest(".op-toolbar")).find((c) => c.innerText.includes(r))?.innerText ?? "", ref);
+    const buttonsOf = (ref) => page.evaluate((r) => [...([...document.querySelectorAll(".js-needs-guide")].find((x) => x.closest(".op-toolbar").innerText.includes(r))?.querySelectorAll(".js-give-to") ?? [])].map((b) => `${b.dataset.guide}|${b.innerText.trim()}|${b.disabled}`), ref);
+    const card = await cardOf("E2E-NEW-2");
+    const buttons = await buttonsOf("E2E-NEW-2");
     check(`${width}px: the waiting booking's card says it needs a guide — never "Assigned to" the first guide`, /Needs a guide — 2 guides on this tour/i.test(card) && !/Assigned to/.test(card) && /E2E-NEW-2/.test(card), card.replace(/\s+/g, " ").slice(0, 300));
     check(`${width}px: Give to offers both guides with their pax`, buttons.length === 2 && buttons.some((b) => /^G-981\|G-981 Fon Example · 3\/12\|false$/.test(b)) && buttons.some((b) => /^G-982\|G-982 Mai Example · 6\/12\|false$/.test(b)), JSON.stringify(buttons));
+    const full = await buttonsOf("E2E-ADD-2");
+    check(`${width}px: both guides at 11/12 — Give to is off for a party of 2`, full.length === 2 && full.every((b) => /11\/12\|true$/.test(b)), JSON.stringify(full));
+    check(`${width}px: the full tour offers + Add a guide`, /\+ Add a guide/.test(await cardOf("E2E-ADD-2")) && (await page.evaluate(() => [...document.querySelectorAll(".js-needs-guide")].find((x) => x.closest(".op-toolbar").innerText.includes("E2E-ADD-2"))?.querySelector(".js-add-guide option[value='G-983']") != null)));
     check(`${width}px: no sideways scroll (Bookings)`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(await page.evaluate(() => document.documentElement.scrollWidth)));
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `needs-guide-${width}.png`), fullPage: true });
 
@@ -152,9 +167,32 @@ try {
       const pax = async (g) => (await prisma.assignment.findFirstOrThrow({ where: { guideId: g, date: TOMORROW, slotIdx: 2 } })).pax;
       check("Give to Mai: the booking is hers, on her job sheet, her pax 6 → 8", nb.assignedGuideId === "G-982" && (await rows("G-982")).includes("E2E-NEW-2") && (await pax("G-982")) === 8, JSON.stringify({ tag: nb.assignedGuideId, rows: await rows("G-982"), pax: await pax("G-982") }));
       check("Fon is untouched: same sheet, same pax", JSON.stringify(await rows("G-981")) === JSON.stringify(["E2E-TM-1"]) && (await pax("G-981")) === 3);
-      check("the card no longer needs a guide", !(await page.$(".js-needs-guide")));
+      await page.waitForFunction(() => ![...document.querySelectorAll(".js-needs-guide")].some((x) => x.closest(".op-toolbar").innerText.includes("E2E-NEW-2")), { timeout: 15000 }).catch(() => {});
+      check("the card no longer needs a guide", (await cardOf("E2E-NEW-2")) === "");
       check("audited as the operator", (await prisma.auditLog.count({ where: { action: "bookings.placed", actorId: data.op.id } })) === 1);
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `needs-guide-given.png`), fullPage: true });
+
+      // Add Dao as a third guide on the full tour, with the party of 2.
+      page.on("dialog", (d) => d.accept());
+      await page.evaluate(() => {
+        const sel = [...document.querySelectorAll(".js-needs-guide")].find((x) => x.closest(".op-toolbar").innerText.includes("E2E-ADD-2")).querySelector(".js-add-guide");
+        const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set;
+        set.call(sel, "G-983"); sel.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await page.waitForSelector(".js-add-guide-go", { timeout: 10000 });
+      await Promise.all([
+        page.waitForResponse((r) => r.url().includes("/api/bookings/place"), { timeout: 20000 }),
+        page.evaluate(() => document.querySelector(".js-add-guide-go").click()),
+      ]);
+      await page.waitForFunction(() => /Added G-983/.test(document.body.innerText), { timeout: 20000 }).catch(() => {});
+      const ab = await prisma.booking.findFirstOrThrow({ where: { externalRef: "E2E-ADD-2" } });
+      const dao = await prisma.assignment.findFirst({ where: { guideId: "G-983", date: DAY3, slotIdx: 2 } });
+      const daoSheet = await prisma.jobSheet.findUnique({ where: { guideId_date_slotIdx: { guideId: "G-983", date: DAY3, slotIdx: 2 } } });
+      check("Add Dao: she is on the tour with the party of 2, on her own job sheet", ab.assignedGuideId === "G-983" && dao?.tourId === "T-900" && (daoSheet?.bookings ?? []).some((r) => r.bookingNo === "E2E-ADD-2"), JSON.stringify({ tag: ab.assignedGuideId, dao, rows: daoSheet?.bookings }));
+      check("Fon and Mai keep their 11 each", (await prisma.booking.count({ where: { date: DAY3, assignedGuideId: { in: ["G-981", "G-982"] } } })) === 2);
+      await page.waitForFunction(() => !document.querySelector(".js-needs-guide"), { timeout: 15000 }).catch(() => {});
+      check("no card on the page needs a guide now", !(await page.$(".js-needs-guide")));
+      if (SHOTS) await page.screenshot({ path: join(SHOTS, `needs-guide-added.png`), fullPage: true });
     }
     check(`${width}px: no page error`, errors.length === 0, errors.join(" | ").slice(0, 200));
     await page.close();
