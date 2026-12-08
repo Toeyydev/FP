@@ -10,7 +10,7 @@ import BookingsTable from "@/components/BookingsTable";
 import RecordPastTourDialog from "@/components/RecordPastTourDialog";
 import JoinDepartureDialog from "@/components/JoinDepartureDialog";
 import { bookingRef } from "@/lib/booking-ref";
-import { PAX_PER_GUIDE } from "@/lib/capacity";
+import { PAX_PER_GUIDE, MAX_GUIDES_PER_TOUR } from "@/lib/capacity";
 
 const CAP = PAX_PER_GUIDE; // per-guide seat cap (single source: lib/capacity)
 
@@ -47,6 +47,7 @@ export default function BookingsInbox() {
   const [monthFilter, setMonthFilter] = useState(""); // YYYY-MM filter for the inbox
   const [guides, setGuides] = useState<{ guideId: string; displayName: string; online: boolean; languages: string; external: boolean }[]>([]);
   const [grpGuide, setGrpGuide] = useState<Record<string, string>>({});
+  const [addPick, setAddPick] = useState<Record<string, string>>({}); // first waiting booking id -> guide to add
   const [availMap, setAvailMap] = useState<Record<string, string[]>>({}); // "date|slot" -> available guideIds
   const [openDates, setOpenDates] = useState<Record<string, boolean>>({});
   const [deepMonth, setDeepMonth] = useState("");
@@ -164,13 +165,15 @@ export default function BookingsInbox() {
   // still refuses a clash, leave, a blocked day or a slot someone already has.
   // A tour several guides share: give its waiting bookings to one of them (owner, 22 Nov 2026).
   const [placing, setPlacing] = useState("");
-  async function placeGroup(items: Booking[], guideId: string, name: string) {
+  async function placeGroup(items: Booking[], guideId: string, name: string, addGuide = false) {
+    if (addGuide && !confirm(`Add ${guideId} ${name} to this tour as one more guide, with ${items.reduce((s, b) => s + (b.pax ?? 0), 0)} pax?\n\nNo offer to accept — use this when the guide has agreed. They get the tour in their schedule and are told.`)) return;
     setPlacing(guideId);
-    const r = await fetch("/api/bookings/place", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bookingIds: items.map((b) => b.id), guideId }) });
+    const r = await fetch("/api/bookings/place", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bookingIds: items.map((b) => b.id), guideId, ...(addGuide ? { addGuide: true } : {}) }) });
     const d = await r.json().catch(() => ({}));
     setPlacing("");
     if (!r.ok) { setMsg(`Not given: ${d.detail ?? `error ${r.status}`}`); return; }
-    setMsg(`✓ Given to ${guideId} · ${name} — now ${d.pax} pax.${d.detail ? ` ${d.detail}` : ""}`);
+    setMsg(`✓ ${addGuide ? "Added" : "Given to"} ${guideId} · ${name} — now ${d.pax} pax.${d.detail ? ` ${d.detail}` : ""}`);
+    if (addGuide) setAddPick((x) => { const n = { ...x }; delete n[items[0].id]; return n; });
     await load();
   }
 
@@ -504,6 +507,22 @@ export default function BookingsInbox() {
                                     </button>
                                   );
                                 })}
+                                {shareGuides.length < MAX_GUIDES_PER_TOUR && (() => {
+                                  const k = waiting[0].id; const pick = addPick[k] ?? "";
+                                  const on = new Set(shareGuides.map((g) => g.guideId));
+                                  const free = (g: { guideId: string }) => !availMap[key] || availMap[key].includes(g.guideId);
+                                  const list = guides.filter((g) => !g.external && !on.has(g.guideId));
+                                  const name = guides.find((g) => g.guideId === pick)?.displayName ?? pick;
+                                  return (
+                                    <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                                      <select className="search js-add-guide" style={{ flex: "none", width: 168 }} value={pick} onChange={(e) => setAddPick((x) => ({ ...x, [k]: e.target.value }))} title={`Add one more guide to this tour (up to ${MAX_GUIDES_PER_TOUR})`}>
+                                        <option value="">+ Add a guide…</option>
+                                        {[...list.filter(free), ...list.filter((g) => !free(g))].map((g) => <option key={g.guideId} value={g.guideId}>{g.online ? "🟢" : "⚪"} {g.guideId} · {g.displayName}{free(g) ? "" : " — not marked free"}</option>)}
+                                      </select>
+                                      {pick && <button className="btn sm primary js-add-guide-go" disabled={!!placing || waitingPax > CAP} onClick={() => placeGroup(waiting, pick, name, true)}>{placing === pick ? "Adding…" : `Add & give ${waitingPax} pax`}</button>}
+                                    </span>
+                                  );
+                                })()}
                               </div>
                             ) : assignedGuide ? (
                               <span className="badge active" title="This slot is already dispatched to a guide" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700 }}>✓ Assigned to <span className="gid">{assignedGuide}</span>{assignedName && assignedName !== assignedGuide ? ` · ${assignedName}` : ""}</span>

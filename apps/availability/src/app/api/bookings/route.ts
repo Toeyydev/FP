@@ -132,6 +132,12 @@ export async function GET(req: NextRequest) {
   const aGuideIds = [...new Set(aRows.map((a) => a.guideId))];
   const aUsers = aGuideIds.length ? await prisma.user.findMany({ where: { guideId: { in: aGuideIds } }, select: { guideId: true, displayName: true } }) : [];
   const aName = new Map(aUsers.map((g) => [g.guideId, g.displayName]));
+  const heldPax = new Map<string, number>();
+  for (const b of bookings) {
+    if (!b.assignedGuideId || !b.date || b.slotIdx == null || !b.tourId) continue;
+    const k = `${b.date}|${b.slotIdx}|${b.tourId}|${b.assignedGuideId}`;
+    heldPax.set(k, (heldPax.get(k) ?? 0) + (b.pax ?? 0));
+  }
   const aBySlot = new Map<string, typeof aRows>();
   for (const a of aRows) { const k = `${a.date}|${a.slotIdx}`; aBySlot.set(k, [...(aBySlot.get(k) ?? []), a]); }
   // The guide of THIS booking's tour at its time. A guide on another tour at the same time
@@ -146,8 +152,10 @@ export async function GET(req: NextRequest) {
     const onTour = at.filter((a) => !b.tourId || a.tourId === b.tourId);
     const tagged = b.assignedGuideId ? onTour.find((a) => a.guideId === b.assignedGuideId) : undefined;
     const mine = tagged ?? (onTour.length === 1 ? onTour[0] : undefined);
+    // Pax per guide = their tagged live bookings, the count api/bookings/place checks the cap
+    // against (Assignment.pax is frozen at the offer and goes stale).
     const needsGuide = !mine && onTour.length > 1
-      ? onTour.map((a) => ({ guideId: a.guideId, guide: aName.get(a.guideId) ?? a.guideId, pax: a.pax ?? 0 }))
+      ? onTour.map((a) => ({ guideId: a.guideId, guide: aName.get(a.guideId) ?? a.guideId, pax: heldPax.get(`${a.date}|${a.slotIdx}|${a.tourId}|${a.guideId}`) ?? a.pax ?? 0 }))
       : null;
     const other = mine || needsGuide ? undefined : at[0];
     return {
