@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isDirectWebsiteBooking } from "@/lib/bookings";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
@@ -157,11 +156,10 @@ export async function GET(req: NextRequest) {
       otherTourGuide: other ? { guideId: other.guideId, guide: aName.get(other.guideId) ?? other.guideId, tourId: other.tourId } : null,
     };
   };
-  // Incoming bookings are OTA only: a direct website booking never belongs in the dispatch
-  // inbox. Decided per row (lib/bookings isDirectWebsiteBooking), not by the FOLK- prefix
-  // alone — Bókun's webhook gives an OTA booking a FOLK-T… confirmation code too, and hiding
-  // on the prefix hid every booking that arrived by webhook (3 Oct 2026).
-  const withGuide = bookings.filter((b) => !isDirectWebsiteBooking(b)).map((b) => ({ ...b, ...guideOf(b) }));
+  // Every booking that needs a guide is listed, whichever channel sold it. Website
+  // (Folkpaths.com) bookings used to be hidden here while the dashboard still counted them,
+  // so its "Assign →" opened a day with nothing to assign (10 Dec 2026, owner: show them).
+  const withGuide = bookings.map((b) => ({ ...b, ...guideOf(b) }));
   // "Incoming" = tours still to come: drop today's slots whose start time has already
   // passed (e.g. this morning's 08:30 once it's run). Future + undated bookings stay.
   const nowMin = (() => { const d = new Date(Date.now() + 7 * 3600 * 1000); return d.getUTCHours() * 60 + d.getUTCMinutes(); })();

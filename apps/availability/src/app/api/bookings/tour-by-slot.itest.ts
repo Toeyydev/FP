@@ -118,3 +118,12 @@ describe("a 13:30 job made under the morning tour's id (before tours were filed 
     expect((await prisma.booking.findFirstOrThrow({ where: { externalRef: "GYG-FAM-3" } })).tourId).toBe("T-002");
   });
 });
+
+describe("a booking sold on the Folkpaths website", () => {
+  it("is in the inbox, so the dashboard's Assign has a tour to assign", async () => {
+    await prisma.booking.create({ data: {
+      source: "Folkpaths.com", externalRef: "FOLK-T900000101", confirmationCode: "FOLK-T900000101", customerName: "Guest Web", date: DATE, slotIdx: S1330, tourId: "T-002", pax: 1, status: "PENDING",
+    } as never });
+    expect((await inbox()).find((b) => b.externalRef === "FOLK-T900000101")).toMatchObject({ guideId: null });
+  });
+});
