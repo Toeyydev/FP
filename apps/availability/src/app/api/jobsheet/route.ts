@@ -228,7 +228,7 @@ export async function GET(req: NextRequest) {
   // fills the counts via "fill down" on the sheet, so nothing is silently auto-scaled
   // to a guest count that may be stale. Used for a fresh sheet AND to backfill a saved
   // sheet that has none (e.g. one auto-created from a late add, which writes only bookings).
-  const catalogue = defaultExpensesForTour(tour?.name);
+  const catalogue = defaultExpensesForTour(tour?.name, tourId);
   const defaultExpenses = catalogue;
   // Never show an empty expense table / blank fee for a real tour — fall back to the
   // standard template + guide fee when the saved sheet has none.

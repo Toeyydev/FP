@@ -1,6 +1,7 @@
 // Job-sheet types, the default Folkpaths expense catalogue, and the totals math.
 
 import { evidenceName } from "@/lib/evidence-name";
+import { isFoodTourId } from "@/lib/bookings";
 import { isProtected, type ProtectedRow } from "@/lib/protected-expense-fields";
 
 export type Booking = {
@@ -246,9 +247,19 @@ export function tourHasLotus(tourName?: string | null): boolean {
   return nm.includes("wat pho") && nm.includes("wat arun");
 }
 
-// The standard expense catalogue for a specific tour — drops the Lotus line when the
-// tour doesn't visit Wat Pho & Wat Arun.
-export function defaultExpensesForTour(tourName?: string | null): Expense[] {
+// A food tour (owner, 2026-12-10) starts with Water and the food total only — no temple
+// tickets, no Ferry, no Bus. The food row is empty until the guide reports what the food
+// cost (foodCostRows); an empty row is never recorded from the advance (lib/advances/food-tour).
+export const FOOD_TOUR_DEFAULT_EXPENSES: Expense[] = [
+  { description: "Water (Inc. Guide)", price: 10, pax: null, expenseType: "meal" },
+  { description: "ค่าอาหาร Food Tour", price: null, pax: null, expenseType: "meal" },
+];
+const isFoodTourName = (tourName?: string | null) => /^\s*eat like a local/i.test(tourName ?? "");
+
+// The standard expense catalogue for a specific tour — the food tour's own set, otherwise
+// the temple set without the Lotus line when the tour doesn't visit Wat Pho & Wat Arun.
+export function defaultExpensesForTour(tourName?: string | null, tourId?: string | null): Expense[] {
+  if (isFoodTourId(tourId) || isFoodTourName(tourName)) return FOOD_TOUR_DEFAULT_EXPENSES;
   return tourHasLotus(tourName) ? DEFAULT_EXPENSES : DEFAULT_EXPENSES.filter((e) => !/lotus/i.test(e.description));
 }
 
