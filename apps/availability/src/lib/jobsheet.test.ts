@@ -37,6 +37,26 @@ describe("jobsheet — fill down expense pax", () => {
   });
 });
 
+describe("jobsheet — food tour default expenses (owner 2026-12-10)", () => {
+  const names = (rows: { description: string }[]) => rows.map((e) => e.description);
+  it("gives a food tour Water and the food total only — by id or by name", () => {
+    for (const rows of [defaultExpensesForTour("", "T-009"), defaultExpensesForTour("Any renamed title", "T-007"), defaultExpensesForTour("Eat Like a Local — China Town", null)]) {
+      expect(names(rows)).toEqual(["Water (Inc. Guide)", FOOD_COST_DESCRIPTION]);
+    }
+  });
+  it("leaves the food row empty until the guide reports it", () => {
+    const food = defaultExpensesForTour("", "T-008").find((e) => e.description === FOOD_COST_DESCRIPTION)!;
+    expect(food.price).toBeNull();
+    expect(food.expenseType).toBe("meal");
+  });
+  it("keeps the temple set for other tours", () => {
+    const rows = names(defaultExpensesForTour("Wat Phra Kaew & Grand Palace", "T-001"));
+    expect(rows).toContain("Grand Palace");
+    expect(rows).toContain("Ferry (Inc. Guide)");
+    expect(rows).not.toContain(FOOD_COST_DESCRIPTION);
+  });
+});
+
 describe("jobsheet — lotus fee only for Wat Pho & Wat Arun tours", () => {
   const hasLotus = (name: string) => defaultExpensesForTour(name).some((e) => /lotus/i.test(e.description));
   it("includes the lotus fee when the tour visits both Wat Pho and Wat Arun", () => {

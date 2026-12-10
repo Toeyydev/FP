@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
   const tourId = existing?.tourId || assignment?.tourId || qTourId || "";
   const tour = tourId ? await prisma.tour.findUnique({ where: { id: tourId } }) : null;
 
-  const sheet = existing ?? { ref: null as string | null, status: "Confirmed", bookings: [] as Booking[], expenses: defaultExpensesForTour(tour?.name), guideFee: DEFAULT_GUIDE_FEE, updatedAt: null as Date | null };
+  const sheet = existing ?? { ref: null as string | null, status: "Confirmed", bookings: [] as Booking[], expenses: defaultExpensesForTour(tour?.name, tourId), guideFee: DEFAULT_GUIDE_FEE, updatedAt: null as Date | null };
   // Approval, not certification: a job sheet records who approved its expenses and when.
   // A certificate in lieu of receipt is a separate document (lib/certificates), so this
   // PDF carries no certification statement and no signature (lib/jobsheet-approval).

@@ -53,7 +53,7 @@ export async function ensureJobSheetForAssignment(guideId: string, date: string,
         data: {
           guideId, date, slotIdx, tourId: assignment.tourId, status: "Confirmed",
           bookings: bookings as unknown as Prisma.InputJsonValue,
-          expenses: defaultExpensesForTour(assignment.tour?.name) as unknown as Prisma.InputJsonValue,
+          expenses: defaultExpensesForTour(assignment.tour?.name, assignment.tourId) as unknown as Prisma.InputJsonValue,
           guideFee: DEFAULT_GUIDE_FEE as unknown as Prisma.InputJsonValue,
         },
         select: { id: true },

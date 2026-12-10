@@ -6,6 +6,8 @@
 //   2. what is left to return, and what the company adds when the food cost more
 //   3. Send stores one row from the advance plus the difference as the guide's own money
 //   4. at phone width (390px) the page has no sideways scroll
+//   5. a new food-tour sheet opened by the office starts with Water + the food row only —
+//      no temple tickets, no Ferry, no Bus (owner, 2026-12-10)
 //
 // Run after `next build`:  node scripts/e2e/food-tour-total.mjs
 // Needs DATABASE_URL (a THROWAWAY database — it truncates), the managed browser and
@@ -53,6 +55,7 @@ const G = "G-982";
 const DATE = "2026-01-15"; // in the past: the guide's report is open
 const SLOT = 7; // 18:30
 const KEY = { guideId_date_slotIdx: { guideId: G, date: DATE, slotIdx: SLOT } };
+const NEW_DATE = "2026-01-22";
 async function seed() {
   const tables = ["AuditLog", "Notification", "GuideAdvance", "TourReport", "TourPayment", "JobSheet", "Booking", "Assignment", "RefreshToken", "User", "Tour"];
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`);
@@ -63,7 +66,10 @@ async function seed() {
     bookings: [{ name: "Guest Example", bookingNo: "GYG-E2E-FOOD", bookedPax: 4, actualPax: 4, tickets: "", status: "Confirmed" }], guideFee: { price: 1000, time: 1, whtPct: 3 }, expenses: [] } });
   await prisma.guideAdvance.create({ data: { guideId: G, date: DATE, slotIdx: SLOT, amount: 2000, paidAt: new Date(`${DATE}T01:00:00Z`), method: "bank", txRef: "TX-E2E-FOOD",
     advanceNo: "FOLK-ADV-202601-901", advanceDate: DATE, amountSatang: 200000, accountingPeriod: "2026-01", slipUrl: "https://example.test/advance-slip", allowedCategories: ["meal"] } });
-  return { guide };
+  // 5 — a second food departure with no sheet yet: the office opens it fresh.
+  await prisma.assignment.create({ data: { guideId: G, date: NEW_DATE, slotIdx: SLOT, tourId: "T-009", pax: 2 } });
+  const op = await prisma.user.create({ data: { email: "op982@example.test", displayName: "Op Example", fullName: "Op Example", role: "OPERATOR", state: "ACTIVE", passwordHash: bcrypt.hashSync(PASSWORD, 8) } });
+  return { guide, op };
 }
 
 async function startServer() {
@@ -151,6 +157,25 @@ try {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "food-total-phone.png"), fullPage: false });
   check("no page errors", errors.length === 0, errors.join(" | ").slice(0, 300));
   await page.close();
+
+  // 5 — the office opens a food departure that has no sheet yet
+  const op = await browser.newPage();
+  await op.setViewport({ width: 1200, height: 1600 });
+  const opErrors = [];
+  op.on("pageerror", (e) => opErrors.push(String(e)));
+  await op.setCookie(await sessionCookie(data.op.email));
+  await op.goto(`${BASE}/job-sheet?guideId=${G}&date=${NEW_DATE}&slotIdx=${SLOT}`, { waitUntil: "networkidle0" });
+  await op.waitForSelector(".js-exp-table", { timeout: 20000 });
+  const lines = await op.$$eval(".js-exp-table input, .js-exp-table select", (xs) => xs.map((x) => x.value).filter((v) => v && Number.isNaN(Number(v))));
+  check("5 · the office's new food sheet lists Water and the food row", lines.includes("Water (Inc. Guide)") && lines.includes("ค่าอาหาร Food Tour"), JSON.stringify(lines));
+  check("5 · and no temple tickets, Ferry or Bus", !lines.some((v) => /Grand Palace|Wat Pho|Wat Arun|Ferry|Bus/.test(v)), JSON.stringify(lines));
+  await op.setViewport({ width: 390, height: 844 });
+  await pause(300);
+  const opOverflow = await op.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check("5 · at 390px the office page has no sideways scroll", opOverflow <= 0, `overflow ${opOverflow}px`);
+  if (SHOTS) { await op.setViewport({ width: 1200, height: 1600 }); await pause(300); await (await op.$(".js-exp-table")).screenshot({ path: join(SHOTS, "food-defaults.png") }); }
+  check("5 · no page errors", opErrors.length === 0, opErrors.join(" | ").slice(0, 300));
+  await op.close();
 } finally {
   await browser.close();
   server.kill();

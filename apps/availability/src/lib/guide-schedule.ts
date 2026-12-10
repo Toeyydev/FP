@@ -179,7 +179,7 @@ export async function guideTourDetails(guideId: string, date: string, slotIdx: n
   // Wat Pho tour is not handed the Grand Palace's tickets to delete by hand.
   // Review rewards are the guide's compensation, not a tour cost, and are left out.
   const sheetExpenses = (sheet?.expenses as Expense[] | null) ?? null;
-  const expenses = (sheetExpenses?.length ? sheetExpenses : defaultExpensesForTour(tour?.name))
+  const expenses = (sheetExpenses?.length ? sheetExpenses : defaultExpensesForTour(tour?.name, assignment.tourId))
     .filter((e) => !isReviewExpense(e))
     .map((e) => ({ description: e.description, price: e.price ?? null, pax: e.pax ?? null, unit: e.unit ?? null, expenseType: e.expenseType ?? null, paidBy: e.paidBy ?? null }));
 

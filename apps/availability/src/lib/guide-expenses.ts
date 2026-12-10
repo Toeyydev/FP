@@ -275,7 +275,7 @@ export async function submitGuideExpenses(o: {
     ]);
     const mine = attributableBookings(slotBookings, guideId, { guidesAtSlot, tourId: a?.tourId ?? null, otherSheetRefs: sheetRefs(otherSheets) });
     const guests = fillActualPax(mine.map(toSheetBooking));
-    const created = await prisma.jobSheet.create({ data: { ref: null, guideId, date, slotIdx, tourId: a?.tourId ?? "", status: "Confirmed", bookings: guests, expenses: applyTo(defaultExpensesForTour(tour?.name)).rows as unknown as object[], guideFee: DEFAULT_GUIDE_FEE, guideExpenses: expenses, guideExpensesAt: now, guideExpensesNote: note, createdById: o.actorId } });
+    const created = await prisma.jobSheet.create({ data: { ref: null, guideId, date, slotIdx, tourId: a?.tourId ?? "", status: "Confirmed", bookings: guests, expenses: applyTo(defaultExpensesForTour(tour?.name, a?.tourId)).rows as unknown as object[], guideFee: DEFAULT_GUIDE_FEE, guideExpenses: expenses, guideExpensesAt: now, guideExpensesNote: note, createdById: o.actorId } });
     await ensureJobRef(created.id, date).catch(() => { /* numbered again when an operator opens it */ });
   }
 
