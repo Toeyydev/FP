@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient, ExpenseCertificate, JobSheet } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { isApproved, type Expense } from "@/lib/jobsheet";
+import { type Expense } from "@/lib/jobsheet";
 import { financialIdentity, type ProtectedRow } from "@/lib/protected-expense-fields";
 import { type EvidenceWaiver } from "@/lib/reimbursement-evidence";
 import { transferSlipFileIds } from "@/lib/certificates/receipt-kind";
@@ -19,7 +19,7 @@ import { blocksDocument, registeredSignature, resolveSignature, stampOf, type Si
 import { attesterRefusal } from "@/lib/certificates/attester";
 import { defaultSource, sourceRefusal, type ExpenseSource } from "@/lib/certificates/source";
 import { peakDocumentForJob, stampPeakLink } from "@/lib/certificates/peak-link";
-import { paymentCoverage } from "@/lib/payment-coverage";
+import { releaseBlocker, releaseRows, type ReleasedRow } from "@/lib/certificates/release";
 import { isPooledRow, type PoolRow } from "@/lib/advances/pool";
 import { categoryAllowed } from "@/lib/advances/categories";
 
@@ -929,33 +929,18 @@ export async function voidCertificate(id: string, reason: string, actor: Actor, 
   return voidedCert;
 }
 
-type Release = { released: { row: number; description: string; amount: string }[]; why: string };
+type Release = { released: ReleasedRow[]; why: string };
 
-/** Free the rows a just-withdrawn certificate covered, unless the job is paid or in PEAK. */
+/** Free the rows a just-withdrawn certificate covered (lib/certificates/release). */
 async function releaseCertifiedRows(tx: Prisma.TransactionClient, cert: ExpenseCertificate): Promise<Release> {
   const job = { guideId: cert.guideId, date: cert.tourDate, slotIdx: cert.slotIdx };
-  const key = { guideId_date_slotIdx: job };
-  const [sheet, tourPay, payroll] = await Promise.all([
-    tx.jobSheet.findUnique({ where: key, select: { id: true, expenses: true, updatedAt: true, approvalStatus: true } }),
-    tx.tourPayment.findUnique({ where: key, select: { status: true, paidAt: true } }),
-    tx.payrollStatus.findUnique({ where: { guideId_period: { guideId: job.guideId, period: job.date.slice(0, 7) } }, select: { status: true, paidAt: true } }),
-  ]);
+  const sheet = await tx.jobSheet.findUnique({ where: { guideId_date_slotIdx: job }, select: { id: true, expenses: true, updatedAt: true, approvalStatus: true } });
   if (!sheet) return { released: [], why: "no job sheet" };
-  if (isApproved(sheet.approvalStatus)) return { released: [], why: "the job sheet is approved — unapprove it first" };
-  if (paymentCoverage(job.date, tourPay, payroll).paid) return { released: [], why: "the job is already paid" };
-  if ((await peakDocumentForJob(job, tx)).found) return { released: [], why: "the job is in a PEAK document" };
-  const rows = ((sheet.expenses ?? []) as unknown as (ProtectedRow & { evidenceWaiver?: EvidenceWaiver | null })[]);
-  const released: Release["released"] = [];
-  const next = rows.map((r, i) => {
-    const w = r.evidenceWaiver as { certificateId?: string | null } | null | undefined;
-    if (!w || typeof w !== "object" || w.certificateId !== cert.id) return r;
-    const copy = { ...r } as Record<string, unknown>;
-    delete copy.evidenceWaiver; delete copy.paidByBy; delete copy.paidByAt;
-    released.push({ row: i + 1, description: r.description ?? "", amount: `${r.pax ?? "?"}×${r.price ?? "?"}` });
-    return copy as typeof r;
-  });
+  const blocker = await releaseBlocker(tx, job, sheet.approvalStatus);
+  if (blocker) return { released: [], why: blocker };
+  const { rows, released } = releaseRows((sheet.expenses ?? []) as unknown as ProtectedRow[], new Set([cert.id]));
   if (!released.length) return { released, why: "no row names this certificate" };
-  const done = await tx.jobSheet.updateMany({ where: { id: sheet.id, updatedAt: sheet.updatedAt }, data: { expenses: next as unknown as Prisma.InputJsonValue } });
+  const done = await tx.jobSheet.updateMany({ where: { id: sheet.id, updatedAt: sheet.updatedAt }, data: { expenses: rows as unknown as Prisma.InputJsonValue } });
   if (done.count !== 1) refuse(["The job sheet changed while the certificate was being withdrawn — try again."], 409);
   return { released, why: "" };
 }

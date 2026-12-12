@@ -38,6 +38,7 @@ import { paymentDocumentLocks } from "@/lib/peak-payment-server";
 import { documentHoldsJobs, documentStatus } from "@/lib/peak-payment-document";
 import { handoverLock, handoverNeedsRecording } from "@/lib/tour-handover-server";
 import { payerRuleReasons, stampPayerActor, type PayerRuleRow } from "@/lib/payer-rules";
+import { releaseBlocker, releaseRows, withdrawnCertificateIds, type ReleasedRow } from "@/lib/certificates/release";
 import { claimsServerOwned, mergeServerOwned, stripServerOwned, type ProtectedRow } from "@/lib/protected-expense-fields";
 import { ensureRowIds } from "@/lib/expense-row-id";
 import { attachmentsFor, mirrorAll } from "@/lib/expense-attachments/service";
@@ -568,6 +569,7 @@ export async function PUT(req: NextRequest) {
   let payerReasons: { row: string; paidBy: string | null; reason: string }[] = [];
   let payerChanges: { row: string; from: string | null; to: string | null }[] = [];
   let amountChanges: { row: string; from: string; to: string }[] = [];
+  let releasedRows: ReleasedRow[] = [];
   const isOpsSave = ops(session!.user!.role);
   let advanceLinks: { row: string; from: string | null; to: string | null }[] = [];
   let varianceChanges: VarianceChange[] = [];
@@ -613,7 +615,19 @@ export async function PUT(req: NextRequest) {
       tx.guidePaymentJob.findFirst({ where: { guideId: d.guideId, date: d.date, slotIdx: d.slotIdx, active: true }, select: { id: true } }),
     ]);
     const allowPayerChange = isOpsSave && tp?.status !== "PAID" && !activeJob;
-    const merged = mergeServerOwned((current?.expenses as ProtectedRow[]) ?? [], d.expenses as ProtectedRow[], ref || "This job sheet", { allowPayerChange });
+    // Rows whose certificate was withdrawn are freed before the merge, on a job that is not
+    // approved, paid or in PEAK (lib/certificates/release) — whichever order the office
+    // withdrew and unapproved in.
+    let storedRows = (current?.expenses as ProtectedRow[]) ?? [];
+    if (isOpsSave && current) {
+      const withdrawn = await withdrawnCertificateIds(tx, storedRows);
+      if (withdrawn.size && !(await releaseBlocker(tx, { guideId: d.guideId, date: d.date, slotIdx: d.slotIdx }, current.approvalStatus))) {
+        const freed = releaseRows(storedRows, withdrawn);
+        storedRows = freed.rows;
+        releasedRows = freed.released;
+      }
+    }
+    const merged = mergeServerOwned(storedRows, d.expenses as ProtectedRow[], ref || "This job sheet", { allowPayerChange });
     payerChanges = merged.payerChanges ?? [];
     amountChanges = merged.amountChanges ?? [];
     if (merged.conflicts.length) return { kind: "conflicts" as const, conflicts: merged.conflicts };
@@ -728,7 +742,7 @@ export async function PUT(req: NextRequest) {
   if (varianceChanges.length) {
     await audit({ actorId: session!.user!.id ?? null, actorRole: session!.user!.role ?? null, action: "jobsheet.guide_variance", entityType: "JobSheet", entityId: sheet.id, detail: { ref, changes: varianceChanges } });
   }
-  await audit({ actorId: session!.user!.id ?? null, actorRole: session!.user!.role ?? null, action: "jobsheet.saved", entityType: "JobSheet", entityId: sheet.id, detail: { ref, ...(restoredNoShows.length ? { restoredNoShows } : {}), ...(noShowMismatches.length ? { noShowMismatches } : {}), ...(forged ? { ignoredClientOwnedFields: true } : {}), ...(payerReasons.length ? { payerReasons } : {}), ...(payerChanges.length ? { payerChanges } : {}), ...(amountChanges.length ? { amountChanges } : {}), ...(advanceLinks.length ? { advanceLinks } : {}) } });
+  await audit({ actorId: session!.user!.id ?? null, actorRole: session!.user!.role ?? null, action: "jobsheet.saved", entityType: "JobSheet", entityId: sheet.id, detail: { ref, ...(restoredNoShows.length ? { restoredNoShows } : {}), ...(noShowMismatches.length ? { noShowMismatches } : {}), ...(forged ? { ignoredClientOwnedFields: true } : {}), ...(payerReasons.length ? { payerReasons } : {}), ...(payerChanges.length ? { payerChanges } : {}), ...(amountChanges.length ? { amountChanges } : {}), ...(advanceLinks.length ? { advanceLinks } : {}), ...(releasedRows.length ? { releasedFromWithdrawnCertificate: releasedRows } : {}) } });
   // The saved sheet goes back to whoever saved it — an operator, usually — so the rows
   // that a certificate stands behind are stripped on the way out for anyone but an admin.
   // The row they just saved is unchanged in the database; what they are not told is that

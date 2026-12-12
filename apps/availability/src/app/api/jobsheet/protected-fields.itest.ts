@@ -276,3 +276,48 @@ describe("a wrong count on a confirmed row", () => {
     expect((await rowsNow())[0].pax).toBe(5);
   });
 });
+
+// Owner report 2026-12-12: the office withdrew a certificate while the sheet was still
+// approved, then unapproved it — and the rows stayed locked for good, because the release
+// only ran at withdrawal. The save now frees rows whose certificate is withdrawn.
+describe("rows of a withdrawn certificate", () => {
+  const seedCertificate = async (sheetId: string, status: string) =>
+    prisma.expenseCertificate.create({ data: {
+      certificateNo: `CERT-${REF}-01`, jobSheetId: sheetId, jobRef: REF, guideId: GUIDE, tourDate: DATE, slotIdx: 0, status,
+      payload: {}, payloadHash: "invented", coveredRows: [], totalSatang: 0, sourceSheetUpdatedAt: new Date("2099-04-01T03:00:00.000Z"),
+    } });
+  const certWaiver = (certificateId: string) => ({ ...WAIVER, certificateId, certificateNo: `CERT-${REF}-01` });
+
+  it("an unapproved, unpaid sheet: the correction saves and the record of the release is kept", async () => {
+    const sheet = await seedSheet([]);
+    const cert = await seedCertificate(sheet.id, "VOID");
+    await prisma.jobSheet.update({ where: { id: sheet.id }, data: { expenses: [ferry({ ...STAMP, evidenceWaiver: certWaiver(cert.id) }), bus({ ...STAMP, evidenceWaiver: certWaiver(cert.id) })] as object[] } });
+    const { status } = await save([ferry({ pax: 3 }), bus({ price: 0, pax: 0 })]);
+    expect(status).toBe(200);
+    const rows = await rowsNow();
+    expect(rows[0].evidenceWaiver).toBeUndefined();
+    expect(rows[0].pax).toBe(3);
+    expect(rows[0].paidBy).toBe("guide");
+    const log = await prisma.auditLog.findFirst({ where: { action: "jobsheet.saved" }, orderBy: { createdAt: "desc" } });
+    expect(JSON.stringify(log!.detail)).toContain("releasedFromWithdrawnCertificate");
+  });
+
+  it("a certificate still in use keeps its rows locked", async () => {
+    const sheet = await seedSheet([]);
+    const cert = await seedCertificate(sheet.id, "LINKED");
+    await prisma.jobSheet.update({ where: { id: sheet.id }, data: { expenses: [ferry({ ...STAMP, evidenceWaiver: certWaiver(cert.id) })] as object[] } });
+    const { status } = await save([ferry({ pax: 3 })]);
+    expect(status).not.toBe(200);
+    expect((await rowsNow())[0].pax).toBe(4);
+  });
+
+  it("a paid job keeps the rows of a withdrawn certificate locked", async () => {
+    const sheet = await seedSheet([]);
+    const cert = await seedCertificate(sheet.id, "VOID");
+    await prisma.jobSheet.update({ where: { id: sheet.id }, data: { expenses: [ferry({ ...STAMP, evidenceWaiver: certWaiver(cert.id) })] as object[] } });
+    await prisma.tourPayment.create({ data: { guideId: GUIDE, date: DATE, slotIdx: 0, tourId: "T-900", status: "PAID", paidAt: new Date("2099-04-05T03:00:00.000Z") } });
+    const { status } = await save([ferry({ pax: 3 })]);
+    expect(status).not.toBe(200);
+    expect((await rowsNow())[0].evidenceWaiver).toBeTruthy();
+  });
+});
