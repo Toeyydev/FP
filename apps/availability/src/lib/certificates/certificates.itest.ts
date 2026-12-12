@@ -20,6 +20,7 @@ import type { Expense } from "@/lib/jobsheet";
 import { evidenceState, type ExpenseWithEvidence } from "@/lib/reimbursement-evidence";
 import { certificateStatuses } from "@/lib/certificates/evidence";
 import { fileHash } from "@/lib/certificates/payload";
+import { mergeServerOwned } from "@/lib/protected-expense-fields";
 import { CertificateRefused, createCertificate, linkCertificate, attestCertificate, uploadCertificate, UPLOAD_LEASE_MS, voidCertificate, type Actor, type Deps } from "@/lib/certificates/service";
 import { DuplicateCertificateFile, type CertificateDrive, type PutAttemptInput } from "@/lib/certificates/drive";
 import { checkEvidenceBeforePaying } from "@/lib/certificates/gate";
@@ -561,8 +562,8 @@ describe("withdrawing it", () => {
     expect((await refusal(() => voidCertificate(cert.id, "oops", ADMIN, deps())))[0]).toContain("Say why");
   });
 
-  it("stops the rows counting, without editing a single row", async () => {
-    await seedSheet([e("Ferry", 11)]);
+  it("on an approved sheet: stops the rows counting, without editing a single row", async () => {
+    await seedSheet([e("Ferry", 11)], { approvalStatus: "APPROVED" });
     const cert = await throughToLinked();
     const before = JSON.stringify(await rowsNow());
     await voidCertificate(cert.id, "the ferry fare turned out to have a receipt after all", ADMIN, deps());
@@ -580,6 +581,34 @@ describe("withdrawing it", () => {
     const second = await createCertificate({ guideId: GUIDE, date: DATE, slotIdx: 0 }, ADMIN, deps());
     expect(second.certificateNo).toBe(`CERT-${REF}-02`);
     expect((await prisma.expenseCertificate.findUnique({ where: { id: first.id } }))!.activeJobSheetId).toBeNull();
+  });
+
+  // Owner report 2026-12-12: the guide sent the real ferry/bus figures after approval, and
+  // the certified rows could never be corrected — the waiver outlived its certificate.
+  it("on an unapproved, unpaid sheet: releases the rows it covered so they can be corrected", async () => {
+    await seedSheet([e("Ferry", 12, 6, { paidByBy: "u_admin", paidByAt: "2099-04-02T07:00:00.000Z" }), e("Bus", 15, 6, { paidByBy: "u_admin", paidByAt: "2099-04-02T07:00:00.000Z" }), e("Lotus", 10, 1, { evidenceWaiver: { by: "u_admin", at: "2099-04-02T07:00:00.000Z", reason: "a waiver granted on its own, by hand" } })]);
+    const cert = await throughToLinked();
+    await voidCertificate(cert.id, "guide reported the real ferry and bus figures after approval", ADMIN, deps());
+    const rows = await rowsNow() as Row[];
+    for (const r of rows.slice(0, 2)) {
+      expect(r.evidenceWaiver).toBeUndefined();
+      expect(r.paidByBy).toBeUndefined();
+      expect(r.paidBy).toBe("guide");                                  // who paid is unchanged
+    }
+    expect((rows[2].evidenceWaiver as { reason: string }).reason).toContain("by hand"); // not this certificate's
+    // …and a save that corrects them is no longer refused.
+    const merged = mergeServerOwned(rows as never, [e("Ferry", 6, 6), e("Bus", 0, 0), rows[2]] as never);
+    expect(merged.conflicts).toEqual([]);
+    const log = await prisma.auditLog.findFirst({ where: { action: "certificate.voided", entityId: cert.id } });
+    expect(JSON.stringify(log!.detail)).toContain("rowsReleased");
+  });
+
+  it("on a paid job: the rows keep their waiver", async () => {
+    await seedSheet([e("Ferry", 11)]);
+    const cert = await throughToLinked();
+    await prisma.tourPayment.create({ data: { guideId: GUIDE, date: DATE, slotIdx: 0, tourId: "T-900", status: "PAID", paidAt: new Date("2099-04-05T03:00:00.000Z") } });
+    await voidCertificate(cert.id, "withdrawn after the job was already paid", ADMIN, deps());
+    expect((await rowsNow())[0].evidenceWaiver?.certificateId).toBe(cert.id);
   });
 
   it("a withdrawn certificate never comes back", async () => {
@@ -877,6 +906,7 @@ describe("the document is checked again before money moves", () => {
 
   it("a withdrawn certificate blocks the payment too", async () => {
     const cert = await linked();
+    await prisma.jobSheet.updateMany({ where: { guideId: GUIDE, date: DATE, slotIdx: 0 }, data: { approvalStatus: "APPROVED" } });
     await voidCertificate(cert.id, "withdrawn while testing the payment gate", ADMIN, deps());
     const g = await gate(deps());
     expect(g.ok).toBe(false);
