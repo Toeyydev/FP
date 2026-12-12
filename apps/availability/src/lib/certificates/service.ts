@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma, PrismaClient, ExpenseCertificate, JobSheet } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { type Expense } from "@/lib/jobsheet";
+import { isApproved, type Expense } from "@/lib/jobsheet";
 import { financialIdentity, type ProtectedRow } from "@/lib/protected-expense-fields";
 import { type EvidenceWaiver } from "@/lib/reimbursement-evidence";
 import { transferSlipFileIds } from "@/lib/certificates/receipt-kind";
@@ -19,6 +19,7 @@ import { blocksDocument, registeredSignature, resolveSignature, stampOf, type Si
 import { attesterRefusal } from "@/lib/certificates/attester";
 import { defaultSource, sourceRefusal, type ExpenseSource } from "@/lib/certificates/source";
 import { peakDocumentForJob, stampPeakLink } from "@/lib/certificates/peak-link";
+import { paymentCoverage } from "@/lib/payment-coverage";
 import { isPooledRow, type PoolRow } from "@/lib/advances/pool";
 import { categoryAllowed } from "@/lib/advances/categories";
 
@@ -887,9 +888,18 @@ export async function linkCertificate(id: string, actor: Actor, deps: Deps = {})
 
 // ── 5. Withdraw it ───────────────────────────────────────────────────────────
 //
-// The rows keep their waiver, and the waiver keeps naming this certificate — so they
-// stop counting as evidenced the moment this row says VOID, without editing a single
-// expense row. Clearing activeJobSheetId frees the sheet for a replacement.
+// A withdrawn certificate is not evidence any more, and clearing activeJobSheetId frees
+// the sheet for a replacement.
+//
+// While the job sheet is not approved (Unapprove first) and the job is neither paid nor in
+// a PEAK document, withdrawing also RELEASES the rows
+// it covered: their waiver naming this certificate and their payer stamp are removed, so
+// an operator can correct the expense and approve again (approval stamps the payer and
+// issues a new certificate). Without this a wrong certified row could never be corrected:
+// the waiver kept it protected after the certificate was gone (owner report 2026-12-12:
+// guide reported the real ferry/bus figures after approval). On an approved, paid or
+// posted job the rows keep their waiver as before — the approval and the payment gate
+// still see the withdrawn certificate, and the record of what was paid stays whole.
 
 export async function voidCertificate(id: string, reason: string, actor: Actor, deps: Deps = {}): Promise<ExpenseCertificate> {
   const db = deps.db ?? prisma;
@@ -901,14 +911,51 @@ export async function voidCertificate(id: string, reason: string, actor: Actor, 
     const cert = await tx.expenseCertificate.findUnique({ where: { id } });
     if (!cert) refuse(["No such certificate"], 404);
     if (!canMove(cert!.status as CertificateState, "VOID")) refuse([moveRefusal(cert!.status as CertificateState, "VOID") ?? "refused"]);
-    return tx.expenseCertificate.update({
+    const updated = await tx.expenseCertificate.update({
       where: { id, status: cert!.status },
       data: { status: "VOID" satisfies CertificateState, activeJobSheetId: null, voidedAt: now(), voidedById: actor.id, voidReason: reason.trim() },
     });
+    const release = await releaseCertifiedRows(tx, updated);
+    return { ...updated, release };
   });
+  const { release, ...cert } = voided;
   await audit({ actorId: actor.id, actorRole: actor.role, action: "certificate.voided", entityType: "ExpenseCertificate", entityId: id,
-    detail: { certificateNo: voided.certificateNo, jobRef: voided.jobRef, reason: reason.trim(), wasLinked: Boolean(voided.linkedAt),
-      note: "the rows keep their waiver; it names this certificate, and a withdrawn certificate is not evidence" } });
-  await markJobCopyVoid(voided, { db: deps.db, ...deps.jobCopy });
-  return voided;
+    detail: { certificateNo: cert.certificateNo, jobRef: cert.jobRef, reason: reason.trim(), wasLinked: Boolean(cert.linkedAt),
+      ...(release.released.length
+        ? { rowsReleased: release.released, note: "the rows it covered were released (waiver and payer stamp removed) so they can be corrected and approved again" }
+        : { rowsKept: release.why, note: "the rows keep their waiver; it names this certificate, and a withdrawn certificate is not evidence" }) } });
+  const voidedCert = cert as ExpenseCertificate;
+  await markJobCopyVoid(voidedCert, { db: deps.db, ...deps.jobCopy });
+  return voidedCert;
+}
+
+type Release = { released: { row: number; description: string; amount: string }[]; why: string };
+
+/** Free the rows a just-withdrawn certificate covered, unless the job is paid or in PEAK. */
+async function releaseCertifiedRows(tx: Prisma.TransactionClient, cert: ExpenseCertificate): Promise<Release> {
+  const job = { guideId: cert.guideId, date: cert.tourDate, slotIdx: cert.slotIdx };
+  const key = { guideId_date_slotIdx: job };
+  const [sheet, tourPay, payroll] = await Promise.all([
+    tx.jobSheet.findUnique({ where: key, select: { id: true, expenses: true, updatedAt: true, approvalStatus: true } }),
+    tx.tourPayment.findUnique({ where: key, select: { status: true, paidAt: true } }),
+    tx.payrollStatus.findUnique({ where: { guideId_period: { guideId: job.guideId, period: job.date.slice(0, 7) } }, select: { status: true, paidAt: true } }),
+  ]);
+  if (!sheet) return { released: [], why: "no job sheet" };
+  if (isApproved(sheet.approvalStatus)) return { released: [], why: "the job sheet is approved — unapprove it first" };
+  if (paymentCoverage(job.date, tourPay, payroll).paid) return { released: [], why: "the job is already paid" };
+  if ((await peakDocumentForJob(job, tx)).found) return { released: [], why: "the job is in a PEAK document" };
+  const rows = ((sheet.expenses ?? []) as unknown as (ProtectedRow & { evidenceWaiver?: EvidenceWaiver | null })[]);
+  const released: Release["released"] = [];
+  const next = rows.map((r, i) => {
+    const w = r.evidenceWaiver as { certificateId?: string | null } | null | undefined;
+    if (!w || typeof w !== "object" || w.certificateId !== cert.id) return r;
+    const copy = { ...r } as Record<string, unknown>;
+    delete copy.evidenceWaiver; delete copy.paidByBy; delete copy.paidByAt;
+    released.push({ row: i + 1, description: r.description ?? "", amount: `${r.pax ?? "?"}×${r.price ?? "?"}` });
+    return copy as typeof r;
+  });
+  if (!released.length) return { released, why: "no row names this certificate" };
+  const done = await tx.jobSheet.updateMany({ where: { id: sheet.id, updatedAt: sheet.updatedAt }, data: { expenses: next as unknown as Prisma.InputJsonValue } });
+  if (done.count !== 1) refuse(["The job sheet changed while the certificate was being withdrawn — try again."], 409);
+  return { released, why: "" };
 }
