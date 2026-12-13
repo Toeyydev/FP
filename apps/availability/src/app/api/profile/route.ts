@@ -40,6 +40,8 @@ export async function GET(req: NextRequest) {
 
 const putSchema = z.object({
   userId: z.string().optional(),
+  // The nickname shown across FolkOPS. The guide may change it at any time.
+  displayName: z.string().trim().min(1).max(60).optional(),
   fullName: z.string().max(120).optional(),
   phone: z.string().max(40).optional(),
   calendarEmail: calendarEmailInput.optional(),
@@ -68,7 +70,16 @@ export async function PUT(req: NextRequest) {
   if (!uid) return NextResponse.json({ error: "no-user" }, { status: 400 });
   if (!isOps(session.user.role) && uid !== session.user.id) return NextResponse.json({ error: "forbidden" }, { status: 403 });
 
+  // fullName is the name on the guide's ID card: it goes on job orders and pay
+  // slips. A guide fills it in once; after that only an operator can change it.
+  if (d.fullName !== undefined && !isOps(session.user.role)) {
+    const current = await prisma.user.findUnique({ where: { id: uid }, select: { fullName: true } });
+    const was = current?.fullName?.trim() ?? "";
+    if (was && d.fullName.trim() !== was) return NextResponse.json({ error: "fullname-locked" }, { status: 403 });
+  }
+
   const data: Record<string, string | null> = {};
+  if (d.displayName !== undefined) data.displayName = d.displayName;
   if (d.fullName !== undefined) data.fullName = d.fullName.trim() || null;
   if (d.phone !== undefined) data.phone = d.phone.trim() || null;
   if (d.calendarEmail !== undefined) data.calendarEmail = storedCalendarEmail(d.calendarEmail);

@@ -44,11 +44,12 @@ export default function ProfileForm({ targetUserId, isGuideOwn = false }: { targ
     if (!r.ok) return;
     const d: Profile = await r.json();
     setP(d);
-    setForm(Object.fromEntries(FIELDS.map(([k]) => [k, (d as Record<string, unknown>)[k] as string ?? ""])));
+    setForm({ displayName: d.displayName ?? "", ...Object.fromEntries(FIELDS.map(([k]) => [k, (d as Record<string, unknown>)[k] as string ?? ""])) });
   }, [qs]);
   useEffect(() => { load(); }, [load]);
 
   async function save() {
+    if (!(form.displayName ?? "").trim()) { setMissing(new Set(["displayName"])); setMsg(t("nicknameRequired")); return; }
     // Optional, but if given it must be an address — say so on the field, not as "Error".
     const cal = (form.calendarEmail ?? "").trim();
     if (cal && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(cal)) {
@@ -75,7 +76,8 @@ export default function ProfileForm({ targetUserId, isGuideOwn = false }: { targ
     if (targetUserId) body.userId = targetUserId;
     const r = await fetch("/api/profile", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     setBusy(false);
-    setMsg(r.ok ? t("saved") : "Error");
+    const err = r.ok ? null : ((await r.json().catch(() => ({}))) as { error?: string }).error;
+    setMsg(r.ok ? t("saved") : err === "fullname-locked" ? t("fullNameLocked") : "Error");
     if (r.ok) load();
   }
 
@@ -161,15 +163,27 @@ export default function ProfileForm({ targetUserId, isGuideOwn = false }: { targ
           <p className="sub">{p.guideId ? `${p.guideId} · ` : ""}{p.displayName} · {p.email}</p>
           <div className="auth-note">{t("profileHint")}</div>
 
-          {FIELDS.map(([k, labelKey]) => (
+          <div className="fld">
+            <label>{t("nickname")}<span style={{ color: "#c0392b" }}> *</span></label>
+            <input id="fld-displayName" required maxLength={60} value={form.displayName ?? ""}
+              style={missing.has("displayName") ? { borderColor: "#c0392b", background: "#fff6f5" } : undefined}
+              onChange={(e) => { setForm({ ...form, displayName: e.target.value }); if (missing.has("displayName")) setMissing((prev) => { const n = new Set(prev); n.delete("displayName"); return n; }); }} />
+          </div>
+
+          {FIELDS.map(([k, labelKey]) => {
+            // The ID-card name: a guide sets it once, then only an operator can change it.
+            const locked = k === "fullName" && !p.isOperator && !!(p.fullName as string | null)?.trim();
+            return (
             <div className="fld" key={k}>
               <label>{t(labelKey as Parameters<typeof t>[0])}{REQUIRED.has(k) ? <span style={{ color: "#c0392b" }}> *</span> : ""}</label>
-              <input id={`fld-${k}`} required={REQUIRED.has(k)} value={form[k] ?? ""}
+              <input id={`fld-${k}`} required={REQUIRED.has(k)} value={form[k] ?? ""} readOnly={locked}
                 {...(k === "calendarEmail" ? { type: "email", placeholder: p.email ? `${t("calendarEmailBlank")} ${p.email}` : undefined } : {})}
-                style={missing.has(k) ? { borderColor: "#c0392b", background: "#fff6f5" } : undefined}
+                style={missing.has(k) ? { borderColor: "#c0392b", background: "#fff6f5" } : locked ? { background: "#f3f4f6", color: "#555" } : undefined}
                 onChange={(e) => { setForm({ ...form, [k]: e.target.value }); if (missing.has(k)) setMissing((prev) => { const n = new Set(prev); n.delete(k); return n; }); }} />
+              {locked && <div className="fieldhelp">{t("fullNameLocked")}</div>}
             </div>
-          ))}
+            );
+          })}
 
           <div className="auth-msg" style={{ color: missing.size ? "#c0392b" : "var(--green)" }}>{msg}</div>
           <button className="btn primary" style={{ width: "100%", padding: 11 }} disabled={busy} onClick={save}>{busy ? "…" : t("save")}</button>

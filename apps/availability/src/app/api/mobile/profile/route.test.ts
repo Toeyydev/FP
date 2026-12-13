@@ -1,12 +1,13 @@
 import { vi, describe, it, expect, beforeEach } from "vitest";
 
-const prismaMock = vi.hoisted(() => ({ user: { findUnique: vi.fn() } }));
+const prismaMock = vi.hoisted(() => ({ user: { findUnique: vi.fn(), update: vi.fn() } }));
+vi.mock("@/lib/audit", () => ({ audit: vi.fn() }));
 vi.mock("@/lib/db", () => ({ prisma: prismaMock }));
 // The bank fields are stored encrypted; the cipher itself is not what this route
 // is about.
 vi.mock("@/lib/crypto", () => ({ decrypt: (v: string | null) => v }));
 
-import { GET } from "./route";
+import { GET, PATCH } from "./route";
 import { mintMobileAccessToken } from "@/lib/mobile-auth";
 import { PROFILE_STATUS_SELECT } from "@/lib/profile";
 
@@ -85,5 +86,45 @@ describe("GET /api/mobile/profile", () => {
     await get(token);
     const profileLookup = prismaMock.user.findUnique.mock.calls.map(([a]) => a.where).find((w) => "guideId" in w);
     expect(profileLookup).toEqual({ guideId: "G-001" });
+  });
+});
+
+const patch = (body: unknown, token?: string) => PATCH(new Request("https://ops.folkpaths.com/api/mobile/profile", {
+  method: "PATCH",
+  headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+  body: JSON.stringify(body),
+}));
+
+describe("PATCH /api/mobile/profile", () => {
+  beforeEach(() => {
+    prismaMock.user.update.mockImplementation(async ({ data }: { data: { displayName: string } }) => ({ displayName: data.displayName }));
+  });
+
+  it("answers 401 without a bearer token", async () => {
+    expect((await patch({ displayName: "Fon" })).status).toBe(401);
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
+
+  it("changes the token's guide's nickname, trimmed", async () => {
+    const res = await patch({ displayName: "  Fon  " }, token);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, displayName: "Fon" });
+    expect(prismaMock.user.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { guideId: "G-001" }, data: { displayName: "Fon" },
+    }));
+  });
+
+  it("never changes the ID-card name", async () => {
+    const res = await patch({ displayName: "Fon", fullName: "Someone Else" }, token);
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toBe("fullname-locked");
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses an empty, too long or unknown field", async () => {
+    for (const body of [{ displayName: "   " }, { displayName: "x".repeat(61) }, { displayName: "Fon", phone: "1" }, {}]) {
+      expect((await patch(body, token)).status).toBe(400);
+    }
+    expect(prismaMock.user.update).not.toHaveBeenCalled();
   });
 });
