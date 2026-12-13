@@ -119,7 +119,7 @@ export async function recordCheckin(o: {
   const mp = assignment.tour;
   if (mp?.meetingLat != null && mp?.meetingLng != null && lat != null && lng != null) {
     distanceM = haversineM(lat, lng, mp.meetingLat, mp.meetingLng);
-    withinGeofence = distanceM <= (mp.meetingRadiusM ?? 150);
+    withinGeofence = distanceM <= (mp.meetingRadiusM ?? 300);
   }
 
   await prisma.checkin.create({ data: { guideId, date, slotIdx, tourId: assignment.tourId, type, lat: lat ?? null, lng: lng ?? null, accuracyM: accuracyM ?? null, distanceM, withinGeofence,

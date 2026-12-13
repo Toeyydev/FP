@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
       coords = parseLatLng(mapsUrl.trim());
       if (!coords) return NextResponse.json({ error: "no-coords", message: "Couldn't find coordinates in that link — paste a Google Maps link or 'lat,lng'." }, { status: 400 });
       data.meetingLat = coords.lat; data.meetingLng = coords.lng;
-      if (radiusM === undefined) data.meetingRadiusM = 150;
+      if (radiusM === undefined) data.meetingRadiusM = 300;
     }
   }
   const tour = await prisma.tour.update({ where: { id: tourId }, data });
