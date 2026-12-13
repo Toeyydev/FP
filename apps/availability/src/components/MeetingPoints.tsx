@@ -17,13 +17,13 @@ export default function MeetingPoints() {
   }, []);
   useEffect(() => { load(); }, [load]);
 
-  const field = (t: Tour) => edit[t.id] ?? { meetingPoint: t.meetingPoint ?? "", mapsUrl: t.meetingLat != null ? `${t.meetingLat},${t.meetingLng}` : "", radiusM: String(t.meetingRadiusM ?? 150) };
+  const field = (t: Tour) => edit[t.id] ?? { meetingPoint: t.meetingPoint ?? "", mapsUrl: t.meetingLat != null ? `${t.meetingLat},${t.meetingLng}` : "", radiusM: String(t.meetingRadiusM ?? 300) };
   const set = (id: string, patch: Partial<{ meetingPoint: string; mapsUrl: string; radiusM: string }>) =>
     setEdit((e) => ({ ...e, [id]: { ...field(tours.find((x) => x.id === id)!), ...e[id], ...patch } }));
 
   async function save(t: Tour) {
     const f = field(t);
-    const r = await fetch("/api/meeting-points", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tourId: t.id, meetingPoint: f.meetingPoint, mapsUrl: f.mapsUrl, radiusM: Number(f.radiusM) || 150 }) });
+    const r = await fetch("/api/meeting-points", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tourId: t.id, meetingPoint: f.meetingPoint, mapsUrl: f.mapsUrl, radiusM: Number(f.radiusM) || 300 }) });
     const d = await r.json().catch(() => ({}));
     setMsg((m) => ({ ...m, [t.id]: r.ok ? "Saved ✓" : (d.message || "Error") }));
     if (r.ok) load();

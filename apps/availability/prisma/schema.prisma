@@ -168,7 +168,7 @@ model Tour {
   meetingPoint   String?
   meetingLat     Float?
   meetingLng     Float?
-  meetingRadiusM Int? // geofence radius for check-in (default 150m if coords set)
+  meetingRadiusM Int? // geofence radius for check-in (default 300m if coords set)
   itinerary      String?
   included       String?
   bring          String?
