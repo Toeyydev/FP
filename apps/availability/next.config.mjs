@@ -8,24 +8,45 @@ const nextConfig = {
   env: {
     NEXT_PUBLIC_BUILD_ID: process.env.RAILWAY_GIT_COMMIT_SHA || `t${Date.now()}`,
   },
-  // Security headers applied to every response. This is the "safe" set that
-  // cannot break script/style loading. A full Content-Security-Policy with
-  // script-src/style-src needs testing against the PWA first — see
-  // SECURITY-PUNCHLIST.md.
+  // Security headers applied to every response.
   async headers() {
     return [
       {
-        source: "/(.*)",
-        headers: [
-         {
         source: "/api/mobile/:path*",
         headers: [
           { key: "Access-Control-Allow-Origin", value: "http://localhost:8082" },
-          { key: "Access-Control-Allow-Methods", value: "GET, POST, PUT, PATCH, DELETE, OPTIONS" },
-          { key: "Access-Control-Allow-Headers", value: "Content-Type, Authorization" },
+          {
+            key: "Access-Control-Allow-Methods",
+            value: "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+          },
+          {
+            key: "Access-Control-Allow-Headers",
+            value: "Content-Type, Authorization",
+          },
           { key: "Vary", value: "Origin" },
         ],
       },
+      {
+        source: "/(.*)",
+        headers: [
+          {
+            key: "Strict-Transport-Security",
+            value: "max-age=63072000; includeSubDomains; preload",
+          },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          {
+            key: "Referrer-Policy",
+            value: "strict-origin-when-cross-origin",
+          },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=(self), payment=()",
+          },
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+          },
         ],
       },
     ];
