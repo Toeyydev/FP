@@ -55,6 +55,22 @@ document.querySelectorAll('[data-bokun-link]').forEach((link) => {
 });
 
 window.dataLayer = window.dataLayer || [];
+
+// Page type for GA4 content groups. Pushed before GTM loads so the GA4 tag can
+// read it as a Data Layer Variable on every page_view.
+const contentGroupFor = (path) => {
+  if (path === '/' || path === '/index.html') return 'home';
+  if (path === '/tours/') return 'tour_list';
+  if (path.startsWith('/tours/')) return 'tour';
+  if (path === '/blog/') return 'guide_list';
+  if (path.startsWith('/blog/')) return 'guide';
+  if (path.startsWith('/private-tours/')) return 'private_tour';
+  if (path.startsWith('/booking/')) return 'booking';
+  return 'info';
+};
+const contentGroup = contentGroupFor(window.location.pathname);
+window.dataLayer.push({ content_group: contentGroup, page_type: contentGroup });
+
 const consentBanner = document.querySelector('[data-consent-banner]');
 const consentKey = 'folkpaths-consent-v1';
 let tagsLoaded = false;
@@ -187,6 +203,49 @@ document.addEventListener('click', (event) => {
     link_url: contactLink.href,
     page_path: window.location.pathname
   });
+
+  const link = event.target.closest('a[href]');
+  if (!link || bookingLink || whatsappLink || contactLink) return;
+  let url;
+  try { url = new URL(link.href, window.location.origin); } catch { return; }
+  const host = url.hostname.replace(/^www\./, '');
+  const linkParameters = {
+    link_url: url.href,
+    link_text: link.textContent.trim().slice(0, 100),
+    page_path: window.location.pathname,
+    content_group: contentGroup,
+    tour_id: link.closest('[data-product]')?.dataset.product
+      || document.querySelector('[data-tour-view]')?.dataset.product
+      || 'none'
+  };
+
+  // Review requests (Google "write a review", Tripadvisor review form).
+  if (link.matches('[data-review-link]') || /writereview|UserReviewEdit|g\.page\/r\//i.test(url.href)) {
+    trackEvent('review_click', { ...linkParameters, platform: host.split('.')[0] });
+    return;
+  }
+
+  // Meeting-point and other map links.
+  if ((host.endsWith('google.com') && url.pathname.startsWith('/maps')) || host === 'maps.app.goo.gl' || host === 'goo.gl') {
+    trackEvent('map_click', linkParameters);
+    return;
+  }
+
+  // Visitors leaving for an OTA listing: bookings there never reach GA4.
+  const otaPlatform = ['getyourguide', 'viator', 'tripadvisor', 'klook'].find((name) => host.includes(name));
+  if (otaPlatform) {
+    trackEvent('ota_click', { ...linkParameters, ota_platform: otaPlatform });
+    return;
+  }
+
+  // Blog guides sending readers to a tour page.
+  if (contentGroup === 'guide' && url.origin === window.location.origin && url.pathname.startsWith('/tours/')) {
+    trackEvent('guide_to_tour_click', {
+      ...linkParameters,
+      guide_path: window.location.pathname,
+      tour_path: url.pathname
+    });
+  }
 });
 
 document.querySelectorAll('[data-hero-carousel]').forEach((carousel) => {
