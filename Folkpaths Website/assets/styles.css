@@ -356,3 +356,31 @@
 @media (forced-colors: active) {
   .button, .facts li, .booking-choice a { border: 2px solid ButtonText; }
 }
+
+/* Floating chat button (built by site.js) */
+.chat-widget { position: fixed; z-index: 19; right: 1rem; bottom: max(1rem, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: flex-end; gap: .6rem; font-family: inherit; }
+.chat-launcher { min-height: 3.25rem; padding: .6rem 1.1rem .6rem .85rem; display: inline-flex; align-items: center; gap: .55rem; border: 2px solid var(--ink); border-radius: 999px; background: #1f8f4e; color: var(--white); font: inherit; font-weight: 700; cursor: pointer; box-shadow: var(--shadow); }
+.chat-launcher:hover { background: #18773f; }
+.chat-launcher:focus-visible, .chat-link:focus-visible { outline: none; box-shadow: var(--focus); }
+.chat-panel { width: min(19rem, calc(100vw - 2rem)); padding: 1rem; border: 2px solid var(--ink); border-radius: var(--radius-m); background: var(--paper); color: var(--ink); box-shadow: var(--shadow); }
+.chat-panel[hidden] { display: none; }
+.chat-panel-title { margin: 0; font-weight: 700; font-size: 1.1rem; }
+.chat-panel-note { margin: .25rem 0 .75rem; color: var(--muted); font-size: .9rem; line-height: 1.4; }
+.chat-panel ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .45rem; }
+.chat-link { min-height: 3rem; padding: .5rem .7rem; display: flex; align-items: center; gap: .7rem; border: 1px solid var(--line); border-radius: var(--radius-s); color: var(--ink); text-decoration: none; background: var(--white); }
+.chat-link:hover { border-color: var(--ink); }
+.chat-link svg { flex: none; }
+.chat-link span { display: grid; line-height: 1.2; }
+.chat-link small { color: var(--muted); font-size: .8rem; }
+.chat-link--whatsapp svg { color: #1f8f4e; }
+.chat-link--messenger svg { color: #0866ff; }
+.chat-link--instagram svg { color: #d62976; }
+body[data-consent-open="true"] .chat-widget { display: none; }
+@media (max-width: 56rem) {
+  body:has(.mobile-book) .chat-widget { bottom: calc(max(.75rem, env(safe-area-inset-bottom)) + 4.6rem); right: .75rem; }
+  .chat-launcher { padding: .7rem; min-width: 3.25rem; justify-content: center; }
+  .chat-launcher span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  body:has(input:focus, textarea:focus, select:focus) .chat-widget { display: none; }
+}
+@media print { .chat-widget { display: none; } }
+@media (forced-colors: active) { .chat-launcher, .chat-link { border: 2px solid ButtonText; } }
