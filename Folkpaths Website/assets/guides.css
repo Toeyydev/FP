@@ -56,17 +56,6 @@ h1,h2,h3{font-family:var(--display);font-weight:850;line-height:1.04;letter-spac
 .related{border-top:1px solid var(--line);padding-top:2rem}
 .related .pair{padding-top:1rem}
 .site-footer{margin-top:4rem}
-/* Yellow title band, matching the subhero on other pages. The blog main is a
-   width-limited .wrap, so the band bleeds to the viewport edges. */
-body{overflow-x:clip}
-.subhero-blog{margin-inline:calc(50% - 50vw);padding-inline:calc(50vw - 50%);padding-block:clamp(2.5rem,6vw,4.5rem)}
-.subhero-compact.subhero-blog{padding-block:.5rem clamp(2rem,4vw,3rem)}
-.subhero-blog .mast{padding:0}
-.subhero-blog .hero-guide{border-bottom:0;padding-bottom:0}
-.subhero-blog p,.subhero-blog .by,.subhero-blog small,.subhero-blog .trail{color:var(--ink)}
-.subhero-blog .by span{border-left-color:currentColor}
-.subhero-blog em,.subhero-blog .by b{color:var(--red-dark)}
-.subhero-blog + .lead{border-top:0}
 @media(max-width:58rem){
  .lead{grid-template-columns:1.1fr 1fr}
  .lead .frame{height:100%;position:relative}
