@@ -1,7 +1,5 @@
 :root{--chili:#b33319;--warm:#f4eee3;--display:Impact,Haettenschweiler,"Arial Narrow",system-ui,sans-serif}
 .wrap{max-width:76rem;margin:auto;padding-inline:clamp(1rem,4vw,2rem)}
-.nav-shell{font-size:.94rem}
-.primary-nav a[aria-current],.primary-nav a:hover{color:var(--chili);text-decoration:underline;text-underline-offset:.4em}
 h1,h2,h3{font-family:var(--display);font-weight:850;line-height:1.04;letter-spacing:-.023em}
 .mast,.lead,.hero-guide,.read,.pair{display:grid;align-items:center;gap:clamp(2rem,5vw,4.5rem)}
 .mast{grid-template-columns:1fr minmax(18rem,31%);padding:clamp(2rem,4vw,4rem) 0 2.3rem}
@@ -57,13 +55,8 @@ h1,h2,h3{font-family:var(--display);font-weight:850;line-height:1.04;letter-spac
 #estimate small{display:block;line-height:1.55;color:var(--muted);margin-top:1rem;font-size:.9rem}
 .related{border-top:1px solid var(--line);padding-top:2rem}
 .related .pair{padding-top:1rem}
-footer{background:var(--ink);color:white;margin-top:4rem}
-footer .wrap{padding-block:2.4rem;display:flex;align-items:center;gap:1.6rem;font-size:.95rem;flex-wrap:wrap}
-footer a:first-child{margin-right:auto}
-footer a:focus-visible{outline-color:white}
+.site-footer{margin-top:4rem}
 @media(max-width:58rem){
- .nav-shell{font-size:.86rem}
- .primary-nav{gap:.95rem}
  .lead{grid-template-columns:1.1fr 1fr}
  .lead .frame{height:100%;position:relative}
  .lead .shot{position:absolute}
@@ -90,7 +83,6 @@ footer a:focus-visible{outline-color:white}
  .copy .opening{font-size:1.2em}
  .copy h2{margin-top:1.2em}
  .fields{grid-template-columns:1fr}
- footer .wrap{align-items:start;flex-direction:column;gap:1rem}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.shot{transition:none}.lead:hover .shot,.card:hover .shot{transform:none}}
 /* Leave room for the natural strokes on condensed display faces. */
