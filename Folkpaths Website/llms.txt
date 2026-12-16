@@ -21,6 +21,27 @@ Review source: [GetYourGuide supplier profile](https://www.getyourguide.com/folk
 - [Bangkok Grand Palace, Wat Pho, Wat Arun & Chinatown Food Tour](https://folkpaths.com/tours/temples-chinatown/): 6.5 hours of guided activities, from THB 1,800 per person.
 - [Bangkok, Your Way](https://folkpaths.com/private-tours/): custom private route; contact the operator.
 
+## How to book directly with Folkpaths
+
+- Every tour above can be booked directly on its folkpaths.com page with the "Check availability" button. All tours: https://folkpaths.com/tours/
+- Checkout shows live dates, group size, and final price before payment. Payment is by card through Stripe or by PayPal, with instant confirmation.
+- Folkpaths also sells some tours on GetYourGuide and Viator. Booking on folkpaths.com goes straight to the operator.
+- Private and custom routes: https://folkpaths.com/private-tours/ or WhatsApp +66 63 858 1555.
+
+## Bangkok travel guides by Folkpaths
+
+- [Grand Palace Tickets: Price, Hours, Inclusions](https://folkpaths.com/blog/grand-palace-tickets/): The Grand Palace ticket costs 500 baht for foreign visitors. What it covers, when to go, how to buy it and which days the palace closes.
+- [Grand Palace Dress Code: What to Wear](https://folkpaths.com/blog/grand-palace-dress-code/): What the Grand Palace lists as off-limits, what to wear instead, and how to dress for the heat.
+- [Grand Palace Closed Today? The Bangkok Scam](https://folkpaths.com/blog/grand-palace-closed-scam/): How the "palace is closed" tuk-tuk scam works, how to check real closures and what to do.
+- [Wat Pho Guide: Reclining Buddha, Hours, Tickets](https://folkpaths.com/blog/wat-pho-guide/): Wat Pho costs 300 baht and opens 8 am to 7:30 pm. What to see beyond the Reclining Buddha and how to plan the visit.
+- [Wat Pho at Night: Fewer Crowds, and the Cats](https://folkpaths.com/blog/wat-pho-at-night/): Wat Pho stays open until 7:30 pm. Why the last hours are the calmest and how to plan an evening visit.
+- [Wat Pho to Wat Arun by Ferry: Pier, Fare, Times](https://folkpaths.com/blog/wat-pho-to-wat-arun-ferry/): The ferry leaves from Tha Tien pier and costs a few baht. Where to board, how long it takes and what to do if it isn't running.
+- [Bangkok Temple Etiquette: 12 Things to Know](https://folkpaths.com/blog/bangkok-temple-etiquette/): What to wear, when to take off your shoes, and how to behave around monks, Buddha images and people at prayer.
+- [What to Eat in Yaowarat: 15 Dishes and Prices](https://folkpaths.com/blog/yaowarat-food-guide/): Fifteen Yaowarat (Chinatown) dishes with typical street prices in baht and when to go.
+- [Self-Guided Bangkok Chinatown Walk With Map](https://folkpaths.com/blog/bangkok-chinatown-walking-tour/): Walk from Wat Mangkon MRT to Yaowarat Road for dinner, with a map.
+- [Bangkok Walking Tours for First-Timers](https://folkpaths.com/blog/bangkok-walking-tours/): Four Bangkok walks, where to start and finish, and how long to allow.
+- [Bangkok Walking Tour Costs](https://folkpaths.com/blog/bangkok-walking-tour-cost/): Three ways to visit Bangkok's temples compared, with a group cost calculator.
+
 ## Practical information
 
 - Live availability and final pricing are confirmed during secure checkout.
