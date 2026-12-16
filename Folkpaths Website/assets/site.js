@@ -41,6 +41,25 @@ document.querySelectorAll('[data-booking-event][data-src]').forEach((button) => 
   button.dataset.src = url.toString();
 });
 
+// Bókun checkout opens in a pop-up on this page instead of sending the visitor
+// to widgets.bokun.io. Each link keeps its normal href, so if the Bókun script
+// is blocked or fails to load the button still opens the hosted checkout.
+// Runs after decorateCampaignLink so the ad parameters travel into the pop-up.
+const bokunLinks = [...document.querySelectorAll('a[data-booking-event][href*="widgets.bokun.io/online-sales/"]')];
+const bokunChannel = bokunLinks[0]?.href.match(/\/online-sales\/([0-9a-f-]{36})\//i)?.[1];
+if (bokunChannel) {
+  bokunLinks.forEach((link) => {
+    const url = new URL(link.href);
+    url.searchParams.set('partialView', '1');
+    link.dataset.src = url.toString();
+    link.classList.add('bokunButton');
+  });
+  const loader = document.createElement('script');
+  loader.async = true;
+  loader.src = `https://widgets.bokun.io/assets/javascripts/apps/build/BokunWidgetsLoader.js?bookingChannelUUID=${bokunChannel}`;
+  document.head.append(loader);
+}
+
 document.querySelectorAll('[data-bokun-link]').forEach((link) => {
   const configured = document.documentElement.dataset.bokunUrl;
   const product = link.dataset.product;
