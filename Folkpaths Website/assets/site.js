@@ -16,7 +16,7 @@ if (toggle && nav) {
   });
 }
 
-const campaignParameterNames = ['gclid', 'gbraid', 'wbraid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
+const campaignParameterNames = ['gclid', 'gbraid', 'wbraid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'oppref'];
 const campaignParameters = new URLSearchParams();
 const currentParameters = new URLSearchParams(window.location.search);
 campaignParameterNames.forEach((name) => {
@@ -126,6 +126,44 @@ const loadGoogleTags = () => {
   window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
 };
 
+// OpenAI (ChatGPT) Ads Measurement Pixel. Loads only after the visitor accepts
+// analytics, like the Google tags. The pixel reads `oppref` from the URL, which
+// campaignParameterNames keeps on internal links so attribution survives a click
+// to another page before the visitor answers the consent banner.
+const openAiPixelId = 'XSjYiQMkykEB5qrMS66H9A';
+let openAiPixelLoaded = false;
+const loadOpenAiPixel = () => {
+  if (openAiPixelLoaded) return;
+  openAiPixelLoaded = true;
+  (function (w, d, s, u) {
+    if (w.oaiq) return;
+    const q = function () { q.q.push(arguments); };
+    q.q = [];
+    w.oaiq = q;
+    const js = d.createElement(s);
+    js.async = true;
+    js.src = u;
+    d.head.append(js);
+  })(window, document, 'script', 'https://bzrcdn.openai.com/sdk/oaiq.min.js');
+  window.oaiq('init', { pixelId: openAiPixelId });
+  window.oaiq('measure', 'page_viewed', {
+    type: 'contents',
+    contents: [{ id: window.location.pathname, name: document.title, content_type: contentGroup }]
+  });
+  const view = document.querySelector('[data-tour-view]');
+  if (view) {
+    window.oaiq('measure', 'contents_viewed', {
+      type: 'contents',
+      contents: [{ id: view.dataset.product || 'unknown', name: view.dataset.productName || document.title, content_type: 'product' }]
+    });
+  }
+};
+// OpenAI amounts are integers in minor units (satang for THB), like cents in its USD examples.
+const measureOpenAi = (name, data) => {
+  if (!analyticsConsentGranted || !openAiPixelLoaded) return;
+  window.oaiq?.('measure', name, data);
+};
+
 const applyConsent = (choice) => {
   const granted = choice === 'accepted';
   analyticsConsentGranted = granted;
@@ -135,7 +173,10 @@ const applyConsent = (choice) => {
     ad_user_data: granted ? 'granted' : 'denied',
     ad_personalization: granted ? 'granted' : 'denied'
   });
-  if (granted) loadGoogleTags();
+  if (granted) {
+    loadGoogleTags();
+    loadOpenAiPixel();
+  }
   if (consentBanner) consentBanner.hidden = true;
   document.body.dataset.consentOpen = 'false';
   emitTourView();
@@ -183,6 +224,12 @@ document.addEventListener('click', (event) => {
     };
     trackEvent('book_now_click', parameters);
     if (bookingLink.hostname?.endsWith('bokun.io') || bookingLink.dataset.src?.includes('bokun.io')) {
+      measureOpenAi('checkout_started', {
+        type: 'contents',
+        amount: Math.round(parameters.value * 100),
+        currency: parameters.currency,
+        contents: [{ id: parameters.item_id, name: parameters.item_name, content_type: 'product', quantity: 1 }]
+      });
       trackEvent('begin_checkout', {
         tour_id: parameters.tour_id,
         link_url: parameters.link_url,
