@@ -24,6 +24,7 @@ const GROUPS: { label?: string; items: { key: string; label: string; href: strin
       { key: "bookings", label: "Bookings", href: "/bookings" },
       { key: "board", label: "Availability board", href: "/board" },
       { key: "jobs", label: "Jobs", href: "/jobs" },
+      { key: "job-order", label: "Job order", href: "/job-order" },
       { key: "guides", label: "Guides", href: "/guides" },
       { key: "tours", label: "Tours", href: "/tours" },
       { key: "blocked-slots", label: "Block slots", href: "/blocked-slots" },

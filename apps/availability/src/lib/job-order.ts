@@ -2,13 +2,9 @@ import { prisma } from "@/lib/db";
 import { SLOT_TIMES } from "@/lib/slots";
 import { DEFAULT_GUIDE_FEE, noShowStatus, type GuideFee, type Booking } from "@/lib/jobsheet";
 import { bookingRef } from "@/lib/booking-ref";
+import { JOB_ORDER_OPERATOR } from "@/lib/job-order-operator";
 
-// Folkpaths company constants for the legal job order (edit here if they change).
-export const JOB_ORDER_OPERATOR = {
-  name: "โฟลค์พาธส์ ทราเวล",
-  license: "11/12700",
-  signatory: "นางสาว หทัยวรรณ ใจปลอด",
-} as const;
+export { JOB_ORDER_OPERATOR };
 
 /** The sheet's own reference, or the one this date would be given. */
 export function jobOrderRef(sheetRef: string | null | undefined, date: string): string {
