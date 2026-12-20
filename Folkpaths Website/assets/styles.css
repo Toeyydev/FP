@@ -405,3 +405,7 @@ body[data-consent-open="true"] .chat-widget { display: none; }
 }
 @media print { .chat-widget { display: none; } }
 @media (forced-colors: active) { .chat-launcher, .chat-link { border: 2px solid ButtonText; } }
+
+/* Trustpilot review collector on the home page */
+.trustpilot-home { margin-top: 2rem; text-align: center; }
+.trustpilot-home p { margin: 0 0 .75rem; color: var(--muted, inherit); }
