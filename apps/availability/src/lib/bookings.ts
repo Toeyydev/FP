@@ -139,6 +139,15 @@ export function sameTour(a: string | null | undefined, b: string | null | undefi
   return a === b || TOUR_FAMILIES.some((f) => f.includes(a) && f.includes(b));
 }
 
+/** The id a booking should take to meet a guide's job at its departure: when no job there
+ *  runs the booking's own id, but exactly one id of the same tour is running (a 13:30 job
+ *  filed under T-001, the booking under T-002 — GYG, 23 Dec 2026). Otherwise null. Pure. */
+export function kinJobTourId(bookingTourId: string | null | undefined, jobTourIds: string[]): string | null {
+  if (!bookingTourId || jobTourIds.includes(bookingTourId)) return null;
+  const kin = [...new Set(jobTourIds.filter((t) => sameTour(t, bookingTourId)))];
+  return kin.length === 1 ? kin[0] : null;
+}
+
 export function normTime(v: unknown): string | undefined {
   if (v == null) return undefined;
   const s = String(v).replace(".", ":");
