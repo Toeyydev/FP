@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourFromDuplicate, channelOnlyEveningTourId, sameTour, type ParsedBooking } from "@/lib/bookings";
+import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking } from "@/lib/bookings";
 import { isEveningSlot } from "@/lib/slots";
 import { sendPushToUser } from "@/lib/push";
 import { linePush, linePushFlex, lineEnabled } from "@/lib/line";
@@ -219,7 +219,8 @@ export async function reconcileAssignedBookings(force = false): Promise<number> 
     // event, the same rule the one-hour reminder uses (lib/tour-reminders). removeTourEvents
     // only acts when the departure has a company event (lib/tour-calendar-sync).
     for (const a of ga) {
-      const forTour = gb.filter((b) => !b.tourId || b.tourId === a.tourId);
+      // A guest filed under the tour's other id is this job's guest too (kinJobTourId).
+      const forTour = gb.filter((b) => !b.tourId || (kinJobTourId(b.tourId, ga.map((x) => x.tourId)) ?? b.tourId) === a.tourId);
       if (forTour.length && forTour.every((b) => b.status === "CANCELLED")) { try { await removeTourEvents(a); } catch { /* best-effort */ } }
     }
   }
@@ -244,6 +245,10 @@ export function sweepNeedsReconcile(
   sheets: { guideId: string; rows: SheetBooking[] }[],
 ): boolean {
   if (!assigns.length) return false;
+  // A live booking filed under the other id of a tour a guide runs here (T-002 vs a T-001
+  // job at 13:30) is re-filed by the reconciliation, so it reaches that guide's sheet.
+  const jobTours = assigns.map((a) => a.tourId);
+  if (bookings.some((b) => b.status !== "CANCELLED" && kinJobTourId(b.tourId, jobTours))) return true;
   const plan = planDeparture(assigns, bookings, sheets);
   const keys = (b: { externalRef: string | null; confirmationCode: string | null }) => [b.externalRef, b.confirmationCode].map((x) => (x ?? "").trim().toLowerCase()).filter(Boolean);
   for (const a of assigns) {
@@ -314,7 +319,8 @@ async function onBookingCancelled(b: { id?: string; confirmationCode?: string | 
       const concerned = a.guideId === holder || onTour.some((x) => x.guideId === a.guideId);
       if (!concerned) continue;
       // Nobody left who could be this job's guest: no live booking on its tour, none unmapped, none tagged to it.
-      const anyLeft = live.some((x) => x.assignedGuideId === a.guideId || !x.tourId || x.tourId === a.tourId);
+      // A guest filed under the tour's other id counts: the job is not empty while they are live.
+      const anyLeft = live.some((x) => x.assignedGuideId === a.guideId || !x.tourId || (kinJobTourId(x.tourId, assigns.map((y) => y.tourId)) ?? x.tourId) === a.tourId);
 
       if (!anyLeft && upcoming) {
         // Whole tour cancelled \u2014 remove it from the guide entirely (calendar, job
@@ -457,9 +463,7 @@ async function announceCancelled(bookings: { date: string | null; slotIdx: numbe
 export async function followGuideTour(tourId: string | null, date: string | null | undefined, slotIdx: number | null | undefined): Promise<string | null> {
   if (!tourId || !date || slotIdx == null) return tourId;
   const there = await prisma.assignment.findMany({ where: { date, slotIdx }, select: { tourId: true } }).catch(() => []);
-  if (there.some((a) => a.tourId === tourId)) return tourId;
-  const kin = [...new Set(there.map((a) => a.tourId).filter((t) => sameTour(t, tourId)))];
-  return kin.length === 1 ? kin[0] : tourId;
+  return kinJobTourId(tourId, there.map((a) => a.tourId)) ?? tourId;
 }
 
 export async function importParsed(p: ParsedBooking, opts: { source: string; cancelled: boolean; raw?: unknown; via?: ReconcileSource; collect?: DirtyBookings }): Promise<ImportResult> {

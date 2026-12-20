@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { bookingRef } from "@/lib/booking-ref";
+import { kinJobTourId } from "@/lib/bookings";
 import { PAX_PER_GUIDE } from "@/lib/capacity";
 import { SLOT_TIMES } from "@/lib/slots";
 import { tourStartMs } from "@/lib/no-show-count";
@@ -388,6 +389,22 @@ async function reconcileInTx(tx: Tx, dep: Departure, opts: ReconcileOptions, att
     if (w.date !== dep.date || w.slotIdx !== dep.slotIdx || bookings.some((b) => b.id === w.id)) continue;
     bookings.push({ id: w.id, status: "CANCELLED", tourId: w.tourId, assignedGuideId: w.assignedGuideId, externalRef: w.externalRef, confirmationCode: w.confirmationCode, pax: w.pax, customerName: null, source: null, noShow: false, noShowPax: 0, rateTitle: null });
     withdrawnIds.add(w.id);
+  }
+  // The same tour under another id (T-001 / T-002 at 13:30): a live booking whose own
+  // id no guide runs here takes the id of the one job of its tour, as an import does
+  // (booking-import followGuideTour). Without it the guest never reaches the guide's sheet and
+  // the inbox shows "No guide for this tour" beside the guide who runs it (GYG, 23 Dec 2026).
+  // Tagged bookings too: a tag on a job with the other id is otherwise never placed either.
+  const jobTours = assigns.map((a) => a.tourId);
+  for (const b of bookings) {
+    if (!LIVE.includes(b.status) || withdrawnIds.has(b.id)) continue;
+    const kin = kinJobTourId(b.tourId, jobTours);
+    if (!kin) continue;
+    // Only the booking as it was read: an operator may have moved or re-filed it meanwhile.
+    const hit = await tx.booking.updateMany({ where: { id: b.id, ...dep, tourId: b.tourId, status: b.status as never }, data: { tourId: kin } });
+    if (hit.count !== 1) throw new Conflict("a booking changed while it was being re-filed");
+    await tx.auditLog.create({ data: { action: "booking.tour_refiled", entityType: "Booking", entityId: b.id, detail: { bookingRef: bookingRef(b.externalRef, b.confirmationCode) || null, date: dep.date, slotIdx: dep.slotIdx, from: b.tourId, to: kin, source: opts.source, why: "the guide's job here runs the same tour under this id" } } });
+    b.tourId = kin;
   }
   const sheets = await tx.jobSheet.findMany({ where: dep, orderBy: { id: "asc" }, select: { id: true, ref: true, guideId: true, bookings: true, expenses: true, updatedAt: true, guideExpensesAt: true, approvalStatus: true, peakDocumentNo: true } });
   const rowsOf = (s: { bookings: unknown }) => ((s.bookings as unknown as SheetRow[]) ?? []);
