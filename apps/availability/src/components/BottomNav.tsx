@@ -46,6 +46,7 @@ export default function BottomNav({ role }: { role?: string }) {
     { href: "/payment-slips", label: "Payment slips", icon: "list" },
     { href: "/reports", label: "Reports", icon: "grid" },
     { href: "/tour-log", label: "Tour log", icon: "list" },
+    { href: "/job-order", label: "Job order", icon: "list" },
     { href: "/guides", label: "Guides", icon: "user" },
     { href: "/tours", label: "Tours", icon: "board" },
     { href: "/blocked-slots", label: "Block slots", icon: "calendar" },
