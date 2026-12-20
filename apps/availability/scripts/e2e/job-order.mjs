@@ -1,6 +1,6 @@
 // Operations → Job order (/job-order) in a real browser, against a real server and database:
-// an operator picks a job, corrects what it filled in, adds a passport, and opens the printable
-// ใบสั่งงานมัคคุเทศก์. Run after `next build`:
+// an operator picks a job, corrects what it filled in, adds a passport, sees the document follow,
+// and saves the ใบสั่งงานมัคคุเทศก์ as PDF. Run after `next build`:
 //   node scripts/e2e/job-order.mjs
 // Needs DATABASE_URL (a THROWAWAY database — it truncates). All data invented — this repo is public.
 
@@ -122,8 +122,18 @@ try {
   await retype(await page.$('[aria-label="Guest 4 name"]'), "Guest Added");
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "job-order-1280.png"), fullPage: true });
 
+  const preview = () => page.$eval(".jo-paper iframe", (f) => ({ text: f.contentDocument.body.innerText.replace(/\s+/g, " "), right: Math.round(f.getBoundingClientRect().right), left: f.getBoundingClientRect().left }));
+  const live = await preview();
+  check("the document beside the form follows the typing", ["TEST-0001", "Guest Typed", "Guest Added", "Test Boat"].every((t) => live.text.includes(t)), live.text.slice(0, 120));
+  check("the whole page width is in view, beside the form", live.right <= 1280 && live.left > 600, `${live.left}–${live.right}`);
+
+  await retype(await field("Signed by"), "Signer Example");
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Save as my defaults").click());
+  const kept = await page.evaluate(() => localStorage.getItem("folkops-job-order-defaults"));
+  check("defaults keep the office's details only", /Signer Example/.test(kept) && !/Guest|TEST-0001|FOLK-BKK/.test(kept), kept);
+
   const popup = new Promise((r) => page.once("popup", r));
-  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Open job order to print").click());
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Save as PDF").click());
   const paper = await popup;
   await paper.waitForSelector(".sign");
   const text = await paper.evaluate(() => document.body.innerText.replace(/\s+/g, " "));
@@ -136,9 +146,11 @@ try {
   await paper.close();
   check("what was typed stays in the browser", sent.every((s) => !/TEST-0001|Guest Typed/.test(s)), sent.join(" | ").slice(0, 200));
 
-  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Clear form").click());
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "New order").click());
   await page.waitForFunction(() => document.querySelectorAll(".jo-row.guest").length === 1);
-  check("clearing typed work asks first", dialogs.length === 1);
+  check("a new order asks before it clears typed work", dialogs.length === 1);
+  check("a new order starts with the saved defaults", (await fieldVal("Signed by")) === "Signer Example");
+  check("the preview is emptied too", !/Guest Typed|TEST-0001/.test((await preview()).text));
 
   await page.setViewport({ width: 390, height: 844 });
   await page.goto(`${BASE}/job-order?guideId=G-994&date=${DAY}&slotIdx=0`, { waitUntil: "networkidle0" });

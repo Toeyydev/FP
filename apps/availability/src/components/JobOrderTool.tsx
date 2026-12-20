@@ -3,10 +3,16 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import OperatorNav from "@/components/OperatorNav";
-import { PREFIXES, TRAVEL_WAYS, emptyGuest, emptyJobOrder, emptyStop, formFromJob, jobOrderHtml, totalGuests, type JobOrderForm, type Travel, type TravelWay } from "@/lib/job-order-form";
+import { PREFIXES, TRAVEL_WAYS, defaultsOf, emptyGuest, emptyJobOrder, emptyStop, formFromJob, jobOrderHtml, jobOrderSheet, parseDefaults, totalGuests, type JobOrderForm, type Travel, type TravelWay } from "@/lib/job-order-form";
 
-// Operations → Job order: the official guide job order (ใบสั่งงานมัคคุเทศก์) as a form. Picking a job
-// fills in what FolkOPS knows; every field can be typed over. Nothing typed here is saved.
+// Operations → Job order: the official guide job order (ใบสั่งงานมัคคุเทศก์) as a form beside the
+// document itself, which follows every keystroke. Picking a job fills in what FolkOPS knows; every
+// field can be typed over. Nothing about an order is saved or sent — only the office's own details,
+// in this browser, when asked ("Save as my defaults").
+
+const DEFAULTS_KEY = "folkops-job-order-defaults";
+const savedDefaults = () => { try { return parseDefaults(localStorage.getItem(DEFAULTS_KEY)); } catch { return {}; } };
+const PAPER = 794; // A4 at 96 dpi
 
 type Job = { guideId: string; slotIdx: number; time: string; tour: string; guide: string };
 const keyOf = (j: { guideId: string; slotIdx: number }) => `${j.guideId}|${j.slotIdx}`;
@@ -14,6 +20,34 @@ const today = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0
 
 function F({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return <label className={`jo-f${wide ? " wide" : ""}`}><span>{label}</span>{children}</label>;
+}
+
+// The printed page, live. A frame keeps its styles apart from FolkOPS's; it is drawn at paper size
+// and scaled to the room there is. Only the sheet is replaced on a change, so it does not flash.
+function Preview({ form }: { form: JobOrderForm }) {
+  const box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null);
+  const [shell] = useState(() => jobOrderHtml(emptyJobOrder(), "", false));
+  const [width, setWidth] = useState(PAPER);
+  const [height, setHeight] = useState(1123);
+  const draw = useCallback(() => {
+    const d = frame.current?.contentDocument;
+    if (!d?.querySelector(".page")) return;
+    d.body.innerHTML = jobOrderSheet(form, window.location.origin);
+    const fit = () => setHeight(Math.max(1123, Math.ceil((d.querySelector(".page")?.getBoundingClientRect().height ?? 0) + 76)));
+    fit(); void d.fonts.ready.then(fit);
+  }, [form]);
+  useEffect(draw, [draw]);
+  useEffect(() => {
+    const o = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    if (box.current) o.observe(box.current);
+    return () => o.disconnect();
+  }, []);
+  const scale = Math.min(1, width / PAPER);
+  return (
+    <div ref={box} className="jo-paper" style={{ height: height * scale }}>
+      <iframe ref={frame} title="Job order preview" srcDoc={shell} onLoad={draw} tabIndex={-1} style={{ width: PAPER, height, transform: `scale(${scale})` }} />
+    </div>
+  );
 }
 
 export default function JobOrderTool() {
@@ -24,6 +58,10 @@ export default function JobOrderTool() {
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [picked, setPicked] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  const [note, setNote] = useState("");
+  useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(""), 4000); return () => clearTimeout(t); }, [note]);
+  // After the first paint: the server has no saved defaults, so it cannot draw them.
+  useEffect(() => setForm((f) => ({ ...f, ...savedDefaults() })), []);
 
   const edit = (p: Partial<JobOrderForm>) => { setForm((f) => ({ ...f, ...p })); setDirty(true); };
   const editRow = <K extends "guides" | "guests" | "stops">(k: K, i: number, p: Partial<JobOrderForm[K][number]>) =>
@@ -50,7 +88,7 @@ export default function JobOrderTool() {
     const j = r?.ok ? await r.json().catch(() => null) : null;
     if (asked.current !== `${d}|${key}`) return;
     if (!j?.facts) { setPicked(""); setMsg("Could not load that job. The form was not changed."); return; }
-    setForm(formFromJob(j.facts)); setDirty(false);
+    setForm({ ...formFromJob(j.facts), ...savedDefaults() }); setDirty(false);
   }, []);
 
   // Opened from a job sheet: start with that job.
@@ -70,11 +108,22 @@ export default function JobOrderTool() {
   }, [dirty]);
 
   const mayReplace = () => !dirty || window.confirm("Replace what you typed on this form?");
-  const open = () => {
+  const savePdf = () => {
     const w = window.open("", "_blank");
     if (!w) { setMsg("Your browser blocked the new tab. Allow pop-ups for FolkOPS and try again."); return; }
     w.document.write(jobOrderHtml(form, window.location.origin));
     w.document.close();
+    // The print dialog once the Thai font is in; the tab keeps its own button if it was dismissed.
+    void w.document.fonts.ready.then(() => { w.focus(); w.print(); });
+  };
+  const newOrder = () => {
+    if (!mayReplace()) return;
+    asked.current = "";
+    setForm({ ...emptyJobOrder(), ...savedDefaults() }); setPicked(""); setDirty(false); setMsg(null); setNote("Ready for a new order.");
+  };
+  const saveDefaults = () => {
+    try { localStorage.setItem(DEFAULTS_KEY, JSON.stringify(defaultsOf(form))); setNote("Saved. New orders start with this company name, licence and signature."); }
+    catch { setMsg("Could not save in this browser."); }
   };
 
   const travel = (k: "arrive" | "depart", title: string) => {
@@ -96,10 +145,16 @@ export default function JobOrderTool() {
     <div className="op-layout">
       <OperatorNav active="job-order" />
       <div className="op-main">
-        <section className="panel jo">
-          <div className="panel-head">
+        <div className="jo">
+        <section className="panel jo-form">
+          <div className="jo-bar">
             <h2>Job order · ใบสั่งงานมัคคุเทศก์</h2>
-            <span className="hint">Pick a job to fill in what FolkOPS knows, or type everything. The form is not saved here: save the PDF before you leave.</span>
+            <div className="jo-btns">
+              <button type="button" className="btn sm primary" onClick={savePdf}>Save as PDF</button>
+              <button type="button" className="btn sm" onClick={newOrder}>New order</button>
+              <button type="button" className="btn sm" onClick={saveDefaults}>Save as my defaults</button>
+            </div>
+            <div className="jo-note" role="status">{note || "Orders are not kept here: save the PDF."}</div>
           </div>
 
           <div className="jo-body">
@@ -179,13 +234,10 @@ export default function JobOrderTool() {
               <F label="Signed by · ผู้ลงนาม"><input value={form.signatory} onChange={(e) => edit({ signatory: e.target.value })} /></F>
             </div>
             <label className="jo-check"><input type="checkbox" checked={form.withSignature} onChange={(e) => edit({ withSignature: e.target.checked })} /> Add the company signature image</label>
-
-            <div className="jo-actions">
-              <button type="button" className="btn primary" onClick={open}>Open job order to print</button>
-              <button type="button" className="btn" onClick={() => { if (mayReplace()) { asked.current = ""; setForm(emptyJobOrder()); setPicked(""); setDirty(false); setMsg(null); } }}>Clear form</button>
-            </div>
           </div>
         </section>
+        <section className="jo-preview" aria-label="Preview"><Preview form={form} /></section>
+        </div>
       </div>
     </div>
   );
