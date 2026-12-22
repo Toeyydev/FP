@@ -124,14 +124,61 @@ function padded<T extends Record<string, string>>(rows: T[], min: number, blank:
   return [...kept, ...Array.from({ length: Math.max(0, min - kept.length) }, blank)];
 }
 
-/** The finished order as a page of its own, ready to print or save as PDF. */
-export function jobOrderHtml(f: JobOrderForm, base = ""): string {
-  const title = f.ref.trim() ? `Job Order ${f.ref.trim()}` : "Job Order";
+/** What "Save as my defaults" keeps: the office's own details, never anything about one order. */
+export type JobOrderDefaults = Pick<JobOrderForm, "operatorName" | "operatorLicense" | "signatory" | "withSignature">;
+export const defaultsOf = (f: JobOrderForm): JobOrderDefaults =>
+  ({ operatorName: f.operatorName, operatorLicense: f.operatorLicense, signatory: f.signatory, withSignature: f.withSignature });
+/** Saved defaults read back; anything that is not what defaultsOf wrote is ignored. */
+export function parseDefaults(raw: string | null): Partial<JobOrderDefaults> {
+  let j: unknown = null;
+  try { j = JSON.parse(raw ?? "null"); } catch { return {}; }
+  if (!j || typeof j !== "object") return {};
+  const d = j as Record<string, unknown>, out: Partial<JobOrderDefaults> = {};
+  for (const k of ["operatorName", "operatorLicense", "signatory"] as const) if (typeof d[k] === "string") out[k] = d[k];
+  if (typeof d.withSignature === "boolean") out.withSignature = d.withSignature;
+  return out;
+}
+
+/** The order itself, without the page around it: the live preview shows exactly what prints. */
+export function jobOrderSheet(f: JobOrderForm, base = ""): string {
   const counts: [string, string][] = [["ผู้ใหญ่", f.adults], ["เด็ก", f.children], ["ผู้ติดตาม", f.companions], ["รวม", totalGuests(f)]];
   const guests = padded(f.guests, 4, emptyGuest);
   // Blank lines to write on only when no itinerary was typed: a filled one-day order stays on one page.
   const stops = padded(f.stops, f.stops.some(filled) ? 0 : 8, emptyStop);
   const line = (v: string) => v.trim() ? esc(v.trim()).replace(/\r?\n/g, "<br>") : '<i class="dots"></i>';
+  return `<div class="page">
+<h1>ใบสั่งงานมัคคุเทศก์</h1>
+<div class="box">
+<div>ใบสั่งงานเลขที่ ${val(f.ref, 34)} &nbsp; วันที่ ${val(dmy(f.date), 34)}</div>
+<div>๑.ชื่อผู้ประกอบธุรกิจนำเที่ยว ${val(f.operatorName, 90)}</div>
+<div>ใบอนุญาตประกอบธุรกิจนำเที่ยวเลขที่ ${val(f.operatorLicense, 44)}</div>
+<div>๒.ขอมอบหมายให้</div>
+${f.guides.map((g, i) => `<div>๒.${"๑๒๓"[i]} ${esc(g.prefix || "นาย/นาง/นางสาว")} ${val(g.name, 54)} ใบอนุญาตเป็นมัคคุเทศก์เลขที่ ${val(g.licenseNo, 24)}</div>`).join("\n")}
+<div>ปฏิบัติหน้าที่เป็นมัคคุเทศก์เพื่อให้บริการแก่นักท่องเที่ยวคณะนี้ ในอัตราค่าตอบแทนวันละ ${val(f.rate, 18)} บาท รายละเอียดดังนี้</div>
+</div>
+<div class="box">๓.ชื่อบริษัทนำเที่ยวจากต่างประเทศ ${val(f.foreignCompany, 80)}</div>
+<div class="box"><div>๔.เดินทางจากประเทศ ${val(f.fromCountry, 40)}</div>
+${travelHtml("มาถึง", f.arrive)}
+${travelHtml("กลับ", f.depart)}</div>
+<table class="guests"><colgroup><col style="width:13%"><col style="width:6%"><col style="width:7%"><col style="width:26%"><col style="width:24%"><col style="width:11%"><col style="width:13%"></colgroup>
+<thead><tr><th colspan="7">รายชื่อนักท่องเที่ยว</th></tr>
+<tr><th colspan="2">จำนวนนักท่องเที่ยว<br>(คน)</th><th>ลำดับ</th><th>ชื่อ-สกุล</th><th>บัตรประจำตัวประชาชนหรือ<br>หมายเลขหนังสือเดินทาง</th><th>สัญชาติ</th><th>หมายเหตุ</th></tr></thead>
+<tbody>${guests.map((g, i) => `<tr><td>${counts[i]?.[0] ?? ""}</td><td class="c">${counts[i] ? val(counts[i][1], 3) : ""}</td><td class="c">${filled(g) ? i + 1 : ""}</td><td>${line(g.name)}</td><td class="c">${line(g.idNo)}</td><td class="c">${line(g.nationality)}</td><td>${esc(g.note)}</td></tr>`).join("")}</tbody></table>
+<div class="sec">๕.รายการนำเที่ยว</div>
+<table class="stops"><colgroup><col style="width:20%"><col style="width:66%"><col style="width:14%"></colgroup>
+<thead><tr><th>กำหนด<br>วัน/เดือน/ปี และเวลา<br>นำเที่ยวแต่ละรายการ</th><th>รายละเอียดการจัดนำเที่ยว ประกอบด้วย ลักษณะและประเภทของยานพาหนะที่ใช้<br>ในการเดินทางจุดหมายปลายทางและที่แวะพัก รวมทั้งสถานที่สำคัญในการนำเที่ยว<br>ลักษณะและประเภทของที่พัก และการจัดบริการอาหาร</th><th>หมายเหตุ</th></tr></thead>
+<tbody>${stops.map((s) => `<tr><td>${filled(s) ? esc(s.when) : line("")}</td><td>${line(s.detail)}</td><td>${esc(s.note)}</td></tr>`).join("")}</tbody></table>
+<div class="end">
+<div class="sign">${f.withSignature ? `<img src="${esc(base)}/operator-signature.png" alt="ลายเซ็นผู้ประกอบการ">` : ""}
+ลงชื่อ.......................................................<br>( ${val(f.signatory, 50)} )<br>ประทับตรา (ถ้ามี)</div>
+<div class="remark"><b>หมายเหตุ</b>: ในการลงลายมือชื่อและประทับตราของผู้ประกอบธุรกิจนำเที่ยว ให้กระทำ<u>ในกรณีที่มิอาจ</u>จัดทำใบสั่งงานมัคคุเทศก์ (Job Order) นี้ โดยวิธีการทางอิเล็กทรอนิกส์ในระบบเครือข่ายสารสนเทศของกรมการท่องเที่ยวได้</div>
+</div>
+</div>`;
+}
+
+/** The finished order as a page of its own, ready to print or save as PDF. `bar` adds the button. */
+export function jobOrderHtml(f: JobOrderForm, base = "", bar = true): string {
+  const title = f.ref.trim() ? `Job Order ${f.ref.trim()}` : "Job Order";
   return `<!DOCTYPE html>
 <html lang="th"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -163,34 +210,7 @@ export function jobOrderHtml(f: JobOrderForm, base = ""): string {
   @media print { .bar { display:none; } .page { max-width:none; margin:0; padding:0; } }
 </style></head>
 <body>
-<div class="bar"><span>${esc(title)}</span><button type="button" onclick="window.print()">Print / Save PDF</button></div>
-<div class="page">
-<h1>ใบสั่งงานมัคคุเทศก์</h1>
-<div class="box">
-<div>ใบสั่งงานเลขที่ ${val(f.ref, 34)} &nbsp; วันที่ ${val(dmy(f.date), 34)}</div>
-<div>๑.ชื่อผู้ประกอบธุรกิจนำเที่ยว ${val(f.operatorName, 90)}</div>
-<div>ใบอนุญาตประกอบธุรกิจนำเที่ยวเลขที่ ${val(f.operatorLicense, 44)}</div>
-<div>๒.ขอมอบหมายให้</div>
-${f.guides.map((g, i) => `<div>๒.${"๑๒๓"[i]} ${esc(g.prefix || "นาย/นาง/นางสาว")} ${val(g.name, 54)} ใบอนุญาตเป็นมัคคุเทศก์เลขที่ ${val(g.licenseNo, 24)}</div>`).join("\n")}
-<div>ปฏิบัติหน้าที่เป็นมัคคุเทศก์เพื่อให้บริการแก่นักท่องเที่ยวคณะนี้ ในอัตราค่าตอบแทนวันละ ${val(f.rate, 18)} บาท รายละเอียดดังนี้</div>
-</div>
-<div class="box">๓.ชื่อบริษัทนำเที่ยวจากต่างประเทศ ${val(f.foreignCompany, 80)}</div>
-<div class="box"><div>๔.เดินทางจากประเทศ ${val(f.fromCountry, 40)}</div>
-${travelHtml("มาถึง", f.arrive)}
-${travelHtml("กลับ", f.depart)}</div>
-<table class="guests"><colgroup><col style="width:13%"><col style="width:6%"><col style="width:7%"><col style="width:26%"><col style="width:24%"><col style="width:11%"><col style="width:13%"></colgroup>
-<thead><tr><th colspan="7">รายชื่อนักท่องเที่ยว</th></tr>
-<tr><th colspan="2">จำนวนนักท่องเที่ยว<br>(คน)</th><th>ลำดับ</th><th>ชื่อ-สกุล</th><th>บัตรประจำตัวประชาชนหรือ<br>หมายเลขหนังสือเดินทาง</th><th>สัญชาติ</th><th>หมายเหตุ</th></tr></thead>
-<tbody>${guests.map((g, i) => `<tr><td>${counts[i]?.[0] ?? ""}</td><td class="c">${counts[i] ? val(counts[i][1], 3) : ""}</td><td class="c">${filled(g) ? i + 1 : ""}</td><td>${line(g.name)}</td><td class="c">${line(g.idNo)}</td><td class="c">${line(g.nationality)}</td><td>${esc(g.note)}</td></tr>`).join("")}</tbody></table>
-<div class="sec">๕.รายการนำเที่ยว</div>
-<table class="stops"><colgroup><col style="width:20%"><col style="width:66%"><col style="width:14%"></colgroup>
-<thead><tr><th>กำหนด<br>วัน/เดือน/ปี และเวลา<br>นำเที่ยวแต่ละรายการ</th><th>รายละเอียดการจัดนำเที่ยว ประกอบด้วย ลักษณะและประเภทของยานพาหนะที่ใช้<br>ในการเดินทางจุดหมายปลายทางและที่แวะพัก รวมทั้งสถานที่สำคัญในการนำเที่ยว<br>ลักษณะและประเภทของที่พัก และการจัดบริการอาหาร</th><th>หมายเหตุ</th></tr></thead>
-<tbody>${stops.map((s) => `<tr><td>${filled(s) ? esc(s.when) : line("")}</td><td>${line(s.detail)}</td><td>${esc(s.note)}</td></tr>`).join("")}</tbody></table>
-<div class="end">
-<div class="sign">${f.withSignature ? `<img src="${esc(base)}/operator-signature.png" alt="ลายเซ็นผู้ประกอบการ">` : ""}
-ลงชื่อ.......................................................<br>( ${val(f.signatory, 50)} )<br>ประทับตรา (ถ้ามี)</div>
-<div class="remark"><b>หมายเหตุ</b>: ในการลงลายมือชื่อและประทับตราของผู้ประกอบธุรกิจนำเที่ยว ให้กระทำ<u>ในกรณีที่มิอาจ</u>จัดทำใบสั่งงานมัคคุเทศก์ (Job Order) นี้ โดยวิธีการทางอิเล็กทรอนิกส์ในระบบเครือข่ายสารสนเทศของกรมการท่องเที่ยวได้</div>
-</div>
-</div>
+${bar ? `<div class="bar"><span>${esc(title)}</span><button type="button" onclick="window.print()">Print / Save PDF</button></div>` : ""}
+${jobOrderSheet(f, base)}
 </body></html>`;
 }

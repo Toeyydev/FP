@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { emptyJobOrder, formFromJob, jobOrderHtml, splitPrefix, totalGuests, type JobOrderFacts } from "./job-order-form";
+import { defaultsOf, emptyJobOrder, jobOrderSheet, parseDefaults, formFromJob, jobOrderHtml, splitPrefix, totalGuests, type JobOrderFacts } from "./job-order-form";
 
 const facts: JobOrderFacts = {
   ref: "FOLK-BKK-20990102-01", date: "2099-01-02", time: "08:30",
@@ -24,11 +24,28 @@ describe("formFromJob", () => {
   it("never invents a fee", () => { expect(formFromJob({ ...facts, rate: null }).rate).toBe(""); });
 });
 
+describe("defaults", () => {
+  it("keeps the office's details and nothing about the order", () => {
+    const saved = JSON.stringify(defaultsOf({ ...formFromJob(facts), signatory: "Someone Else" }));
+    expect(saved).not.toMatch(/Guest|ตัวอย่าง|9-999999|FOLK-BKK/);
+    expect(parseDefaults(saved)).toMatchObject({ signatory: "Someone Else", withSignature: false });
+  });
+  it("ignores anything it did not write", () => {
+    expect(parseDefaults(null)).toEqual({}); expect(parseDefaults("{broken")).toEqual({});
+    expect(parseDefaults('{"signatory":5,"ref":"X"}')).toEqual({});
+  });
+});
+
 describe("jobOrderHtml", () => {
   it("prints the five sections of the official form with the company filled in", () => {
     const h = jobOrderHtml(emptyJobOrder());
     for (const s of ["ใบสั่งงานมัคคุเทศก์", "๑.ชื่อผู้ประกอบธุรกิจนำเที่ยว <b>โฟลค์พาธส์ ทราเวล</b>", "<b>11/12700</b>", "๒.ขอมอบหมายให้", "๒.๓ นาย/นาง/นางสาว", "๓.ชื่อบริษัทนำเที่ยวจากต่างประเทศ", "๔.เดินทางจากประเทศ", "๕.รายการนำเที่ยว", "ประทับตรา (ถ้ามี)"]) expect(h).toContain(s);
     expect(h).not.toContain("operator-signature.png");
+  });
+  it("prints exactly what the preview shows", () => {
+    const f = formFromJob(facts);
+    expect(jobOrderHtml(f)).toContain(jobOrderSheet(f));
+    expect(jobOrderHtml(f, "", false)).not.toContain('class="bar"');
   });
   it("escapes what staff type", () => {
     const h = jobOrderHtml({ ...emptyJobOrder(), ref: "<script>x</script>", stops: [{ when: "", detail: "<img src=x>", note: "\"><b>" }] });
