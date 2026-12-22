@@ -1950,10 +1950,11 @@ export default function JobSheetEditor() {
             <button className="btn sm ghost" style={{ marginLeft: "auto" }} onClick={() => setShowCross((v) => !v)}>{showCross ? "Hide comparison" : "Show comparison"}</button>
           </div>
         )}
-        {/* A report made only of the three fixed items is reviewed line by line in "Tour expenses"
-            above (owner 2026-11-15) — this whole-report comparison, whose "Accept guide's figures"
-            would undo a reviewed amount, is kept for older reports with other lines. */}
-        {canEdit && sheet.guideExpenses && sheet.guideExpenses.length > 0 && !sheet.guideExpenses.every((e) => !!fixedItemOf(e)) && (!isApproved(sheet.approvalStatus) || showCross) && (() => {
+        {/* A Water / Bus / Ferry report filed since #419 shows on its own rows ("Guide reported …",
+            lib/guide-snapshot), so it needs no comparison. Any other report — food lines, or a
+            fixed-item report filed before #419, whose rows carry no snapshot — is shown here, or
+            the guide's figures would appear nowhere on the sheet. */}
+        {canEdit && sheet.guideExpenses && sheet.guideExpenses.length > 0 && !(sheet.guideExpenses.every((e) => !!fixedItemOf(e)) && sheet.expenses.some((e) => !!snapshotOf(e as SnapshotRow))) && (!isApproved(sheet.approvalStatus) || showCross) && (() => {
           const opTot = sheet.expenses.reduce((s, e) => s + expenseAmount(e), 0);
           const gdTot = sheet.guideExpenses!.reduce((s, e) => s + expenseAmount(e), 0);
           return (
@@ -1963,7 +1964,8 @@ export default function JobSheetEditor() {
                 <span style={{ fontSize: 11, color: "var(--ink-soft)" }}>{sheet.guideExpensesAt ? `reported ${new Date(sheet.guideExpensesAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : ""}</span>
               </div>
               {sheet.guideExpensesNote && <div style={{ padding: "8px 12px", fontSize: 12.5, color: "var(--ink)", background: "#fffdf4", borderBottom: "1px solid #f0e6cf" }}><b style={{ color: "var(--ink-soft)", fontWeight: 600 }}>Guide note: </b>{sheet.guideExpensesNote}</div>}
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+              <div className="js-table-scroll">
+              <table style={{ width: "100%", minWidth: 480, borderCollapse: "collapse", fontSize: 12.5 }}>
                 <thead><tr style={{ background: "#f4f4f4", fontSize: 10.5, textTransform: "uppercase", color: "var(--ink-soft)" }}>
                   <th style={{ textAlign: "left", padding: "5px 10px" }}>Description</th><th style={{ textAlign: "right", padding: "5px 10px" }}>Operator</th><th style={{ textAlign: "right", padding: "5px 10px", color: "var(--primary)" }}>Guide</th><th style={{ textAlign: "right", padding: "5px 10px" }}>Check</th>
                 </tr></thead>
@@ -1989,6 +1991,7 @@ export default function JobSheetEditor() {
                   </tr>
                 </tbody>
               </table>
+              </div>
               <div style={{ padding: "10px 12px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 <button className="btn sm primary" disabled={busy} onClick={acceptGuideExpenses}>{busy ? "Saving…" : "Accept guide’s figures"}</button>
                 {!isApproved(sheet.approvalStatus) && (

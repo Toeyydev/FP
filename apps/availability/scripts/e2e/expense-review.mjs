@@ -7,6 +7,9 @@
 //     2026) — the guide's three items are compared below the job's rows. Company ADV — Entrance
 //     tickets: the advance summary and Verify / Ask for a new receipt; verifying never settles.
 //   A guide cannot call either review. No page scrolls sideways at 390 px.
+//   OLDER REPORTS: a Water / Bus / Ferry report filed before 22 Nov 2026 has no "Guide reported"
+//     line on its rows, so the job sheet shows it in the cross-check box instead — open, or one
+//     click away once the sheet is approved. Without it the guide's figures appeared nowhere.
 // Run after `next build`:  node scripts/e2e/expense-review.mjs   All data invented.
 
 import { spawn } from "node:child_process";
@@ -114,12 +117,12 @@ const SHEET_URL = `${BASE}/job-sheet?guideId=G-961&date=${DATE}&slotIdx=0`;
 const KEY = { guideId: "G-961", date: DATE, slotIdx: 0 };
 const sheetRow = () => prisma.jobSheet.findUniqueOrThrow({ where: { guideId_date_slotIdx: KEY } });
 const byDesc = (rows, d) => (rows ?? []).filter((r) => r.description === d);
-async function open(user, width) {
+async function open(user, width, at = SHEET_URL) {
   const page = await browser.newPage();
   await page.setViewport({ width, height: 900, isMobile: width < 500, hasTouch: width < 500 });
   const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
   await page.setCookie(await sessionCookie(user.email));
-  await page.goto(SHEET_URL, { waitUntil: "networkidle0" });
+  await page.goto(at, { waitUntil: "networkidle0" });
   await pause(1500);
   return { page, errors };
 }
@@ -313,6 +316,63 @@ try {
     check("operator 390: no page errors", errors.length === 0, errors.join(" | ").slice(0, 200));
     if (SHOTS) await page.screenshot({ path: join(SHOTS, "guide-variance-390.png"), fullPage: true });
     await page.close();
+  }
+  // ── OLDER REPORTS: filed before the rows carried the guide's figures (#419) ──────────────────
+  {
+    const legacyRows = [
+      { rowId: "l_water", description: "Water (Inc. Guide)", expenseType: "meal", price: 10, pax: null },
+      { rowId: "l_ferry", description: "Ferry (Inc. Guide)", expenseType: "transport", price: null, pax: null },
+      { rowId: "l_gp", description: "Grand Palace", expenseType: "entrance", price: 500, pax: 1, paidBy: "advance" },
+      { rowId: "l_bus", description: "Bus (Inc. Guide)", expenseType: "transport", price: 15, pax: null },
+    ];
+    const reported = [
+      { description: "Water (Inc. Guide)", expenseType: "meal", price: 10, pax: 4 },
+      { description: "Bus (Inc. Guide)", expenseType: "transport", price: 15, pax: 4 },
+      { description: "Ferry (Inc. Guide)", expenseType: "transport", price: 12, pax: 4 },
+    ];
+    for (const [d, slot, approved] of [["2026-01-11", 0, false], ["2026-01-12", 0, true]]) {
+      await prisma.assignment.create({ data: { guideId: "G-961", date: d, slotIdx: slot, tourId: "T-903", pax: 4 } });
+      await prisma.jobSheet.create({ data: { ref: `FOLK-BKK-${d.replaceAll("-", "")}-01`, guideId: "G-961", date: d, slotIdx: slot, tourId: "T-903", status: "Confirmed",
+        bookings: [{ name: "Guest Example", bookingNo: `VIA-ER-${d}`, bookedPax: 4, actualPax: 4, tickets: "", status: "" }],
+        expenses: legacyRows, guideExpenses: reported, guideExpensesAt: new Date(`${d}T06:00:00Z`),
+        ...(approved ? { approvalStatus: "APPROVED", approvedAt: new Date(`${d}T09:00:00Z`), approvedBy: data.op.id } : {}) } });
+    }
+    const at = (d) => `${BASE}/job-sheet?guideId=G-961&date=${d}&slotIdx=0`;
+    for (const width of [1280, 390]) {
+      const { page, errors } = await open(data.op, width, at("2026-01-11"));
+      const box = await page.evaluate(() => [...document.querySelectorAll("b")].find((b) => /Guide-reported expenses · cross-check/.test(b.textContent))?.closest("div.no-print")?.innerText ?? "");
+      check(`older report ${width}: an unapproved sheet shows the guide's Water / Bus / Ferry in the cross-check box`,
+        /Water/.test(box) && /Bus/.test(box) && /Ferry/.test(box) && /฿148\.00/.test(box), box.slice(0, 300));
+      check(`older report ${width}: its rows carry no grey "Guide reported" line (nothing to show it otherwise)`, (await page.$$(".js-guide-reported")).length === 0);
+      if (width === 390) {
+        check("older report 390: no sideways page scroll", (await noSideways(page)) <= 0, String(await noSideways(page)));
+        // The table scrolls in its own box, so the "← Use" buttons can be reached, not clipped.
+        const reach = await page.evaluate(() => {
+          const box = [...document.querySelectorAll("b")].find((b) => /Guide-reported expenses · cross-check/.test(b.textContent))?.closest("div.no-print");
+          const sc = box?.querySelector(".js-table-scroll"); if (!sc) return "no scroll box";
+          sc.scrollLeft = sc.scrollWidth;
+          const btn = [...sc.querySelectorAll("button")].find((b) => /Use/.test(b.textContent)); if (!btn) return "no Use button";
+          const r = btn.getBoundingClientRect(), s = sc.getBoundingClientRect();
+          return r.right <= s.right + 1 && r.left >= s.left - 1 ? "ok" : `clipped ${Math.round(r.left)}-${Math.round(r.right)} in ${Math.round(s.left)}-${Math.round(s.right)}`;
+        });
+        check("older report 390: the box's table scrolls sideways inside itself, so '← Use' can be reached", reach === "ok", reach);
+      }
+      check(`older report ${width}: no page errors`, errors.length === 0, errors.join(" | ").slice(0, 200));
+      if (SHOTS) await page.screenshot({ path: join(SHOTS, `older-report-${width}.png`), fullPage: true });
+      await page.close();
+    }
+    {
+      const { page, errors } = await open(data.op, 1280, at("2026-01-12"));
+      const before = await page.evaluate(() => /Guide-reported expenses · cross-check/.test(document.body.innerText));
+      const closure = await page.evaluate(() => /Guide report reviewed/.test(document.body.innerText));
+      await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Show comparison")?.click());
+      await pause(300);
+      const after = await page.evaluate(() => [...document.querySelectorAll("b")].find((b) => /Guide-reported expenses · cross-check/.test(b.textContent))?.closest("div.no-print")?.innerText ?? "");
+      check("older report, approved: folded to 'Guide report reviewed'; Show comparison opens the guide's figures",
+        closure && !before && /฿148\.00/.test(after), `${closure}/${before}/${after.slice(0, 160)}`);
+      check("older report, approved: no page errors", errors.length === 0, errors.join(" | ").slice(0, 200));
+      await page.close();
+    }
   }
 } finally {
   await browser.close();
