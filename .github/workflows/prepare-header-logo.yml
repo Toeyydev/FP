@@ -654,7 +654,8 @@ jobs:
           }
           if (changed !== 37) throw Error('Unexpected page count: ' + changed);
           NODELOGO
-          git add -- assets/folkpaths-header-20261223.webp '*.html'
+          git add -f -- assets/folkpaths-header-20261223.webp
+          git add -u -- '*.html'
           git diff --cached --check
           test "$(git diff --cached --name-only | wc -l)" -eq 38
           git config user.name 'github-actions[bot]'
