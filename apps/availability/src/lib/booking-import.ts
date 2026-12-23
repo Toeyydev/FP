@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourFromDuplicate, channelOnlyEveningTourId, sameTour, type ParsedBooking } from "@/lib/bookings";
+import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, rateAwareTourId, tourFromDuplicate, channelOnlyEveningTourId, sameTour, type ParsedBooking } from "@/lib/bookings";
 import { isEveningSlot } from "@/lib/slots";
 import { sendPushToUser } from "@/lib/push";
 import { linePush, linePushFlex, lineEnabled } from "@/lib/line";
@@ -493,6 +493,8 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
   // Correct the resolved tour by departure time: the 14:00 slot is the palace-only tour,
   // not the combined day tour a channel product maps to by name. (No-op for other slots.)
   tourId = slotAwareTourId(tourId, p.slotIdx);
+  // The Private rate of the combined tour is the Private tour (T-010/T-011), never the shared one.
+  tourId = rateAwareTourId(tourId, p.slotIdx, p.rateTitle);
   tourId = await followGuideTour(tourId, p.date, p.slotIdx);
   const { source, cancelled } = opts;
   const raw = (opts.raw ?? undefined) as object | undefined;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { productKey, normTime, timeToSlot, parseBokun, detectChannel, isCancellation, isChannelProductName, slotAwareTourId, channelOnlyEveningTourId, sameTour, tourFromDuplicate } from "@/lib/bookings";
+import { productKey, normTime, timeToSlot, parseBokun, detectChannel, isCancellation, isChannelProductName, slotAwareTourId, channelOnlyEveningTourId, sameTour, tourFromDuplicate, rateAwareTourId, isPrivateRate, isPrivateTourId } from "@/lib/bookings";
 import { isEveningSlot, SLOT_TIMES } from "@/lib/slots";
 
 describe("channel-only bookings — don't default evening tours to Grand Palace", () => {
@@ -345,5 +345,41 @@ describe("tourFromDuplicate — the tour the staying copy takes from a hidden tw
   it("never overwrites a tour the staying copy already has, and takes nothing from a copy without one", () => {
     expect(tourFromDuplicate(channelCopy, { ...realName, tourId: "T-004" }, slot("08:30"))).toBeNull();
     expect(tourFromDuplicate({ tourId: null, productName: "GetYourGuide" }, realName, slot("08:30"))).toBeNull();
+  });
+});
+
+describe("rateAwareTourId — the combined tour's Private rate is the Private tour (owner 2026-12-23)", () => {
+  const at = (t: string) => SLOT_TIMES.indexOf(t);
+  const WEB = "Private only your group no entrance tickets";
+  const VIATOR = "Private Tour – Your Group Only";
+  it("both channels' Private rates are recognised; the shared rates are not", () => {
+    expect(isPrivateRate(WEB)).toBe(true);
+    expect(isPrivateRate(VIATOR)).toBe(true);
+    for (const r of ["Standard rate", "Guided Tour with all entrance tickets ", "Tour with all entrance tickets", null, ""]) expect(isPrivateRate(r)).toBe(false);
+  });
+  it("08:30 → T-010 and 13:30 → T-011, whichever palace id the product mapped to", () => {
+    for (const mapped of ["T-001", "T-002", "T-005", "T-010", "T-011"]) {
+      expect(rateAwareTourId(mapped, at("08:30"), WEB)).toBe("T-010");
+      expect(rateAwareTourId(mapped, at("13:30"), VIATOR)).toBe("T-011");
+    }
+  });
+  it("a shared rate stays on the shared tour", () => {
+    expect(rateAwareTourId("T-001", at("08:30"), "Standard rate")).toBe("T-001");
+    expect(rateAwareTourId("T-002", at("13:30"), null)).toBe("T-002");
+  });
+  it("a Private rate on another tour, or at another time, is left alone", () => {
+    expect(rateAwareTourId("T-003", at("10:00"), WEB)).toBe("T-003");
+    expect(rateAwareTourId("T-005", at("14:00"), WEB)).toBe("T-005");
+    expect(rateAwareTourId(null, at("08:30"), WEB)).toBe(null);
+  });
+  it("a Private tour moved to the other palace time is the Private tour of that time", () => {
+    expect(slotAwareTourId("T-010", at("13:30"))).toBe("T-011");
+    expect(slotAwareTourId("T-011", at("08:30"))).toBe("T-010");
+    expect(isPrivateTourId("T-010") && isPrivateTourId("T-011") && !isPrivateTourId("T-001")).toBe(true);
+  });
+  it("the Private tour is never the same tour as the shared one", () => {
+    expect(sameTour("T-010", "T-001")).toBe(false);
+    expect(sameTour("T-011", "T-002")).toBe(false);
+    expect(sameTour("T-010", "T-011")).toBe(true);
   });
 });

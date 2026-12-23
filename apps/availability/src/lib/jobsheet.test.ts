@@ -542,3 +542,16 @@ describe("foodCostRows — a food tour's one food total against the advance", ()
     expect(reportedFoodCost(foodCostRows(2100, 2000))).toBe(2100);
   });
 });
+
+describe("defaultExpensesForTour — Private tour (owner 2026-12-23)", () => {
+  it("guests pay their own temple tickets: no ticket rows; Water, Ferry, Lotus and Bus stay", () => {
+    const rows = defaultExpensesForTour("Private · Grand Palace, Wat Pho & Wat Arun", "T-010").map((e) => e.description);
+    expect(rows).not.toContain("Grand Palace");
+    expect(rows).not.toContain("Wat Pho");
+    expect(rows).not.toContain("Wat Arun");
+    expect(rows).toEqual(expect.arrayContaining(["Water (Inc. Guide)", "Ferry (Inc. Guide)", "Bus (Inc. Guide)"]));
+  });
+  it("the shared tour keeps its ticket rows", () => {
+    expect(defaultExpensesForTour("Wat Phra Kaew & Grand Palace, Wat Pho & Wat Arun", "T-001").map((e) => e.description)).toContain("Grand Palace");
+  });
+});

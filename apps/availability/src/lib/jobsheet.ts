@@ -1,7 +1,7 @@
 // Job-sheet types, the default Folkpaths expense catalogue, and the totals math.
 
 import { evidenceName } from "@/lib/evidence-name";
-import { isFoodTourId } from "@/lib/bookings";
+import { isFoodTourId, isPrivateTourId } from "@/lib/bookings";
 import { isProtected, type ProtectedRow } from "@/lib/protected-expense-fields";
 
 export type Booking = {
@@ -260,6 +260,9 @@ const isFoodTourName = (tourName?: string | null) => /^\s*eat like a local/i.tes
 // the temple set without the Lotus line when the tour doesn't visit Wat Pho & Wat Arun.
 export function defaultExpensesForTour(tourName?: string | null, tourId?: string | null): Expense[] {
   if (isFoodTourId(tourId) || isFoodTourName(tourName)) return FOOD_TOUR_DEFAULT_EXPENSES;
+  // Private tour (owner, 2026-12-23): the guests buy their own temple tickets on site, so
+  // the sheet carries no ticket rows — and with none, no ticket advance is asked for.
+  if (isPrivateTourId(tourId)) return DEFAULT_EXPENSES.filter((e) => e.expenseType !== "entrance");
   return tourHasLotus(tourName) ? DEFAULT_EXPENSES : DEFAULT_EXPENSES.filter((e) => !/lotus/i.test(e.description));
 }
 

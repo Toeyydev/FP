@@ -6,6 +6,7 @@ import { SLOT_TIMES } from "@/lib/slots";
 import { tourStartMs } from "@/lib/no-show-count";
 import { toSheetBooking, SHEET_BOOKING_STATUSES, type SheetBooking } from "@/lib/sheet-bookings";
 import { ticketsFromRate } from "@/lib/rate-kind";
+import { isPrivateTourId } from "@/lib/bookings";
 import { isReviewExpense, isApproved, type Expense } from "@/lib/jobsheet";
 import { isProtected, type ProtectedRow } from "@/lib/protected-expense-fields";
 import { applyRateDefaults, summariseRates } from "@/lib/rate-payer";
@@ -206,12 +207,18 @@ export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], al
     const unowned = (why: string, guides: string[]) => { if (released || assigns.length) toReview(why, guides); };
     if (!b.tourId) { unowned("the booking has no tour mapped yet", []); continue; }
     const cands = assigns.filter((a) => a.tourId === b.tourId).map((a) => a.guideId);
+    // A Private tour is one group (owner, 2026-12-23): a guide's Private job that already
+    // holds another booking never takes a second one — it would put two groups together.
+    const privateTaken = (g: string) => isPrivateTourId(b.tourId) && live.some((x) => x.id !== b.id && x.tourId === b.tourId
+      && (holdersOf(x).includes(g) || x.assignedGuideId === g || plan.owner.get(x.id) === g));
+    if (b.assignedGuideId && privateTaken(b.assignedGuideId)) { toReview(`${b.assignedGuideId}'s Private job already has a group — a Private booking needs its own guide`, [b.assignedGuideId]); continue; }
     if (b.assignedGuideId) {
       if (cands.includes(b.assignedGuideId)) plan.owner.set(b.id, b.assignedGuideId);
       else toReview(`it is tagged to ${b.assignedGuideId}, who is not running this tour at this time`, [...cands, b.assignedGuideId]);
       continue;
     }
     if (!cands.length) { if (released) toReview(`its tour is now ${b.tourId} and nobody runs that tour at this time`, []); continue; }
+    if (cands.length === 1 && privateTaken(cands[0])) { toReview(`${cands[0]}'s Private job already has a group — a Private booking needs its own guide`, cands); continue; }
     if (cands.length > 1) { toReview(`${cands.length} guides run this departure and the booking is tagged to none of them`, cands); continue; }
     const otherTags = live.filter((x) => x.tourId === b.tourId && x.assignedGuideId && x.assignedGuideId !== cands[0]);
     if (otherTags.length) { toReview("the departure is split between guides and this booking is tagged to none of them", [cands[0], ...otherTags.map((x) => x.assignedGuideId!)]); continue; }

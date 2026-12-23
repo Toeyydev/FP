@@ -14,14 +14,25 @@ const TOURS: [string, string, string][] = [
   ["T-007", "Eat Like a Local — China Town", "16.30 PM"],
   ["T-008", "Eat Like a Local — China Town", "17.30 PM"],
   ["T-009", "Eat Like a Local — China Town", "18.30 PM"],
+  // The combined tour's Private rate (owner, 2026-12-23): its own tour, so the job sheet
+  // carries its own name even at the shared tour's times (lib/bookings rateAwareTourId).
+  ["T-010", "Private · Grand Palace, Wat Pho & Wat Arun", "08.30 AM"],
+  ["T-011", "Private · Grand Palace, Wat Pho & Wat Arun", "13.30 PM"],
 ];
+// A new Private tour starts with the shared tour's meeting point and notes (same route,
+// same times). Not "included": the shared tour's includes the tickets, Private does not.
+// Copied once, on create: an operator's later edits on Tours are never reset.
+const COPY_ON_CREATE: Record<string, string> = { "T-010": "T-001", "T-011": "T-002" };
 
 async function main() {
   const adminEmail = (process.env.ADMIN_EMAIL || "admin@folkpath.local").toLowerCase();
   const adminPw = process.env.ADMIN_PASSWORD || "folkpath";
 
   for (const [id, name, time] of TOURS) {
-    await prisma.tour.upsert({ where: { id }, create: { id, name, time }, update: { name, time } });
+    const from = COPY_ON_CREATE[id] && !(await prisma.tour.findUnique({ where: { id } }))
+      ? await prisma.tour.findUnique({ where: { id: COPY_ON_CREATE[id] }, select: { meetingPoint: true, meetingLat: true, meetingLng: true, meetingRadiusM: true, itinerary: true, bring: true, durationMin: true } })
+      : null;
+    await prisma.tour.upsert({ where: { id }, create: { id, name, time, ...(from ?? {}) }, update: { name, time } });
   }
 
   // Bootstrap admin (active). The seed runs on every deploy (preDeployCommand), so the

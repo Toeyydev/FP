@@ -89,9 +89,35 @@ const COMBINED_BY_SLOT: Record<number, string> = { [SLOT_TIMES.indexOf("08:30")]
 // At a time no food tour runs it is left alone.
 const FOOD_TOUR_BY_SLOT: Record<number, string> = { [SLOT_TIMES.indexOf("16:30")]: "T-007", [SLOT_TIMES.indexOf("17:30")]: "T-008", [SLOT_TIMES.indexOf("18:30")]: "T-009" };
 const FOOD_TOUR_IDS = new Set(Object.values(FOOD_TOUR_BY_SLOT));
+//
+// The combined tour is also sold as a Private rate ("Private only your group no entrance
+// tickets" on the website/GYG product, "Private Tour – Your Group Only" on Viator), at the
+// same 08:30 and 13:30 (owner, 2026-12-23). It is its own tour, so its job sheet carries
+// its own name and its guests are never put with the shared group: T-010 at 08:30, T-011
+// at 13:30. Which tour it is comes from the Rate booked, not the product name.
+const PRIVATE_BY_SLOT: Record<number, string> = { [SLOT_TIMES.indexOf("08:30")]: "T-010", [SLOT_TIMES.indexOf("13:30")]: "T-011" };
+const PRIVATE_TOUR_IDS = new Set(Object.values(PRIVATE_BY_SLOT));
+/** A Private tour (T-010/T-011): one booking, its own guide, guests pay their own tickets. */
+export const isPrivateTourId = (tourId: string | null | undefined): boolean => !!tourId && PRIVATE_TOUR_IDS.has(tourId);
+/** The Rate booked is the Private one. */
+export const isPrivateRate = (rateTitle: string | null | undefined): boolean => !!rateTitle && /\bprivate\b/i.test(rateTitle);
+/**
+ * The tour a booking belongs to once its Rate is known: the combined palace tour booked on
+ * a Private rate at 08:30 or 13:30 is the Private tour that departs then. Anything else is
+ * left exactly as resolved — a Private rate on another product, or at another time, is
+ * not something anyone has said is the Private tour.
+ */
+export function rateAwareTourId(tourId: string | null | undefined, slotIdx: number | null | undefined, rateTitle: string | null | undefined): string | null {
+  if (!tourId) return tourId ?? null;
+  const palace = COMBINED_PALACE_TOUR_IDS.has(tourId) || tourId === PALACE_ONLY_TOUR_ID || PRIVATE_TOUR_IDS.has(tourId);
+  if (palace && isPrivateRate(rateTitle) && slotIdx != null && PRIVATE_BY_SLOT[slotIdx]) return PRIVATE_BY_SLOT[slotIdx];
+  return tourId;
+}
 export function slotAwareTourId(tourId: string | null | undefined, slotIdx: number | null | undefined): string | null {
   if (!tourId) return tourId ?? null;
   if (FOOD_TOUR_IDS.has(tourId) && slotIdx != null && FOOD_TOUR_BY_SLOT[slotIdx]) return FOOD_TOUR_BY_SLOT[slotIdx];
+  // A Private tour moved to the other palace time is the Private tour of that time.
+  if (PRIVATE_TOUR_IDS.has(tourId)) return slotIdx != null && PRIVATE_BY_SLOT[slotIdx] ? PRIVATE_BY_SLOT[slotIdx] : tourId;
   if (SLOT_1400 >= 0 && slotIdx === SLOT_1400 && COMBINED_PALACE_TOUR_IDS.has(tourId)) return PALACE_ONLY_TOUR_ID;
   if ((tourId === PALACE_ONLY_TOUR_ID || COMBINED_PALACE_TOUR_IDS.has(tourId)) && slotIdx != null && COMBINED_BY_SLOT[slotIdx]) return COMBINED_BY_SLOT[slotIdx];
   return tourId;
@@ -133,7 +159,7 @@ export function channelOnlyEveningTourId(slotIdx: number | null | undefined): st
 // 13:30 job under T-001 — so a booking follows the guide's job when it is the same tour
 // under another id (lib/booking-import followGuideTour). Otherwise the two never meet: the
 // board shows the guide's tour with no guests and the guests as a tour with no guide.
-const TOUR_FAMILIES: string[][] = [["T-001", "T-002"], Object.values(FOOD_TOUR_BY_SLOT)];
+const TOUR_FAMILIES: string[][] = [["T-001", "T-002"], Object.values(FOOD_TOUR_BY_SLOT), Object.values(PRIVATE_BY_SLOT)];
 export function sameTour(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return false;
   return a === b || TOUR_FAMILIES.some((f) => f.includes(a) && f.includes(b));

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { productKey, slotAwareTourId, isChannelProductName } from "@/lib/bookings";
+import { productKey, slotAwareTourId, rateAwareTourId, isChannelProductName } from "@/lib/bookings";
 import { reconcileBookings } from "@/lib/booking-reconcile";
 import { audit } from "@/lib/audit";
 
@@ -50,11 +50,12 @@ export async function POST(req: NextRequest) {
 
   // Each waiting booking takes the tour of its own departure time (slotAwareTourId): one
   // food-tour product sells 16:30, 17:30 and 18:30, which are three tours here.
-  const candidates = await prisma.booking.findMany({ where: { tourId: null, productName: { not: null } }, select: { id: true, productName: true, slotIdx: true } });
+  const candidates = await prisma.booking.findMany({ where: { tourId: null, productName: { not: null } }, select: { id: true, productName: true, slotIdx: true, rateTitle: true } });
   const byTour = new Map<string, string[]>();
   for (const b of candidates) {
     if (productKey(b.productName!) !== key) continue;
-    const t = slotAwareTourId(tourId, b.slotIdx)!;
+    // ...and a Private rate of the combined tour takes the Private tour (lib/bookings).
+    const t = rateAwareTourId(slotAwareTourId(tourId, b.slotIdx), b.slotIdx, b.rateTitle)!;
     byTour.set(t, [...(byTour.get(t) ?? []), b.id]);
   }
   let backfilled = 0;
