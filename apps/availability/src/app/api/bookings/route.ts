@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { SLOT_COUNT, SLOT_TIMES } from "@/lib/slots";
-import { productKey, isChannelProductName, slotAwareTourId } from "@/lib/bookings";
+import { productKey, isChannelProductName, slotAwareTourId, kinJobTourId } from "@/lib/bookings";
 import { todayD, ymd } from "@/lib/dates";
 import { reconcileAssignedBookings, autoAttachLate, autoSyncBokun, followGuideTour } from "@/lib/booking-import";
 import { reconcileBookingChange, reconcileWithdrawn, type Withdrawn } from "@/lib/booking-reconcile";
@@ -135,7 +135,7 @@ export async function GET(req: NextRequest) {
   const heldPax = new Map<string, number>();
   for (const b of bookings) {
     if (!b.assignedGuideId || !b.date || b.slotIdx == null || !b.tourId) continue;
-    const k = `${b.date}|${b.slotIdx}|${b.tourId}|${b.assignedGuideId}`;
+    const k = `${b.date}|${b.slotIdx}|${b.assignedGuideId}`;
     heldPax.set(k, (heldPax.get(k) ?? 0) + (b.pax ?? 0));
   }
   const aBySlot = new Map<string, typeof aRows>();
@@ -149,13 +149,16 @@ export async function GET(req: NextRequest) {
   // guides with their current pax, so an operator gives it to one to balance the groups.
   const guideOf = (b: { date: string | null; slotIdx: number | null; tourId: string | null; assignedGuideId: string | null }) => {
     const at = b.date && b.slotIdx != null ? aBySlot.get(`${b.date}|${b.slotIdx}`) ?? [] : [];
-    const onTour = at.filter((a) => !b.tourId || a.tourId === b.tourId);
+    // Its own tour id, or — when no guide runs that id here — the one job of the same tour
+    // under its other id (T-001 / T-002 at 13:30). The reconciliation re-files such a booking.
+    const tourHere = kinJobTourId(b.tourId, at.map((a) => a.tourId)) ?? b.tourId;
+    const onTour = at.filter((a) => !tourHere || a.tourId === tourHere);
     const tagged = b.assignedGuideId ? onTour.find((a) => a.guideId === b.assignedGuideId) : undefined;
     const mine = tagged ?? (onTour.length === 1 ? onTour[0] : undefined);
     // Pax per guide = their tagged live bookings, the count api/bookings/place checks the cap
     // against (Assignment.pax is frozen at the offer and goes stale).
     const needsGuide = !mine && onTour.length > 1
-      ? onTour.map((a) => ({ guideId: a.guideId, guide: aName.get(a.guideId) ?? a.guideId, pax: heldPax.get(`${a.date}|${a.slotIdx}|${a.tourId}|${a.guideId}`) ?? a.pax ?? 0 }))
+      ? onTour.map((a) => ({ guideId: a.guideId, guide: aName.get(a.guideId) ?? a.guideId, pax: heldPax.get(`${a.date}|${a.slotIdx}|${a.guideId}`) ?? a.pax ?? 0 }))
       : null;
     const other = mine || needsGuide ? undefined : at[0];
     return {
