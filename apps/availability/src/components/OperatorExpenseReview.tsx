@@ -14,8 +14,18 @@ import { isAdvanceRow, receiptRowStatus } from "@/lib/guide-fixed-expenses";
 import { noReceiptReason, NO_RECEIPT_TICKET_REASONS_TH } from "@/lib/expense-attachments/no-receipt-row";
 import type { AttachmentView } from "@/components/ReceiptFiles";
 
+const COVER_LABEL: Record<string, [string, string]> = {
+  entrance: ["Entrance tickets", "ค่าบัตร"], meal: ["Meals", "ค่าอาหาร"], transport: ["Transport", "ค่าเดินทาง"], other: ["Other", "อื่น ๆ"],
+};
+/** "Entrance tickets · Meals" for the advance's allowed categories (entrance when none). Pure. */
+export function advanceCoversLabel(cats: readonly string[]): { en: string; th: string } {
+  const keys = Object.keys(COVER_LABEL).filter((k) => cats.includes(k));
+  const use = keys.length ? keys : ["entrance"];
+  return { en: use.map((k) => COVER_LABEL[k][0]).join(" · "), th: use.map((k) => COVER_LABEL[k][1]).join(" · ") };
+}
+
 type History = { at: string; action: string; by: string; detail: Record<string, unknown> };
-type AdvRow = { id: string; advanceNo: string; amount: number; advanceDate?: string; method: string; status: string | null; acknowledgedAt?: string | Date | null; peakSync?: { status: string; documentNo: string | null } | null };
+type AdvRow = { id: string; advanceNo: string; amount: number; allowedCategories?: string[] | null; advanceDate?: string; method: string; status: string | null; acknowledgedAt?: string | Date | null; peakSync?: { status: string; documentNo: string | null } | null };
 type Props = {
   sheetKey: { guideId: string; date: string; slotIdx: number };
   jobRef: string | null; guideLabel: string;
@@ -60,6 +70,8 @@ export default function OperatorExpenseReview(p: Props) {
 
   const advRows = p.official.map((row, index) => ({ row, index })).filter(({ row }) => isAdvanceRow(row));
   const liveAdv = p.advances.filter((a) => a.status !== "VOID");
+  // The heading names what the advance may pay for — a food-tour advance is not "Entrance tickets".
+  const covers = advanceCoversLabel(liveAdv.flatMap((a) => a.allowedCategories ?? ["entrance"]));
   const hist = (pred: (h: History) => boolean) => (p.history ?? []).filter(pred);
 
   async function receipt(rowId: string, action: "VERIFY" | "REJECT" | "REQUEST_NEW" | "NOTE") {
@@ -94,7 +106,7 @@ export default function OperatorExpenseReview(p: Props) {
       {(liveAdv.length > 0 || advRows.length > 0) && (
         <section className="js-review-adv" style={box}>
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-            <h3 style={{ margin: 0 }}>Company ADV — Entrance tickets <small style={{ fontWeight: 500, color: "var(--ink-soft)" }}>เงินทดรอง · ค่าบัตร</small></h3>
+            <h3 className="js-review-adv-title" style={{ margin: 0 }}>Company ADV — {covers.en} <small style={{ fontWeight: 500, color: "var(--ink-soft)" }}>เงินทดรอง · {covers.th}</small></h3>
             <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>
               {advRows.length > 0 && <b className="js-adv-receipts-done" style={{ color: receiptsDone === advRows.length ? "var(--green)" : "var(--danger)", marginRight: 8 }}>Receipts {receiptsDone} / {advRows.length} done</b>}
               Not tour expenses · settlement by Admin / Accountant
@@ -121,7 +133,7 @@ export default function OperatorExpenseReview(p: Props) {
           {advRows.length > 0 && (
             <div style={{ overflowX: "auto" }}>
               <table style={{ width: "100%", minWidth: 760, borderCollapse: "collapse", fontSize: 13.5 }}>
-                <thead><tr><th style={th}>Ticket</th><th style={{ ...th, textAlign: "right" }}>On the sheet</th><th style={th}>Receipts</th><th style={th}>Status</th><th style={th} /></tr></thead>
+                <thead><tr><th style={th}>Item</th><th style={{ ...th, textAlign: "right" }}>On the sheet</th><th style={th}>Receipts</th><th style={th}>Status</th><th style={th} /></tr></thead>
                 <tbody>
                   {advRows.map(({ row }) => {
                     const id = row.rowId ?? "";
