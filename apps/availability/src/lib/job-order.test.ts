@@ -43,7 +43,8 @@ describe("guideJobOrder", () => {
     expect(order.rate).toBe(1200);
     // The sheet, not the assignment's guess, decides the head count.
     expect(order.pax).toBe(2);
-    expect(prismaMock.booking.findMany).not.toHaveBeenCalled();
+    // Only the private-tour name lookup reads bookings (lib/private-job); the guest list is the sheet's.
+    expect(prismaMock.booking.findMany.mock.calls.filter(([a]) => !a?.select?.isPrivate)).toHaveLength(0);
   });
 
   it("falls back to the live bookings before the operator has saved a sheet", async () => {

@@ -5,6 +5,7 @@ import { SLOT_TIMES } from "@/lib/slots";
 import { paxIndex } from "@/lib/assigned-pax";
 import { bookingRef } from "@/lib/booking-ref";
 import { defaultExpensesForTour, isApproved, isReviewExpense, type Booking as SheetBooking, type Expense } from "@/lib/jobsheet";
+import { isPrivateJob, jobTourName } from "@/lib/private-tour";
 
 // A guide's own tours, as the web My Tours (/api/schedule, /api/tour-details) and
 // FolkOPS Mobile (/api/mobile/*) both show them. The routes differ only in how
@@ -64,6 +65,8 @@ export async function guideSchedule(guideId: string, nowMs: number = Date.now(),
   // Reconcile pax to the SOURCE OF TRUTH (actual bookings for each tour instance),
   // so My Tours matches the job sheet/summary instead of the free-hand offer number.
   let livePax = paxIndex([]);
+  // Departures where every one of this guide's guests is a private booking: "Private · <tour>".
+  const privateJobs = new Set<string>();
   if (rows.length) {
     const bookings = await prisma.booking.findMany({
       where: { OR: rows.map((a) => ({ tourId: a.tourId, date: a.date, slotIdx: a.slotIdx })), status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } },
@@ -72,6 +75,10 @@ export async function guideSchedule(guideId: string, nowMs: number = Date.now(),
     // Shared with the operator board, so the two screens can never disagree —
     // and split slots give each guide their own share, not the whole departure.
     livePax = paxIndex(bookings);
+    for (const a of rows) {
+      const here = bookings.filter((b) => b.tourId === a.tourId && b.date === a.date && b.slotIdx === a.slotIdx);
+      if (isPrivateJob(guideShare(here, guideId))) privateJobs.add(`${a.date}|${a.slotIdx}`);
+    }
   }
 
   // Current lifecycle state per tour instance (latest check-in event).
@@ -100,7 +107,7 @@ export async function guideSchedule(guideId: string, nowMs: number = Date.now(),
     const real = livePax.for(a.tourId, a.date, a.slotIdx, guideId);
     return {
       date: a.date, slotIdx: a.slotIdx, time: SLOT_TIMES[a.slotIdx] ?? "",
-      tourId: a.tourId, tourName: a.tour?.name ?? a.tourId, pax: real && real > 0 ? real : a.pax, note: a.note,
+      tourId: a.tourId, tourName: jobTourName(a.tour?.name, privateJobs.has(`${a.date}|${a.slotIdx}`)) || a.tourId, pax: real && real > 0 ? real : a.pax, note: a.note,
       meetingPoint: a.tour?.meetingPoint ?? null, durationMin: a.tour?.durationMin ?? null, checkinState: state[`${a.date}|${a.slotIdx}`] ?? null,
       reported: reported.has(`${a.date}|${a.slotIdx}`),
     };
@@ -202,7 +209,7 @@ export async function guideTourDetails(guideId: string, date: string, slotIdx: n
     date, slotIdx, time: SLOT_TIMES[slotIdx] ?? "",
     pax: assignment.pax, note: assignment.note, checkinState: lastCheckin?.type ?? null,
     tour: tour ? {
-      id: tour.id, name: tour.name, time: tour.time,
+      id: tour.id, name: jobTourName(tour.name, isPrivateJob(own)), time: tour.time,
       meetingPoint: tour.meetingPoint, itinerary: tour.itinerary, included: tour.included, bring: tour.bring,
       // Where the guide checks in and how close counts — so the app can show the
       // distance before they press the button, by the same rule recordCheckin applies.

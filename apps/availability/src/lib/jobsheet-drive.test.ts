@@ -11,6 +11,7 @@ const prismaMock = vi.hoisted(() => ({
   guideAdvanceReturn: { findMany: vi.fn() },
   guideAdvanceEntry: { findMany: vi.fn(async () => []) },
   guideAdvanceReceipt: { findMany: vi.fn(async () => []) },
+  booking: { findMany: vi.fn(async () => []) }, // the private-tour name lookup (lib/private-job)
 }));
 const saveHtml = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/db", () => ({ prisma: prismaMock }));

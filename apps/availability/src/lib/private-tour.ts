@@ -25,6 +25,25 @@ export const crowdsPrivate = (bookings: Kind[]): boolean => bookings.length > 1 
 export const joinRefusal = (there: Kind[], coming: Kind[]): string | null =>
   !there.length || !coming.length ? null : there.some((b) => b.isPrivate) ? LOCKED_REASON : coming.some((b) => b.isPrivate) ? MIXED_REASON : null;
 
+/** A guide's job is a private tour when every one of its guests is a private booking (owner,
+ *  24 Dec 2026: the job sheet carries its own tour name). A mixed job is not — it is told to
+ *  separate — and a job with no booking yet is not either. */
+export const isPrivateJob = (bookings: Kind[]): boolean => bookings.length > 0 && bookings.every((b) => !!b.isPrivate);
+
+/** What a private job is called wherever its tour name is shown: "Private · <tour>". */
+export const PRIVATE_NAME_PREFIX = "Private · ";
+export function jobTourName(name: string | null | undefined, isPrivate: boolean): string {
+  const n = (name ?? "").trim();
+  if (!isPrivate || !n || n.toLowerCase().startsWith("private")) return n;
+  return PRIVATE_NAME_PREFIX + n;
+}
+
+/** Does the listing itself — the booked Rate or the product — say Private? Locks the booking
+ *  on import (lib/booking-import autoLockPrivate). The guest's own notes are not read here:
+ *  "can we have a private guide?" must not lock a join-in booking. */
+export const privateFromListing = (rateTitle: string | null | undefined, productName: string | null | undefined): boolean =>
+  looksPrivate(rateTitle, productName);
+
 /** Words in the booking that suggest a private tour. A suggestion to the operator only. */
 export const looksPrivate = (...texts: (string | null | undefined)[]): boolean =>
   texts.some((t) => /\bprivate\b(?!\s+(?:guide|driver|car|van))|ส่วนตัว/i.test(t ?? ""));
