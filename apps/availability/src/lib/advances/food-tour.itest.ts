@@ -20,7 +20,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireTestDatabase, resetDatabase, seedGuide } from "@/test/db";
 import { summariesFor } from "./summaries";
-import { foodRowsToRecord } from "./food-tour";
+import { foodRowsToRecord, foodTourAdvanceIssued } from "./food-tour";
 import { POST as APPROVE } from "@/app/api/jobsheet/approve/route";
 import type { SheetRow } from "./settlement";
 
@@ -105,6 +105,61 @@ describe("approving a food tour: the food is paid from the advance", () => {
     const r = await approve();
     expect(r.body.foodTour).toBeUndefined();
     expect((await rowsNow()).every((x) => !x.paidBy)).toBe(true);
+  });
+});
+
+// China Town food tour: the food cost is always from the company advance (owner, 2026-12-25).
+describe("China Town food tour: the food cost is always from the advance", () => {
+  // The guide reported before the advance was on record, so their one food row says own money.
+  const REPORTED = [{ rowId: "r_cost", description: "ค่าอาหาร Food Tour", price: 1225, pax: 1, expenseType: "meal", paidBy: "guide", paidBySource: "guide" }];
+
+  it("approval records the guide's food-cost row from the advance — ฿1,450 advanced, ฿1,225 food → ฿225 to return", async () => {
+    const adv = await seedAdvance(1450);
+    await seedSheet(REPORTED);
+    const r = await approve();
+    expect(r.status).toBe(200);
+    expect(r.body.foodTour).toMatchObject({ advanceNo: adv.advanceNo, rows: 1, amount: 1225, mealAllowed: true, reasons: [] });
+    const rows = await rowsNow();
+    expect([rows[0].paidBy, (rows[0] as { paidBySource?: string }).paidBySource, rows[0].advanceSettlement?.advanceId]).toEqual(["advance", "operator", adv.id]);
+    expect((await summaryOf(adv.id)).outstanding).toBe(22500);
+  });
+
+  it("recording the advance allows meals and moves the food row at once, before approval", async () => {
+    await seedSheet(REPORTED);
+    const adv = await seedAdvance(1450);
+    const admin = await prisma.user.findFirstOrThrow({ where: { role: "ADMIN" } });
+    const out = await foodTourAdvanceIssued(prisma, adv.id, { actorId: admin.id, actorRole: "ADMIN" });
+    expect(out).toMatchObject({ advanceNo: adv.advanceNo, rows: 1, amount: 1225, reasons: [] });
+    expect((await prisma.guideAdvance.findUniqueOrThrow({ where: { id: adv.id } })).allowedCategories).toEqual(["entrance", "meal"]);
+    const rows = await rowsNow();
+    expect([rows[0].paidBy, (rows[0] as { advanceId?: string }).advanceId]).toEqual(["advance", adv.id]);
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: "jobsheet.food_rows_from_advance" } });
+    expect((audit.detail as { trigger?: string }).trigger).toBe("advance.issued");
+    // …and approval then settles it as usual.
+    const r = await approve();
+    expect(r.status).toBe(200);
+    expect((await summaryOf(adv.id)).outstanding).toBe(22500);
+  });
+
+  it("an advance recorded with no food reported yet still allows meals; a temple tour's advance is untouched", async () => {
+    await seedSheet([]);
+    const adv = await seedAdvance(1000);
+    await foodTourAdvanceIssued(prisma, adv.id, { actorId: null, actorRole: "ADMIN" });
+    expect((await prisma.guideAdvance.findUniqueOrThrow({ where: { id: adv.id } })).allowedCategories).toEqual(["entrance", "meal"]);
+    await prisma.jobSheet.update({ where: sheetKey, data: { tourId: "T-001" } });
+    const other = await seedAdvance(500);
+    await prisma.guideAdvance.update({ where: { id: adv.id }, data: { reversedAt: new Date() } });
+    await foodTourAdvanceIssued(prisma, other.id, { actorId: null, actorRole: "ADMIN" });
+    expect((await prisma.guideAdvance.findUniqueOrThrow({ where: { id: other.id } })).allowedCategories).toEqual(["entrance"]);
+  });
+
+  it("a payer the operator chose, and the guide's over-the-advance row, are left alone", () => {
+    const rows = [
+      { description: "ค่าอาหาร Food Tour", price: 900, pax: 1, expenseType: "meal", paidBy: "guide", paidBySource: "guide" },
+      { description: "ค่าอาหาร Food Tour (เกินเงินล่วงหน้า)", price: 100, pax: 1, expenseType: "meal", paidBy: "guide", paidBySource: "guide" },
+      { description: "ค่าอาหาร Food Tour", price: 900, pax: 1, expenseType: "meal", paidBy: "guide", paidBySource: "operator" },
+    ];
+    expect(foodRowsToRecord(rows as never)).toEqual([0]);
   });
 });
 
