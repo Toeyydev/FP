@@ -125,6 +125,8 @@ function paxProblems(sheet: Pick<Sheet, "bookings" | "expenses">): string[] {
   ];
 }
 
+const CATEGORY_TH: Record<string, string> = { entrance: "ค่าบัตร", meal: "ค่าอาหาร", transport: "ค่าเดินทาง" };
+
 export default function JobSheetEditor() {
   const router = useRouter();
   const sp = useSearchParams();
@@ -226,6 +228,9 @@ export default function JobSheetEditor() {
   const [advForm, setAdvForm] = useState<{ amount: string; at: string; method: string; txRef: string; note: string; file: File | null; confirmedArrived: boolean }>({ amount: "", at: "", method: "bank", txRef: "", note: "", file: null, confirmedArrived: false });
   // A new advance: what it may pay for (entrance by default), its purpose, and why "other".
   const [advCats, setAdvCats] = useState<string[]>(["entrance"]);
+  const [allowBusy, setAllowBusy] = useState(false); // the row's "allow this category on the advance" button
+  // A food tour's advance is the food money (owner, 2026-09-23): Meals is ticked from the start.
+  useEffect(() => { if (sheet?.tourId && isFoodTourId(sheet.tourId)) setAdvCats((c) => (c.includes("meal") ? c : [...c, "meal"])); }, [sheet?.tourId]);
   const [advPurpose, setAdvPurpose] = useState("");
   const [advOtherReason, setAdvOtherReason] = useState("");
   const [advBusy, setAdvBusy] = useState(false);
@@ -574,6 +579,20 @@ export default function JobSheetEditor() {
 
   // Re-read the job's advances from the server (lib/advances/job-view) after any advance action
   // or save — every figure on the panel is the server's.
+  // Allow one more category on an advance (POST /api/advances/:id/categories — audited, refused
+  // server-side when advance writes are frozen), then re-read the advance so the row's payer works.
+  async function allowCategory(a: { id: string; advanceNo?: string; allowedCategories?: string[] }, category: string) {
+    setAllowBusy(true); setMsg("");
+    try {
+      const allowed = a.allowedCategories?.length ? a.allowedCategories : ["entrance"];
+      const r = await jfetch(`/api/advances/${a.id}/categories`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ allowedCategories: [...new Set([...allowed, category])], otherReason: null }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { setMsg(Array.isArray(d.reasons) && d.reasons.length ? d.reasons.join(" · ") : String(d.detail ?? d.error ?? `Not done (HTTP ${r.status})`)); return; }
+      await refreshAdvance();
+      setMsg(`${a.advanceNo ?? "The advance"} may now pay for ${category} ✓ — Save the sheet to keep the payer`);
+    } finally { setAllowBusy(false); }
+  }
+
   async function refreshAdvance() {
     if (!sheet) return;
     const fresh = await jfetch(`/api/jobsheet?guideId=${encodeURIComponent(sheet.guideId)}&date=${sheet.date}&slotIdx=${sheet.slotIdx}`);
@@ -1723,6 +1742,15 @@ export default function JobSheetEditor() {
                   {paid === "GUIDE_ADVANCE" && !advancesFor(expenseCategory(e)).length && (
                     <div className="js-advance-not-allowed" style={{ fontSize: 10.5, color: "var(--danger,#b3402f)", marginTop: 2, whiteSpace: "normal" }}>
                       No advance on this job may pay for {expenseCategory(e) ?? "uncategorised"} costs — choose another payer, or allow the category on the advance.
+                      {/* The fix, right here: allow this row's category on the job's advance (the same
+                          audited change as Edit on the advance card). "other" needs a written reason,
+                          so it stays on the card. */}
+                      {(role === "OPERATOR" || role === "ADMIN") && ["entrance", "meal", "transport"].includes(expenseCategory(e) ?? "") && liveAdvances.map((a) => (
+                        <button key={a.id} type="button" className="btn sm js-advance-allow-category" style={{ display: "block", marginTop: 4, whiteSpace: "normal", textAlign: "left" }} disabled={allowBusy}
+                          onClick={() => allowCategory(a, expenseCategory(e)!)}>
+                          ให้ {a.advanceNo} จ่าย{CATEGORY_TH[expenseCategory(e)!]}ได้
+                        </button>
+                      ))}
                     </div>
                   )}
                   {paid === "GUIDE_ADVANCE" && !(advanceChoices[i] || (e as { advanceId?: string }).advanceId) && (advancesFor(expenseCategory(e)).length > 1 || (e as PooledView).advancePool) && (() => {
