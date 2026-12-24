@@ -17,9 +17,10 @@ export type PaxBooking = {
   slotIdx: number | null;
   pax: number | null;
   assignedGuideId?: string | null;
+  isPrivate?: boolean | null;
 };
 
-type Instance = { total: number; free: number; byGuide: Map<string, number> };
+type Instance = { total: number; free: number; byGuide: Map<string, number>; privateTag: boolean };
 
 export function paxIndex(bookings: PaxBooking[]) {
   const inst = new Map<string, Instance>();
@@ -27,11 +28,11 @@ export function paxIndex(bookings: PaxBooking[]) {
     if (!b.tourId || !b.date || b.slotIdx == null) continue;
     const k = `${b.tourId}|${b.date}|${b.slotIdx}`;
     let e = inst.get(k);
-    if (!e) { e = { total: 0, free: 0, byGuide: new Map() }; inst.set(k, e); }
+    if (!e) { e = { total: 0, free: 0, byGuide: new Map(), privateTag: false }; inst.set(k, e); }
     const n = b.pax ?? 0;
     e.total += n;
     const g = b.assignedGuideId;
-    if (g) e.byGuide.set(g, (e.byGuide.get(g) ?? 0) + n);
+    if (g) { e.byGuide.set(g, (e.byGuide.get(g) ?? 0) + n); if (b.isPrivate) e.privateTag = true; }
     else e.free += n;
   }
   return {
@@ -43,7 +44,8 @@ export function paxIndex(bookings: PaxBooking[]) {
       // each guide should see their own share, not the whole departure.
       const own = e.byGuide.get(guideId);
       // Tags naming only this guide are not a split (lib/sheet-bookings guideSlotBookings).
-      if (own !== undefined) return e.byGuide.size === 1 ? own + e.free : own;
+      // On a private tour the untagged guests at the same time are not part of it.
+      if (own !== undefined) return e.byGuide.size === 1 && !e.privateTag ? own + e.free : own;
       if (e.byGuide.size > 0) return e.free; // split, but none of it is theirs
       return e.total;
     },

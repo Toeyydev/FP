@@ -362,7 +362,7 @@ export async function recordNoShow(o: {
   const where = { date, slotIdx, ...scope, OR: [{ externalRef: bookingNo }, { confirmationCode: bookingNo }] };
   // Newest first: a GetYourGuide booking amended on the OTA keeps one reference across
   // several Bokun records, and only the latest is the guest's current booking.
-  const b = await prisma.booking.findFirst({ where, select: { pax: true, customerName: true, externalRef: true, confirmationCode: true, assignedGuideId: true, status: true, tourId: true, noShow: true, noShowPax: true, rateTitle: true }, orderBy: { createdAt: "desc" } });
+  const b = await prisma.booking.findFirst({ where, select: { pax: true, customerName: true, externalRef: true, confirmationCode: true, assignedGuideId: true, isPrivate: true, status: true, tourId: true, noShow: true, noShowPax: true, rateTitle: true }, orderBy: { createdAt: "desc" } });
   if (o.tourId && !b) return { ok: false, status: 404, error: "booking-not-found" };
 
   // Clamp the count to the booking's group size and persist it.
@@ -391,7 +391,7 @@ export async function recordNoShow(o: {
     const listedByName = rows.some((r) => guestNameKey(r?.name) && guestNameKey(r?.name) === guestNameKey(b?.customerName));
     if (!matched && noShowPax > 0 && b && !listedByName) {
       const [slotLive, guidesAtSlot, otherSheets] = await Promise.all([
-        prisma.booking.findMany({ where: { date, slotIdx, status: { in: LIVE_STATUSES } }, select: { externalRef: true, confirmationCode: true, assignedGuideId: true, status: true, tourId: true } }),
+        prisma.booking.findMany({ where: { date, slotIdx, status: { in: LIVE_STATUSES } }, select: { externalRef: true, confirmationCode: true, assignedGuideId: true, isPrivate: true, status: true, tourId: true } }),
         prisma.assignment.count({ where: { date, slotIdx } }),
         prisma.jobSheet.findMany({ where: { date, slotIdx, NOT: { guideId } }, select: { bookings: true } }),
       ]);

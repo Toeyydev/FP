@@ -17,12 +17,12 @@ const CAP = PAX_PER_GUIDE; // per-guide seat cap (single source: lib/capacity)
 type Booking = {
   id: string; source: string; confirmationCode: string | null; externalRef: string | null; productName: string | null;
   tourId: string | null; date: string | null; startTime: string | null; slotIdx: number | null;
-  pax: number | null; customerName: string | null; status: string;
+  pax: number | null; customerName: string | null; status: string; isPrivate?: boolean;
   guideId?: string | null; guide?: string | null;
   /** A guide at the same time on ANOTHER tour — not this booking's guide (api/bookings). */
   otherTourGuide?: { guideId: string; guide: string; tourId: string } | null;
   /** Several guides run this tour and none has this booking yet: who, with their pax (api/bookings). */
-  needsGuide?: { guideId: string; guide: string; pax: number }[] | null;
+  needsGuide?: { guideId: string; guide: string; pax: number; isPrivate?: boolean }[] | null;
 };
 type Tour = { id: string; name: string; time: string };
 
@@ -148,7 +148,7 @@ export default function BookingsInbox() {
     const groups = Object.entries(byGuide).map(([guideId, bookingIds]) => ({ guideId, bookingIds }));
     const r = await fetch("/api/bookings/split", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: splitFor.date, slotIdx: splitFor.slotIdx, tourId: splitFor.tourId, groups }) });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) { setMsg(d.error === "over-cap" ? `A group exceeds ${CAP} pax — rebalance.` : "Split failed."); return; }
+    if (!r.ok) { setMsg(d.error === "over-cap" ? `A group exceeds ${CAP} pax — rebalance.` : d.detail ?? "Split failed."); return; }
     setSplitFor(null); setMsg(`✅ Split into ${d.groups} guide job(s).`); await load();
   }
 
@@ -203,7 +203,7 @@ export default function BookingsInbox() {
     if (!detail) return;
     const d = detail;
     const r = await post({
-      action: "update", id: d.id, status: d.status, paymentStatus: d.paymentStatus,
+      action: "update", id: d.id, status: d.status, paymentStatus: d.paymentStatus, isPrivate: d.isPrivate === true,
       confirmationCode: str(d.confirmationCode) || undefined, customerName: str(d.customerName) || undefined,
       nationality: str(d.nationality) || undefined, email: str(d.email) || undefined, phone: str(d.phone) || undefined,
       specialRequests: str(d.specialRequests) || undefined, notes: str(d.notes) || undefined,
@@ -227,7 +227,7 @@ export default function BookingsInbox() {
   }
   // manual-add form
   const [m, setM] = useState({ tourId: "", date: "", slotIdx: 0, pax: "", confirmationCode: "", customerName: "", source: "direct",
-    nationality: "", email: "", phone: "", specialRequests: "", notes: "", bookingDate: "", paymentStatus: "unpaid" });
+    nationality: "", email: "", phone: "", specialRequests: "", notes: "", bookingDate: "", paymentStatus: "unpaid", isPrivate: false });
 
   const load = useCallback(async () => {
     const r = await fetch("/api/bookings", { cache: "no-store" });
@@ -383,12 +383,13 @@ export default function BookingsInbox() {
               <select className="search" style={{ flex: "none", width: 120 }} title="Payment" value={m.paymentStatus} onChange={(e) => setM({ ...m, paymentStatus: e.target.value })}>
                 <option value="unpaid">Unpaid</option><option value="deposit">Deposit</option><option value="paid">Paid</option>
               </select>
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600 }} title="A private tour gets its own guide, never with a joint group"><input type="checkbox" style={{ width: "auto" }} checked={m.isPrivate} onChange={(e) => setM({ ...m, isPrivate: e.target.checked })} />ส่วนตัว · Private</label>
               <input className="search" style={{ minWidth: 180, flex: 1 }} placeholder="Special requests" value={m.specialRequests} onChange={(e) => setM({ ...m, specialRequests: e.target.value })} />
               <input className="search" style={{ minWidth: 160, flex: 1 }} placeholder="Notes" value={m.notes} onChange={(e) => setM({ ...m, notes: e.target.value })} />
               <button className="btn sm primary" onClick={async () => {
                 if (!m.tourId || !/^\d{4}-\d{2}-\d{2}$/.test(m.date)) { setMsg("Pick tour + date."); return; }
-                const r = await post({ action: "add", tourId: m.tourId, date: m.date, slotIdx: m.slotIdx, pax: m.pax ? Number(m.pax) : undefined, confirmationCode: m.confirmationCode || undefined, customerName: m.customerName || undefined, source: m.source, nationality: m.nationality || undefined, email: m.email || undefined, phone: m.phone || undefined, specialRequests: m.specialRequests || undefined, notes: m.notes || undefined, paymentStatus: m.paymentStatus });
-                if (r.ok) { setShowAdd(false); setM({ ...m, pax: "", confirmationCode: "", customerName: "", nationality: "", email: "", phone: "", specialRequests: "", notes: "" }); await load(); }
+                const r = await post({ action: "add", tourId: m.tourId, date: m.date, slotIdx: m.slotIdx, pax: m.pax ? Number(m.pax) : undefined, confirmationCode: m.confirmationCode || undefined, customerName: m.customerName || undefined, source: m.source, nationality: m.nationality || undefined, email: m.email || undefined, phone: m.phone || undefined, specialRequests: m.specialRequests || undefined, notes: m.notes || undefined, paymentStatus: m.paymentStatus, isPrivate: m.isPrivate });
+                if (r.ok) { setShowAdd(false); setM({ ...m, pax: "", confirmationCode: "", customerName: "", nationality: "", email: "", phone: "", specialRequests: "", notes: "", isPrivate: false }); await load(); }
               }}>Add booking</button>
             </div>
           )}
@@ -473,7 +474,10 @@ export default function BookingsInbox() {
                         const assignedGuide = items.find((b) => b.guideId)?.guideId ?? null;
                         const assignedName = items.find((b) => b.guide)?.guide ?? null;
                         const otherTour = assignedGuide ? null : items.find((b) => b.otherTourGuide)?.otherTourGuide ?? null;
-                        const waiting = items.filter((b) => b.needsGuide?.length);
+                        // Private and joint guests are given out separately: one kind at a time.
+                        const allWaiting = items.filter((b) => b.needsGuide?.length);
+                        const waiting = allWaiting.filter((b) => !!b.isPrivate === !!allWaiting[0].isPrivate);
+                        const mixed = items.some((b) => b.isPrivate) && items.some((b) => !b.isPrivate);
                         const shareGuides = waiting[0]?.needsGuide ?? null;
                         const waitingPax = waiting.reduce((s, b) => s + (b.pax ?? 0), 0);
                         return (
@@ -486,7 +490,7 @@ export default function BookingsInbox() {
                               <div style={{ marginTop: 5, display: "flex", flexWrap: "wrap", gap: 5 }}>
                                 {items.map((b) => (
                                   <span key={b.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#fff", border: "1px solid var(--line,#ddd)", borderRadius: 20, padding: "2px 6px 2px 10px", fontSize: 12 }}>
-                                    <button onClick={() => openDetail(b.id)} title="Details" style={{ border: "none", background: "none", cursor: "pointer", padding: 0, font: "inherit" }}>{bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—"} ×{b.pax ?? "?"} ℹ️</button>
+                                    <button onClick={() => openDetail(b.id)} title="Details" style={{ border: "none", background: "none", cursor: "pointer", padding: 0, font: "inherit" }}>{bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—"} ×{b.pax ?? "?"}{b.isPrivate ? " · ส่วนตัว" : ""} ℹ️</button>
                                     <button title="Delete" onClick={() => removeBooking(b.id, bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—")} style={{ border: "none", background: "#fbe6e2", color: "#b23b2e", borderRadius: "50%", width: 18, height: 18, cursor: "pointer", lineHeight: 1, fontWeight: 700 }}>×</button>
                                   </span>
                                 ))}
@@ -494,13 +498,14 @@ export default function BookingsInbox() {
                             </div>
                             {shareGuides ? (
                               <div className="js-needs-guide" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-                                <span className="badge" title="Several guides run this tour and none has these bookings yet — give them to one to balance the groups" style={{ background: "#fdf3e7", color: "#b45309", fontSize: 12, fontWeight: 700 }}>⚠ Needs a guide — {shareGuides.length} guides on this tour</span>
+                                <span className="badge" title="Several guides run this tour and none has these bookings yet — give them to one to balance the groups" style={{ background: "#fdf3e7", color: "#b45309", fontSize: 12, fontWeight: 700 }}>⚠ Needs a guide{waiting[0].isPrivate ? " (ส่วนตัว)" : ""} — {shareGuides.length} guide{shareGuides.length === 1 ? "" : "s"} on this tour</span>
                                 <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>Give to:</span>
                                 {shareGuides.map((g) => {
-                                  const over = g.pax + waitingPax > CAP;
+                                  const kind = !!g.isPrivate !== !!waiting[0].isPrivate;
+                                  const over = kind || g.pax + waitingPax > CAP;
                                   return (
                                     <button key={g.guideId} className="btn sm js-give-to" data-guide={g.guideId} disabled={over || !!placing}
-                                      title={over ? `${g.guideId} has ${g.pax} — with ${waitingPax} more that is over ${CAP}` : `Give ${waitingPax} pax to ${g.guideId} (${g.pax} → ${g.pax + waitingPax})`}
+                                      title={kind ? "Private and joint guests cannot share a guide — add a guide" : over ? `${g.guideId} has ${g.pax} — with ${waitingPax} more that is over ${CAP}` : `Give ${waitingPax} pax to ${g.guideId} (${g.pax} → ${g.pax + waitingPax})`}
                                       style={over ? { color: "var(--danger, #b3402f)", borderColor: "var(--danger, #b3402f)" } : undefined}
                                       onClick={() => placeGroup(waiting, g.guideId, g.guide)}>
                                       {placing === g.guideId ? "Giving…" : <>{g.guideId} {g.guide} · {g.pax}/{CAP}</>}
@@ -526,6 +531,11 @@ export default function BookingsInbox() {
                               </div>
                             ) : assignedGuide ? (
                               <span className="badge active" title="This slot is already dispatched to a guide" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700 }}>✓ Assigned to <span className="gid">{assignedGuide}</span>{assignedName && assignedName !== assignedGuide ? ` · ${assignedName}` : ""}</span>
+                            ) : mixed ? (
+                              <div className="js-private-mix" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+                                <span className="badge" style={{ background: "#fdf3e7", color: "#b45309", fontSize: 12, fontWeight: 700, whiteSpace: "normal" }}>รอบนี้มีทั้งส่วนตัวและ Joint group</span>
+                                <button className="btn sm primary" onClick={() => openSplit(items)}>แยกไกด์ · Split</button>
+                              </div>
                             ) : (
                               <>
                                 {otherTour && <span className="badge js-other-tour" title={`${otherTour.guideId} runs ${tourName(otherTour.tourId)} at this time — not this booking's tour. Check the booking's tour, or use รวมรอบ.`} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, background: "#fff3e0", color: "#a85a00", whiteSpace: "normal" }}>⚠ No guide for this tour · {otherTour.guideId} · {otherTour.guide} runs {tourName(otherTour.tourId)}</span>}
@@ -588,6 +598,10 @@ export default function BookingsInbox() {
                   }} />
                   No-show (guest didn&apos;t arrive)
                 </label>
+                <label className="js-booking-private" style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "end" }}>
+                  <input type="checkbox" checked={!!detail.isPrivate} onChange={(e) => setField("isPrivate", e.target.checked)} />
+                  ส่วนตัว · Private (own guide)
+                </label>
                 <label>Payment<select value={str(detail.paymentStatus) || "unpaid"} onChange={(e) => setField("paymentStatus", e.target.value)}>
                   {["unpaid", "deposit", "paid"].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
                 <label>Tour<select value={str(detail.tourId)} onChange={(e) => setField("tourId", e.target.value)}>
@@ -635,7 +649,7 @@ export default function BookingsInbox() {
               <div style={{ display: "grid", gap: 6, marginBottom: 14 }}>
                 {splitFor.items.map((b) => (
                   <div key={b.id} className="op-toolbar" style={{ borderRadius: 10, border: "1px solid var(--line)", alignItems: "center", gap: 8, padding: "7px 10px" }}>
-                    <span style={{ flex: 1, fontSize: 13 }}><b>{bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—"}</b> · {b.pax ?? "?"} pax</span>
+                    <span style={{ flex: 1, fontSize: 13 }}><b>{bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—"}</b> · {b.pax ?? "?"} pax{b.isPrivate ? " · ส่วนตัว" : ""}</span>
                     <select className="search" style={{ flex: "none", width: 220 }} value={splitMap[b.id] ?? ""} onChange={(e) => setSplitMap((m) => ({ ...m, [b.id]: e.target.value }))}>
                       <option value="">Assign to guide…</option>
                       {guides.map((g) => <option key={g.guideId} value={g.guideId}>{g.online ? "🟢" : "⚪"} {g.guideId} · {g.displayName}</option>)}

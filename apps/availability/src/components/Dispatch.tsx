@@ -12,7 +12,7 @@ import UpcomingAssigned from "@/components/UpcomingAssigned";
 type Assignment ={ guideId: string; guideName: string; date: string; slotIdx: number; time: string; tourId: string; tourName: string; pax: number | null; note: string | null; state: string; checkedAt: string | null; arrived?: number | null; overdue: boolean };
 type Offer = { id: string; tourId: string; tourName: string; date: string; slotIdx: number; time: string; pax: number | null; note: string | null; status: string; expiresAt: string; assignedGuide: string | null; candidates: number; accepted: string[]; denied: string[]; pending: number; awaiting: string[]; soloGuideId: string | null };
 type Candidate = { guideId: string; displayName: string };
-type SlotBooking = { id: string; customerName: string | null; externalRef: string | null; confirmationCode: string | null; pax: number | null; assignedGuideId: string | null; tourId: string | null };
+type SlotBooking = { id: string; customerName: string | null; externalRef: string | null; confirmationCode: string | null; pax: number | null; assignedGuideId: string | null; tourId: string | null; isPrivate?: boolean };
 const SPLIT_CAP = PAX_PER_GUIDE;
 
 const fmt = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
@@ -176,7 +176,7 @@ export default function Dispatch() {
     const r = await fetch("/api/bookings/split", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: splitFor.a.date, slotIdx: splitFor.a.slotIdx, tourId: splitFor.a.tourId, groups }) });
     const d = await r.json().catch(() => ({}));
     setSplitBusy(false);
-    if (!r.ok) { setMsg(d.error === "over-cap" ? `A guide's group exceeds ${SPLIT_CAP} pax — rebalance.` : d.error === "handover-on-slot" ? `Can't split — ${d.reason}` : "Split failed."); return; }
+    if (!r.ok) { setMsg(d.error === "over-cap" ? `A guide's group exceeds ${SPLIT_CAP} pax — rebalance.` : d.error === "handover-on-slot" ? `Can't split — ${d.reason}` : d.detail ?? "Split failed."); return; }
     setSplitFor(null);
     setMsg(`✅ Split into ${d.groups} guide job(s) — each guide notified with their own sheet.`);
     await load();
@@ -304,7 +304,7 @@ export default function Dispatch() {
                   <div style={{ display: "grid", gap: 6, marginBottom: 14 }}>
                     {splitFor.items.map((b) => (
                       <div key={b.id} className="op-toolbar" style={{ borderRadius: 10, border: "1px solid var(--line)", alignItems: "center", gap: 8, padding: "7px 10px" }}>
-                        <span style={{ flex: 1, fontSize: 13 }}><b>{bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—"}</b> · {b.pax ?? "?"} pax</span>
+                        <span style={{ flex: 1, fontSize: 13 }}><b>{bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—"}</b> · {b.pax ?? "?"} pax{b.isPrivate ? " · ส่วนตัว" : ""}</span>
                         <select className="search" style={{ flex: "none", width: 220 }} value={splitMap[b.id] ?? ""} onChange={(e) => setSplitMap((m) => ({ ...m, [b.id]: e.target.value }))}>
                           <option value="">Assign to guide…</option>
                           {splitCands.map((g) => <option key={g.guideId} value={g.guideId}>{g.guideId} · {g.displayName}</option>)}

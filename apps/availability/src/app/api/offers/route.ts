@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { timeRangeLabel, sweepExpiredOffers, createOffer, acceptOffer } from "@/lib/offers";
 import { SLOT_COUNT, SLOT_TIMES } from "@/lib/slots";
+import { MIXED_REASON, mixesPrivate } from "@/lib/private-tour";
 import { paxIndex } from "@/lib/assigned-pax";
 
 function ops(role?: string) {
@@ -45,14 +46,14 @@ export async function GET() {
   // cancelled since then never showed up on the dispatch view.
   const livePax = paxIndex(await prisma.booking.findMany({
     where: { date: { gte: today }, tourId: { not: null }, slotIdx: { not: null }, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } },
-    select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true },
+    select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true },
   }));
 
   // Today's guests ticked "มาแล้ว" by the guide (Booking.arrivedAt), counted like pax so a
   // split departure shows each guide their own share.
   const arrivedPax = paxIndex((await prisma.booking.findMany({
     where: { date: today, arrivedAt: { not: null }, tourId: { not: null }, slotIdx: { not: null }, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } },
-    select: { tourId: true, date: true, slotIdx: true, pax: true, noShowPax: true, assignedGuideId: true },
+    select: { tourId: true, date: true, slotIdx: true, pax: true, noShowPax: true, assignedGuideId: true, isPrivate: true },
   })).map((b) => ({ ...b, pax: Math.max(0, (b.pax ?? 0) - (b.noShowPax ?? 0)) })));
 
   const tourIds = [...new Set(offers.map((o) => o.tourId))];
@@ -119,6 +120,10 @@ export async function POST(req: NextRequest) {
   }).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
   const { tourId, date, slotIdx, pax, note, durationMin, guideId, replacesGuideId } = parsed.data;
+
+  // An offer is for everyone waiting at this time: private and join-in guests need two guides.
+  const waiting = await prisma.booking.findMany({ where: { date, slotIdx, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] }, assignedGuideId: replacesGuideId ? { in: [replacesGuideId] } : null }, select: { isPrivate: true } });
+  if (mixesPrivate(waiting)) return NextResponse.json({ error: "private-mix", reasons: [`${MIXED_REASON} (Split across guides)`] }, { status: 409 });
 
   const r = await createOffer({ tourId, date, slotIdx, pax, note, durationMin, ttlMinutes: parsed.data.ttlMinutes, createdById: session!.user!.id ?? null, onlyGuideId: guideId ?? null, replacesGuideId: replacesGuideId ?? null });
   if (r.noTour) return NextResponse.json({ error: "no-tour" }, { status: 400 });

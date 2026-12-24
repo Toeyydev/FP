@@ -13,7 +13,7 @@ import { DASHBOARD_CACHE_KEY, forgetCached } from "@/lib/api-cache";
 
 // What a booking was, just before an operator hides or deletes it: enough for its old
 // departure to be reconciled afterwards (a deleted row cannot say where it was).
-const WITHDRAWN_SELECT = { id: true, status: true, date: true, slotIdx: true, externalRef: true, confirmationCode: true, tourId: true, assignedGuideId: true, pax: true } as const;
+const WITHDRAWN_SELECT = { id: true, status: true, date: true, slotIdx: true, externalRef: true, confirmationCode: true, tourId: true, assignedGuideId: true, isPrivate: true, pax: true } as const;
 async function reconcileAfterWithdrawal(before: Withdrawn[]): Promise<void> {
   // The job follows: the booking's row comes off like a cancellation's, under the same
   // rules (evidence kept, approved/certified/paid jobs left for review). Best-effort — the
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(sd) || !Number.isInteger(si)) return NextResponse.json({ error: "bad-params" }, { status: 400 });
     const rows = await prisma.booking.findMany({
       where: { date: sd, slotIdx: si, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } },
-      select: { id: true, customerName: true, externalRef: true, confirmationCode: true, pax: true, assignedGuideId: true, tourId: true },
+      select: { id: true, customerName: true, externalRef: true, confirmationCode: true, pax: true, assignedGuideId: true, isPrivate: true, tourId: true, specialRequests: true, rateTitle: true, productName: true },
       orderBy: { createdAt: "asc" },
     });
     return NextResponse.json({ bookings: rows });
@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
         where,
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
         take: 1000,
-        select: { id: true, source: true, confirmationCode: true, externalRef: true, productName: true, tourId: true, date: true, startTime: true, slotIdx: true, pax: true, customerName: true, status: true, createdAt: true, assignedGuideId: true },
+        select: { id: true, source: true, confirmationCode: true, externalRef: true, productName: true, tourId: true, date: true, startTime: true, slotIdx: true, pax: true, customerName: true, status: true, createdAt: true, assignedGuideId: true, isPrivate: true },
       }),
       prisma.tour.findMany({ orderBy: { id: "asc" }, select: { id: true, name: true, time: true } }),
       // The sources actually stored ("GetYourGuide", "Viator.com", …) — the filter must
@@ -121,7 +121,7 @@ export async function GET(req: NextRequest) {
       },
       orderBy: [{ date: "asc" }, { slotIdx: "asc" }, { createdAt: "asc" }],
       take: 500,
-      select: { id: true, source: true, confirmationCode: true, externalRef: true, productName: true, tourId: true, date: true, startTime: true, slotIdx: true, pax: true, customerName: true, status: true, assignedGuideId: true },
+      select: { id: true, source: true, confirmationCode: true, externalRef: true, productName: true, tourId: true, date: true, startTime: true, slotIdx: true, pax: true, customerName: true, status: true, assignedGuideId: true, isPrivate: true },
     }),
     prisma.tour.findMany({ orderBy: { id: "asc" } }),
   ]);
@@ -147,15 +147,20 @@ export async function GET(req: NextRequest) {
   // Several guides on this tour (owner, 22 Nov 2026): a booking tagged to none of them is
   // nobody's yet — never badged with the first guide's name. It comes back as needsGuide, the
   // guides with their current pax, so an operator gives it to one to balance the groups.
-  const guideOf = (b: { date: string | null; slotIdx: number | null; tourId: string | null; assignedGuideId: string | null }) => {
+  const guideOf = (b: { id: string; status: string; isPrivate: boolean; date: string | null; slotIdx: number | null; tourId: string | null; assignedGuideId: string | null }) => {
     const at = b.date && b.slotIdx != null ? aBySlot.get(`${b.date}|${b.slotIdx}`) ?? [] : [];
     const onTour = at.filter((a) => !b.tourId || a.tourId === b.tourId);
     const tagged = b.assignedGuideId ? onTour.find((a) => a.guideId === b.assignedGuideId) : undefined;
-    const mine = tagged ?? (onTour.length === 1 ? onTour[0] : undefined);
+    // Whether a guide there runs a private tour — and a booking still waiting beside a guide
+    // of the other kind is nobody's: private and join-in guests never share (lib/private-tour).
+    const placed = (g: string) => bookings.filter((x) => x.id !== b.id && x.date === b.date && x.slotIdx === b.slotIdx && x.status !== "PENDING" && (x.assignedGuideId === g || (!x.assignedGuideId && onTour.length === 1 && x.tourId === b.tourId)));
+    const runsPrivate = (g: string) => placed(g).some((x) => x.isPrivate);
+    const apart = !tagged && onTour.length === 1 && b.status === "PENDING" && placed(onTour[0].guideId).some((x) => x.isPrivate !== b.isPrivate);
+    const mine = tagged ?? (onTour.length === 1 && !apart ? onTour[0] : undefined);
     // Pax per guide = their tagged live bookings, the count api/bookings/place checks the cap
     // against (Assignment.pax is frozen at the offer and goes stale).
-    const needsGuide = !mine && onTour.length > 1
-      ? onTour.map((a) => ({ guideId: a.guideId, guide: aName.get(a.guideId) ?? a.guideId, pax: heldPax.get(`${a.date}|${a.slotIdx}|${a.tourId}|${a.guideId}`) ?? a.pax ?? 0 }))
+    const needsGuide = !mine && (onTour.length > 1 || apart)
+      ? onTour.map((a) => ({ guideId: a.guideId, guide: aName.get(a.guideId) ?? a.guideId, pax: heldPax.get(`${a.date}|${a.slotIdx}|${a.tourId}|${a.guideId}`) ?? a.pax ?? 0, isPrivate: runsPrivate(a.guideId) }))
       : null;
     const other = mine || needsGuide ? undefined : at[0];
     return {
@@ -192,7 +197,7 @@ export async function POST(req: NextRequest) {
       customerName: z.string().max(160).optional(), source: z.string().max(20).optional(),
       nationality: z.string().max(80).optional(), email: z.string().max(160).optional(), phone: z.string().max(40).optional(),
       specialRequests: z.string().max(500).optional(), notes: z.string().max(500).optional(),
-      bookingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), paymentStatus: z.string().max(20).optional(),
+      bookingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), paymentStatus: z.string().max(20).optional(), isPrivate: z.boolean().optional(),
     }).safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
     const d = parsed.data;
@@ -202,7 +207,7 @@ export async function POST(req: NextRequest) {
         tourId: d.tourId, date: d.date, slotIdx: d.slotIdx, pax: d.pax ?? null, customerName: d.customerName ?? null,
         nationality: d.nationality ?? null, email: d.email ?? null, phone: d.phone ?? null,
         specialRequests: d.specialRequests ?? null, notes: d.notes ?? null,
-        bookingDate: d.bookingDate ?? null, paymentStatus: d.paymentStatus || "unpaid", status: "PENDING",
+        bookingDate: d.bookingDate ?? null, paymentStatus: d.paymentStatus || "unpaid", isPrivate: d.isPrivate ?? false, status: "PENDING",
       },
     });
     // If the slot is already assigned to a guide, attach this booking to their job now.
@@ -219,7 +224,7 @@ export async function POST(req: NextRequest) {
       confirmationCode: z.string().max(80).optional(), customerName: z.string().max(160).optional(),
       nationality: z.string().max(80).optional(), email: z.string().max(160).optional(), phone: z.string().max(40).optional(),
       specialRequests: z.string().max(500).optional(), notes: z.string().max(500).optional(),
-      paymentStatus: z.enum(["unpaid", "deposit", "paid"]).optional(),
+      paymentStatus: z.enum(["unpaid", "deposit", "paid"]).optional(), isPrivate: z.boolean().optional(),
       status: z.enum(["PENDING", "OFFERED", "ASSIGNED", "CANCELLED", "IGNORED"]).optional(),
     }).safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });

@@ -18,6 +18,8 @@ export type SlotBooking = {
   confirmationCode?: string | null;
   pax?: number | null;
   assignedGuideId?: string | null;
+  /** A private tour: join-in guests at the same time are never this booking's guide's (lib/private-tour). */
+  isPrivate?: boolean | null;
   noShow?: boolean | null;
   noShowPax?: number | null;
   status?: string | null;
@@ -40,7 +42,8 @@ export function guideSlotBookings<T extends SlotBooking>(allAtSlot: T[], guideId
   if (!taggedTo.size) return allAtSlot;
   // Tags that name only this guide are not a split: the untagged guests are theirs too. (A
   // guest joined to a one-guide tour was tagged, and the guide's own guests vanished.)
-  if (taggedTo.size === 1 && taggedTo.has(guideId)) return allAtSlot;
+  // Except on a private tour: an untagged guest at the same time is not part of it.
+  if (taggedTo.size === 1 && taggedTo.has(guideId) && !allAtSlot.some((b) => b.assignedGuideId && b.isPrivate)) return allAtSlot;
   return allAtSlot.filter((b) => b.assignedGuideId === guideId);
 }
 

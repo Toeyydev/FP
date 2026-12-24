@@ -14,6 +14,8 @@ import { slotAwareTourId } from "@/lib/bookings";
 import { MOVE_REASONS, bookingKeys, joinBlockers, moveBlockers, moveNote, reasonLabel, removeMovedRows, type MoveReason } from "@/lib/departure-move";
 import { paxIndex } from "@/lib/assigned-pax";
 import { PAX_PER_GUIDE } from "@/lib/capacity";
+import { MIXED_REASON, mixesPrivate } from "@/lib/private-tour";
+import { guideSlotBookings } from "@/lib/sheet-bookings";
 import { removeGuideFromDeparture } from "@/lib/assignment-removal";
 
 // POST /api/departures/move — operators only. Moves the chosen guests of one guide's job to
@@ -50,7 +52,7 @@ export async function GET(req: NextRequest) {
   if (!dateRe.test(date) || !Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= SLOT_COUNT) return NextResponse.json({ error: "bad-query" }, { status: 400 });
   const [assigns, bookings] = await Promise.all([
     prisma.assignment.findMany({ where: { date, slotIdx }, select: { guideId: true, tourId: true, pax: true }, orderBy: { guideId: "asc" } }),
-    prisma.booking.findMany({ where: { date, slotIdx, tourId: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true } }),
+    prisma.booking.findMany({ where: { date, slotIdx, tourId: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true } }),
   ]);
   const [users, tours] = await Promise.all([
     prisma.user.findMany({ where: { guideId: { in: assigns.map((a) => a.guideId) } }, select: { guideId: true, displayName: true } }),
@@ -86,7 +88,7 @@ export async function POST(req: NextRequest) {
     key ? prisma.jobSheet.findUnique({ where: { guideId_date_slotIdx: key }, select: { id: true, tourId: true, approvalStatus: true, peakDocumentNo: true, peakSyncStatus: true } }) : null,
     key ? prisma.tourPayment.findUnique({ where: { guideId_date_slotIdx: key }, select: { status: true } }) : null,
     key ? prisma.guidePaymentJob.findFirst({ where: { ...key, active: true }, select: { id: true } }) : null,
-    prisma.booking.findMany({ where: { ...from, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { id: true, externalRef: true, confirmationCode: true, tourId: true, pax: true, assignedGuideId: true } }),
+    prisma.booking.findMany({ where: { ...from, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { id: true, externalRef: true, confirmationCode: true, tourId: true, pax: true, assignedGuideId: true, isPrivate: true } }),
   ]);
 
   const chosen = unassigned
@@ -122,7 +124,7 @@ export async function POST(req: NextRequest) {
       prisma.tourPayment.findUnique({ where: { guideId_date_slotIdx: jk }, select: { status: true } }),
       prisma.guidePaymentJob.findFirst({ where: { ...jk, active: true }, select: { id: true } }),
       prisma.user.findFirst({ where: { guideId: d.join.guideId }, select: { displayName: true } }),
-      prisma.booking.findMany({ where: { ...d.to, tourId: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true } }),
+      prisma.booking.findMany({ where: { ...d.to, tourId: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true } }),
     ]);
     const guideName = thereUser?.displayName ?? d.join.guideId;
     const movingPax = chosen.reduce((s, c) => s + (c.booking?.pax ?? 0), 0);
@@ -135,6 +137,8 @@ export async function POST(req: NextRequest) {
         peakDocumentNo: thereSheet?.peakSyncStatus === "VOIDED" ? null : thereSheet?.peakDocumentNo ?? null,
       } : null,
     }));
+    // รวมรอบ never puts join-in guests on a private tour, or private guests on a join-in one.
+    if (there && mixesPrivate([...chosen.flatMap((c) => (c.booking ? [c.booking] : [])), ...guideSlotBookings(thereBookings.filter((b) => b.tourId === there.tourId), d.join.guideId)])) reasons.push(MIXED_REASON);
     // Tag the guests to that guide only where the departure is already split between guides.
     // On a one-guide departure every booking is that guide's untagged; one tagged booking
     // there made it read as split, and the guide's own guests vanished from their job (27 Oct 2026).
