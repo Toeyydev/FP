@@ -144,8 +144,9 @@ describe("China Town food tour: the food cost is always from the advance", () =>
   it("an advance recorded with no food reported yet still allows meals; a temple tour's advance is untouched", async () => {
     await seedSheet([]);
     const adv = await seedAdvance(1000);
+    await prisma.guideAdvance.update({ where: { id: adv.id }, data: { purpose: "Ticket advance" } }); // the default label of an entrance-only advance
     await foodTourAdvanceIssued(prisma, adv.id, { actorId: null, actorRole: "ADMIN" });
-    expect((await prisma.guideAdvance.findUniqueOrThrow({ where: { id: adv.id } })).allowedCategories).toEqual(["entrance", "meal"]);
+    expect(await prisma.guideAdvance.findUniqueOrThrow({ where: { id: adv.id } })).toMatchObject({ allowedCategories: ["entrance", "meal"], purpose: "Food advance" });
     await prisma.jobSheet.update({ where: sheetKey, data: { tourId: "T-001" } });
     const other = await seedAdvance(500);
     await prisma.guideAdvance.update({ where: { id: adv.id }, data: { reversedAt: new Date() } });

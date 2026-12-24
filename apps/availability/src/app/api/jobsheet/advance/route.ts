@@ -1,3 +1,4 @@
+import { isFoodTourId } from "@/lib/bookings";
 import { foodTourAdvanceIssued } from "@/lib/advances/food-tour";
 import { accountingWriteRefusal } from "@/lib/advances/write-guard";
 import { evidenceName } from "@/lib/evidence-name";
@@ -98,7 +99,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(opsUser ? { ok: true, ...view } : { ok: true, guideAdvance: guideAdvanceCard(view) });
   }
 
-  const sheet = await prisma.jobSheet.findUnique({ where: { guideId_date_slotIdx: key(guideId, date, slotIdx) }, select: { id: true, ref: true } });
+  const sheet = await prisma.jobSheet.findUnique({ where: { guideId_date_slotIdx: key(guideId, date, slotIdx) }, select: { id: true, ref: true, tourId: true } });
   if (!sheet) return NextResponse.json({ error: "no-sheet", hint: "Save the job sheet first." }, { status: 404 });
   if (!sheet.ref) return NextResponse.json({ error: "bad-body", hint: "Assign a Job No. before recording an advance." }, { status: 400 });
   const gUser = await prisma.user.findUnique({ where: { guideId }, select: { displayName: true, fullName: true } });
@@ -159,11 +160,16 @@ export async function POST(req: NextRequest) {
     const voucherUrl = await issueVoucherFor(row.id);
     // The guide must know money was sent: in-app + push + LINE (if linked) + email
     // fallback — same pipeline as booking changes. Best-effort, never blocks the record.
+    // A food tour's advance is food money, not ticket money — say so (owner rule, 2026-12-25).
+    const food = isFoodTourId(sheet.tourId);
+    const voucherLine = voucherUrl ? `\n\nAdvance voucher / ใบสำคัญจ่ายเงินทดรอง: ${voucherUrl}` : "";
     await notifyGuide(
       guideId,
-      `Folkpaths sent you a ticket advance of ${thb(amount)} for your ${date} tour${sheet.ref ? ` (${sheet.ref})` : ""}. Use it only to buy customer tickets. After the tour, report the ticket costs and return any unused amount.${voucherUrl ? `\n\nAdvance voucher / ใบสำคัญจ่ายเงินทดรอง: ${voucherUrl}` : ""}`,
-      "Ticket advance sent",
-      `${date} · ${thb(amount)} ticket advance`,
+      food
+        ? `Folkpaths sent you a food advance of ${thb(amount)} for your ${date} food tour${sheet.ref ? ` (${sheet.ref})` : ""}. Use it to pay for the tour's food. After the tour, report what the food cost and return any unused amount.${voucherLine}`
+        : `Folkpaths sent you a ticket advance of ${thb(amount)} for your ${date} tour${sheet.ref ? ` (${sheet.ref})` : ""}. Use it only to buy customer tickets. After the tour, report the ticket costs and return any unused amount.${voucherLine}`,
+      food ? "Food advance sent" : "Ticket advance sent",
+      `${date} · ${thb(amount)} ${food ? "food" : "ticket"} advance`,
     );
   }
 
