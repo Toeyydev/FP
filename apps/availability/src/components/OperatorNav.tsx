@@ -31,6 +31,7 @@ const GROUPS: { label?: string; items: { key: string; label: string; href: strin
       { key: "calendar-sync", label: "Calendar sync", href: "/calendar-sync" },
       { key: "restore-bookings", label: "Restore archived bookings", href: "/admin/restore-bookings", adminOnly: true },
       { key: "create-job-sheets", label: "Create job sheets", href: "/admin/create-job-sheets", adminOnly: true },
+      { key: "organize-drive", label: "Drive folders by job", href: "/admin/organize-drive", adminOnly: true },
     ],
   },
   {

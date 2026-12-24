@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { isAdmin, isOps } from "@/lib/roles";
 import { toggleApproval, isApproved } from "@/lib/jobsheet";
+import { saveJobSheetToDrive } from "@/lib/jobsheet-drive";
 import { certificatesOnApproval, type AutoCertificate } from "@/lib/certificates/auto";
 
 // POST { guideId, date, slotIdx, approve? } — operator/admin only.
@@ -91,6 +92,9 @@ export async function POST(req: NextRequest) {
     entityType: "JobSheet", entityId: existing.id,
     detail: { guideId, date, slotIdx, ref: existing.ref },
   });
+  // The approved sheet, in full, goes into the job's Drive folder (owner, 2026-12-25). In the
+  // background and never throws: the approval stands whether or not Drive answers.
+  if (firstApproval) void saveJobSheetToDrive(guideId, date, slotIdx);
   // Certificate numbers are for admins (certificate-signature-admin-only): an operator's
   // approval leaves a draft in the admin's queue and is told nothing about it.
   return NextResponse.json({ ok: true, ...sheet, advanceSettled, ...(foodTour ? { foodTour } : {}), ...(isAdmin(session!.user!.role) ? { certificates } : {}) });

@@ -70,6 +70,8 @@ All files live in Shared Drives, and the job sheet and PEAK links stay the same 
 | Private (admin only) | `Folkpaths Finance/Private Expense Certificates/<YYYY>/<MM Month>/` | Certificates |
 | Private (admin only) | `Folkpaths Finance/Private Attester Signatures/` | Signature images |
 
+Documents filed before 25 Dec 2026 are put into their job folders from **/admin/organize-drive** (admin; safe to run again).
+
 Months before November 2026 keep their old folders (`2026-10 October`).
 
 The Private drive must have no other member. Anyone added to a Shared Drive can open everything in it, so filing a certificate is refused while it has one.
