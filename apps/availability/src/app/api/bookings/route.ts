@@ -7,7 +7,7 @@ import { SLOT_COUNT, SLOT_TIMES } from "@/lib/slots";
 import { productKey, isChannelProductName, slotAwareTourId, kinJobTourId } from "@/lib/bookings";
 import { todayD, ymd } from "@/lib/dates";
 import { reconcileAssignedBookings, autoAttachLate, autoSyncBokun, followGuideTour } from "@/lib/booking-import";
-import { reconcileBookingChange, reconcileWithdrawn, type Withdrawn } from "@/lib/booking-reconcile";
+import { groupFullAt, reconcileBookingChange, reconcileWithdrawn, type Withdrawn } from "@/lib/booking-reconcile";
 import { withTimeout } from "@/lib/api-cache";
 import { DASHBOARD_CACHE_KEY, forgetCached } from "@/lib/api-cache";
 
@@ -140,6 +140,10 @@ export async function GET(req: NextRequest) {
   }
   const aBySlot = new Map<string, typeof aRows>();
   for (const a of aRows) { const k = `${a.date}|${a.slotIdx}`; aBySlot.set(k, [...(aBySlot.get(k) ?? []), a]); }
+  // Waiting because the guide's group is full (12) — decided with the job sheets, exactly as
+  // the reconciliation does, so the inbox never names a guide whose sheet lacks the guest.
+  const waitingDeps = new Map(bookings.filter((b) => b.status === "PENDING" && !b.assignedGuideId && b.date && b.slotIdx != null && aBySlot.has(`${b.date}|${b.slotIdx}`)).map((b) => [`${b.date}|${b.slotIdx}`, { date: b.date!, slotIdx: b.slotIdx! }]));
+  const groupFull = await groupFullAt([...waitingDeps.values()]);
   // The guide of THIS booking's tour at its time. A guide on another tour at the same time
   // is not this booking's guide — it is named separately (otherTourGuide), so the inbox does
   // not badge the booking as handled (a GYG booking filed under the wrong tour, 27 Oct 2026).
@@ -159,16 +163,17 @@ export async function GET(req: NextRequest) {
     const placed = (g: string) => bookings.filter((x) => x.id !== b.id && x.date === b.date && x.slotIdx === b.slotIdx && x.status !== "PENDING" && (x.assignedGuideId === g || (!x.assignedGuideId && onTour.length === 1 && (x.tourId === b.tourId || x.tourId === tourHere))));
     const runsPrivate = (g: string) => placed(g).some((x) => x.isPrivate);
     const apart = !tagged && onTour.length === 1 && b.status === "PENDING" && placed(onTour[0].guideId).some((x) => x.isPrivate || b.isPrivate);
-    const mine = tagged ?? (onTour.length === 1 && !apart ? onTour[0] : undefined);
+    const isFull = !tagged && groupFull.has(b.id);
+    const mine = tagged ?? (onTour.length === 1 && !apart && !isFull ? onTour[0] : undefined);
     // Pax per guide = their tagged live bookings, the count api/bookings/place checks the cap
     // against (Assignment.pax is frozen at the offer and goes stale).
-    const needsGuide = !mine && (onTour.length > 1 || apart)
-      ? onTour.map((a) => ({ guideId: a.guideId, guide: aName.get(a.guideId) ?? a.guideId, pax: heldPax.get(`${a.date}|${a.slotIdx}|${a.guideId}`) ?? a.pax ?? 0, isPrivate: runsPrivate(a.guideId) }))
+    const needsGuide = !mine && (onTour.length > 1 || apart || isFull)
+      ? onTour.map((a) => ({ guideId: a.guideId, guide: aName.get(a.guideId) ?? a.guideId, pax: isFull ? Math.max(a.pax ?? 0, heldPax.get(`${a.date}|${a.slotIdx}|${a.guideId}`) ?? 0) : heldPax.get(`${a.date}|${a.slotIdx}|${a.guideId}`) ?? a.pax ?? 0, isPrivate: runsPrivate(a.guideId) }))
       : null;
     const other = mine || needsGuide ? undefined : at[0];
     return {
       guideId: mine?.guideId ?? null, guide: mine ? (aName.get(mine.guideId) ?? mine.guideId) : null,
-      needsGuide,
+      needsGuide, groupFull: isFull,
       otherTourGuide: other ? { guideId: other.guideId, guide: aName.get(other.guideId) ?? other.guideId, tourId: other.tourId } : null,
     };
   };

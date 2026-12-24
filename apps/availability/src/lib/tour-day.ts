@@ -18,7 +18,7 @@ export async function tourDays(month: string, db = prisma): Promise<TourDays> {
     db.assignment.findMany({ where: { date: { startsWith: month } }, select: { guideId: true, date: true, slotIdx: true, tourId: true, pax: true } }),
     db.booking.findMany({
       where: { date: { startsWith: month }, tourId: { not: null }, slotIdx: { not: null }, status: { in: LIVE } },
-      select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true },
+      select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true, status: true },
     }),
     db.tour.findMany({ select: { id: true, name: true } }),
   ]);

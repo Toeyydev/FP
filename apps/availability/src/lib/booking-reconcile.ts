@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { bookingRef } from "@/lib/booking-ref";
 import { kinJobTourId } from "@/lib/bookings";
 import { PAX_PER_GUIDE } from "@/lib/capacity";
+import { overRoom } from "@/lib/group-room";
 import { SLOT_TIMES } from "@/lib/slots";
 import { tourStartMs } from "@/lib/no-show-count";
 import { toSheetBooking, SHEET_BOOKING_STATUSES, type SheetBooking } from "@/lib/sheet-bookings";
@@ -82,7 +83,7 @@ export type ReconcileOptions = {
 /** A booking as it was just before an operator deleted or hid it. */
 export type Withdrawn = { id: string; status: string; date: string | null; slotIdx: number | null; externalRef: string | null; confirmationCode: string | null; tourId: string | null; assignedGuideId: string | null; pax: number | null };
 
-export type ReviewCode = "BOOKING_JOB_MATCH_REVIEW_REQUIRED" | "BOOKING_RECONCILIATION_REVIEW_REQUIRED" | "BOOKING_MOVED_REVIEW_REQUIRED" | "DUPLICATE_BOOKING_REFERENCE_REVIEW_REQUIRED";
+export type ReviewCode = "GUIDE_GROUP_FULL_REVIEW_REQUIRED" | "BOOKING_JOB_MATCH_REVIEW_REQUIRED" | "BOOKING_RECONCILIATION_REVIEW_REQUIRED" | "BOOKING_MOVED_REVIEW_REQUIRED" | "DUPLICATE_BOOKING_REFERENCE_REVIEW_REQUIRED";
 export type ReconcileOutcome =
   | { kind: "skipped"; why: string }
   | { kind: "no-job" }
@@ -148,8 +149,9 @@ export type Plan = {
  * Decide, for one departure, which guide's job each booking is. Pure: the same inputs give
  * the same plan. `releasable(guideId, row)` says whether a row may come off that guide's
  * sheet (sheet editable, row carries no attendance); without it nothing is released.
+ * `leaving(row)`: its booking has moved to another departure, so it takes no seat here.
  */
-export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], allSheets: PlanSheet[], opts: { releasable?: (guideId: string, row: SheetBooking) => boolean } = {}): Plan {
+export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], allSheets: PlanSheet[], opts: { releasable?: (guideId: string, row: SheetBooking) => boolean; leaving?: (row: SheetBooking) => boolean } = {}): Plan {
   const plan: Plan = { owner: new Map(), review: new Map(), frozen: new Map(), cancelHolder: new Map(), release: [] };
   const assignOf = new Map(assigns.map((a) => [a.guideId, a]));
   // A sheet whose guide is no longer on this departure is a leftover (a guide who cancelled
@@ -174,6 +176,7 @@ export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], al
   const doubleListed = new Set<string>();
   for (const s of sheets) for (const b of live) if (s.rows.filter((r) => refKeys(b).includes(rowKey(r))).length > 1) { doubleListed.add(b.id); }
 
+  const newcomers: { b: PlanBooking; g: string }[] = []; // waiting bookings with one job to join
   for (const b of live) {
     const ref = bookingRef(b.externalRef, b.confirmationCode) || "a booking";
     const toReview = (why: string, guides: string[], code: ReviewCode = "BOOKING_JOB_MATCH_REVIEW_REQUIRED") => {
@@ -228,7 +231,23 @@ export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], al
     const otherTags = live.filter((x) => x.tourId === b.tourId && x.assignedGuideId && x.assignedGuideId !== cands[0]);
     if (otherTags.length) { toReview("the departure is split between guides and this booking is tagged to none of them", [cands[0], ...otherTags.map((x) => x.assignedGuideId!)]); continue; }
     if (locked(cands[0])) continue;
+    if (b.status === "PENDING") { newcomers.push({ b, g: cands[0] }); continue; }
     plan.owner.set(b.id, cands[0]);
+  }
+  // A group fills by itself only up to the seat cap (owner, 24 Dec 2026). Counted beside it:
+  // the job's own bookings, and guests typed on its sheet with no booking of their own. A
+  // booking an operator gave to the guide is their decision and is not stopped here. The job
+  // is not in doubt, so it is not frozen; when a cancellation makes room, the sweep places it.
+  for (const g of new Set(newcomers.map((n) => n.g))) {
+    const joining = newcomers.filter((n) => n.g === g).map((n) => n.b);
+    const typed = (sheets.find((s) => s.guideId === g)?.rows ?? []).filter((r) => !opts.leaving?.(r) && (!rowKey(r) || !bookings.some((b) => refKeys(b).includes(rowKey(r)))));
+    const held = live.reduce((s, b) => s + (plan.owner.get(b.id) === g ? b.pax ?? 0 : 0), 0)
+      + guestsOf(typed);
+    const over = overRoom(held, joining);
+    for (const b of joining) {
+      if (!over.has(b)) plan.owner.set(b.id, g);
+      else plan.review.set(b.id, { why: `${g}'s group is full — these ${b.pax ?? 0} guests would take it over ${PAX_PER_GUIDE}`, guides: [], code: "GUIDE_GROUP_FULL_REVIEW_REQUIRED" });
+    }
   }
 
   for (const b of bookings.filter((x) => x.status === "CANCELLED")) {
@@ -494,7 +513,7 @@ async function reconcileInTx(tx: Tx, dep: Departure, opts: ReconcileOptions, att
   let frozenLate = new Map<string, string>();
   const frozenNow = (g: string) => plan.frozen.has(g) || frozenMoved.has(g) || frozenLate.has(g);
   for (let pass = 0; ; pass++) {
-    plan = planDeparture(assigns, bookings, sheets.map((s) => ({ guideId: s.guideId, rows: rowsOf(s) })), { releasable });
+    plan = planDeparture(assigns, bookings, sheets.map((s) => ({ guideId: s.guideId, rows: rowsOf(s) })), { releasable, leaving: (r) => moved.has(rowKey(r)) });
     frozenMoved = new Map();
     for (const s of sheets) for (const r of rowsOf(s)) {
       const to = moved.get(rowKey(r));
@@ -974,4 +993,25 @@ function outcomeFor(bookingId: string, r: DepartureResult): ReconcileOutcome {
   if (job.status === "blocked") return { kind: "blocked", why: job.why };
   if (job.status === "review" || job.status === "frozen") return { kind: "review-required", code: r.frozenBy.get(g) ?? "BOOKING_JOB_MATCH_REVIEW_REQUIRED", why: job.why.join("; ") };
   return { kind: "reconciled", guideId: g, changed: r.placed.has(bookingId) ? job.changed : job.changed.filter((c) => c !== "booking placed") };
+}
+
+/** Waiting bookings that cannot join by themselves because the guide's group is full, at these
+ *  departures — the same decision the reconciliation makes, for the inbox to show. */
+export async function groupFullAt(deps: Departure[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  if (!deps.length) return out;
+  const where = { OR: deps.map((d) => ({ date: d.date, slotIdx: d.slotIdx })) };
+  const [assigns, bookings, sheets] = await Promise.all([
+    prisma.assignment.findMany({ where, select: { guideId: true, tourId: true, date: true, slotIdx: true } }),
+    prisma.booking.findMany({ where: { ...where, status: { in: [...LIVE, "CANCELLED"] } }, select: { id: true, status: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, pax: true, date: true, slotIdx: true }, orderBy: { createdAt: "asc" } }),
+    prisma.jobSheet.findMany({ where, select: { guideId: true, bookings: true, date: true, slotIdx: true } }),
+  ]);
+  for (const d of deps) {
+    const here = (x: { date: string | null; slotIdx: number | null }) => x.date === d.date && x.slotIdx === d.slotIdx;
+    const jobs = assigns.filter(here), tours = jobs.map((a) => a.tourId);
+    const plan = planDeparture(jobs, bookings.filter(here).map((b) => ({ ...b, tourId: kinJobTourId(b.tourId, tours) ?? b.tourId })),
+      sheets.filter(here).map((s) => ({ guideId: s.guideId, rows: (s.bookings as unknown as SheetBooking[]) ?? [] })));
+    for (const [id, rv] of plan.review) if (rv.code === "GUIDE_GROUP_FULL_REVIEW_REQUIRED") out.add(id);
+  }
+  return out;
 }

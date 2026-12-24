@@ -211,7 +211,7 @@ export async function GET(req: NextRequest) {
   // them (plus any untagged).
   const allAtSlot = await prisma.booking.findMany({
     where: { date, slotIdx, status: { in: [...SHEET_BOOKING_STATUSES] } },
-    select: { customerName: true, externalRef: true, confirmationCode: true, pax: true, assignedGuideId: true, isPrivate: true, noShow: true, noShowPax: true, source: true, rateTitle: true, arrivedAt: true },
+    select: { customerName: true, externalRef: true, confirmationCode: true, pax: true, assignedGuideId: true, isPrivate: true, status: true, noShow: true, noShowPax: true, source: true, rateTitle: true, arrivedAt: true },
     orderBy: { createdAt: "asc" },
   });
   // When each booking was ticked "มาแล้ว" at the meeting point, by either reference

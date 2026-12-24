@@ -60,23 +60,25 @@ export async function POST(req: NextRequest) {
     if (reasons.length) return NextResponse.json({ error: "not-assignable", reasons, detail: reasons.join(" · ") }, { status: 409 });
     if (adding > PAX_PER_GUIDE) return NextResponse.json({ error: "over-cap", detail: `${adding} guests is over ${PAX_PER_GUIDE} for one guide — Split.` }, { status: 400 });
   }
-  const held = (await prisma.booking.aggregate({ where: { date, slotIdx, tourId, assignedGuideId: guideId, status: { in: LIVE } }, _sum: { pax: true } }))._sum.pax ?? 0;
-  if (held + adding > PAX_PER_GUIDE) {
-    return NextResponse.json({ error: "over-cap", detail: `${guideId} would have ${held + adding} guests — over ${PAX_PER_GUIDE}. Give them to another guide, or Split.` }, { status: 400 });
-  }
-
+  let held = (await prisma.booking.aggregate({ where: { date, slotIdx, tourId, assignedGuideId: guideId, status: { in: LIVE } }, _sum: { pax: true } }))._sum.pax ?? 0;
   // A private tour is alone on its job (lib/private-tour).
   if (crowdsPrivate(bookings)) return NextResponse.json({ error: "private-mix", detail: MIXED_REASON }, { status: 409 });
   if (onTour) {
     const [all, assigns, sheets] = await Promise.all([
-      prisma.booking.findMany({ where: { date, slotIdx, status: { in: LIVE } }, select: { id: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, status: true } }),
+      prisma.booking.findMany({ where: { date, slotIdx, status: { in: LIVE } }, select: { id: true, tourId: true, pax: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, status: true } }),
       prisma.assignment.findMany({ where: { date, slotIdx }, select: { guideId: true, tourId: true } }),
       prisma.jobSheet.findMany({ where: { date, slotIdx }, select: { guideId: true, bookings: true } }),
     ]);
     const owners = currentOwners(all, assigns, sheets);
+    // On a one-guide tour the guide's own guests are untagged: they hold seats all the same.
+    held = all.reduce((n, b) => n + (owners.get(b.id) === guideId ? b.pax ?? 0 : 0), 0);
     const locked = joinRefusal(all.filter((b) => owners.get(b.id) === guideId), bookings);
     if (locked) return NextResponse.json({ error: "private-mix", detail: locked }, { status: 409 });
   }
+  if (held + adding > PAX_PER_GUIDE) {
+    return NextResponse.json({ error: "over-cap", detail: `${guideId} would have ${held + adding} guests — over ${PAX_PER_GUIDE}. Give them to another guide, or Split.` }, { status: 400 });
+  }
+
   // The guests already here are tagged to their guide first: a second guide beside a guide
   // whose guests are untagged would leave those guests with nobody.
   await prisma.$transaction((tx) => pinSlotOwners(tx, date, slotIdx));

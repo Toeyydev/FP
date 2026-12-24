@@ -43,7 +43,7 @@ export async function GET(req: NextRequest) {
   // departure afterwards is invisible right up until the guide opens the sheet.
   const livePax = paxIndex(await prisma.booking.findMany({
     where: { date: { startsWith: month }, tourId: { not: null }, slotIdx: { not: null }, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } },
-    select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true },
+    select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true, status: true },
   }));
 
   const out: Record<string, Record<number, Record<number, Job>>> = {};

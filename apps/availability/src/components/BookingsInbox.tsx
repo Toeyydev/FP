@@ -22,6 +22,7 @@ type Booking = {
   /** A guide at the same time on ANOTHER tour — not this booking's guide (api/bookings). */
   otherTourGuide?: { guideId: string; guide: string; tourId: string } | null;
   /** Several guides run this tour and none has this booking yet: who, with their pax (api/bookings). */
+  groupFull?: boolean;
   needsGuide?: { guideId: string; guide: string; pax: number; isPrivate?: boolean }[] | null;
 };
 type Tour = { id: string; name: string; time: string };
@@ -498,7 +499,7 @@ export default function BookingsInbox() {
                             </div>
                             {shareGuides ? (
                               <div className="js-needs-guide" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-                                <span className="badge" title="Several guides run this tour and none has these bookings yet — give them to one to balance the groups" style={{ background: "#fdf3e7", color: "#b45309", fontSize: 12, fontWeight: 700 }}>⚠ Needs a guide{waiting[0].isPrivate ? " (ส่วนตัว)" : ""} — {shareGuides.length} guide{shareGuides.length === 1 ? "" : "s"} on this tour</span>
+                                <span className="badge" title={waiting[0].groupFull ? `These guests would take the group over ${CAP} — add another guide` : "Several guides run this tour and none has these bookings yet — give them to one to balance the groups"} style={{ background: "#fdf3e7", color: "#b45309", fontSize: 12, fontWeight: 700, whiteSpace: "normal" }}>⚠ {waiting[0].groupFull ? `กลุ่มเต็ม · Group full (max ${CAP}) — ` : ""}Needs a guide{waiting[0].isPrivate ? " (ส่วนตัว)" : ""} — {shareGuides.length} guide{shareGuides.length === 1 ? "" : "s"} on this tour</span>
                                 <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>Give to:</span>
                                 {shareGuides.map((g) => {
                                   const kind = !!g.isPrivate || !!waiting[0].isPrivate;
