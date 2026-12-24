@@ -14,7 +14,7 @@ import { slotAwareTourId } from "@/lib/bookings";
 import { MOVE_REASONS, bookingKeys, joinBlockers, moveBlockers, moveNote, reasonLabel, removeMovedRows, type MoveReason } from "@/lib/departure-move";
 import { paxIndex } from "@/lib/assigned-pax";
 import { PAX_PER_GUIDE } from "@/lib/capacity";
-import { MIXED_REASON, mixesPrivate } from "@/lib/private-tour";
+import { joinRefusal } from "@/lib/private-tour";
 import { guideSlotBookings } from "@/lib/sheet-bookings";
 import { removeGuideFromDeparture } from "@/lib/assignment-removal";
 
@@ -64,6 +64,8 @@ export async function GET(req: NextRequest) {
       guideId: a.guideId, guideName: users.find((u) => u.guideId === a.guideId)?.displayName ?? a.guideId,
       tourId: a.tourId, tourName: tours.find((t) => t.id === a.tourId)?.name ?? a.tourId,
       pax: live.for(a.tourId, date, slotIdx, a.guideId) ?? a.pax ?? 0,
+      // A private tour is locked: nobody can join it (lib/private-tour).
+      locked: guideSlotBookings(bookings.filter((b) => b.tourId === a.tourId), a.guideId).some((b) => b.isPrivate),
     })),
   });
 }
@@ -137,8 +139,9 @@ export async function POST(req: NextRequest) {
         peakDocumentNo: thereSheet?.peakSyncStatus === "VOIDED" ? null : thereSheet?.peakDocumentNo ?? null,
       } : null,
     }));
-    // รวมรอบ never puts join-in guests on a private tour, or private guests on a join-in one.
-    if (there && mixesPrivate([...chosen.flatMap((c) => (c.booking ? [c.booking] : [])), ...guideSlotBookings(thereBookings.filter((b) => b.tourId === there.tourId), d.join.guideId)])) reasons.push(MIXED_REASON);
+    // รวมรอบ never puts anybody on a private tour, or a private booking on another job.
+    const locked = there && joinRefusal(guideSlotBookings(thereBookings.filter((b) => b.tourId === there.tourId), d.join.guideId), chosen.flatMap((c) => (c.booking ? [c.booking] : [])));
+    if (locked) reasons.push(locked);
     // Tag the guests to that guide only where the departure is already split between guides.
     // On a one-guide departure every booking is that guide's untagged; one tagged booking
     // there made it read as split, and the guide's own guests vanished from their job (27 Oct 2026).
@@ -153,7 +156,11 @@ export async function POST(req: NextRequest) {
   if (d.guideId && destTourId && d.keepGuide && !join && !reasons.length) {
     const there = await prisma.assignment.findUnique({ where: { guideId_date_slotIdx: { guideId: d.guideId, ...d.to } }, select: { tourId: true } });
     if (there && there.tourId !== destTourId) reasons.push(`${d.guideId} already runs another tour at that time`);
-    else if (!there) { reasons.push(...(await directAssignBlockers({ guideId: d.guideId, ...d.to, tourId: destTourId }))); assignGuide = true; }
+    else if (there) {
+      const thereNow = await prisma.booking.findMany({ where: { ...d.to, tourId: there.tourId, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { assignedGuideId: true, isPrivate: true } });
+      const locked = joinRefusal(guideSlotBookings(thereNow, d.guideId), chosen.flatMap((c) => (c.booking ? [c.booking] : [])));
+      if (locked) reasons.push(locked);
+    } else { reasons.push(...(await directAssignBlockers({ guideId: d.guideId, ...d.to, tourId: destTourId }))); assignGuide = true; }
   }
   if (reasons.length) return NextResponse.json({ error: "not-movable", reasons }, { status: 409 });
 

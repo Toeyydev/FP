@@ -9,15 +9,27 @@
 /** Said wherever an action would put private and join-in guests on one guide. */
 export const MIXED_REASON = "Private and join-in guests cannot share one guide — give the private guests their own · ทัวร์ส่วนตัวกับ Joint group ต้องแยกไกด์";
 
+/** Said when something would put another booking on a private tour's job. */
+export const LOCKED_REASON = "This is a private tour — it is locked, no other booking can join it. Give the booking another guide · งานส่วนตัวล็อกแล้ว booking อื่นเข้าไม่ได้";
+
+type Kind = { isPrivate?: boolean | null };
 /** Would these guests, on one guide, mix a private tour with a join-in group? */
-export const mixesPrivate = (bookings: { isPrivate?: boolean | null }[]): boolean =>
+export const mixesPrivate = (bookings: Kind[]): boolean =>
   bookings.some((b) => b.isPrivate) && bookings.some((b) => !b.isPrivate);
+
+/** A private booking is alone on its job (owner, 24 Dec 2026): not even another private one. */
+export const crowdsPrivate = (bookings: Kind[]): boolean => bookings.length > 1 && bookings.some((b) => b.isPrivate);
+
+/** Why these bookings cannot join a guide's job, or null when they can. A private job takes
+ *  nobody, and a private booking joins nobody. */
+export const joinRefusal = (there: Kind[], coming: Kind[]): string | null =>
+  !there.length || !coming.length ? null : there.some((b) => b.isPrivate) ? LOCKED_REASON : coming.some((b) => b.isPrivate) ? MIXED_REASON : null;
 
 /** Words in the booking that suggest a private tour. A suggestion to the operator only. */
 export const looksPrivate = (...texts: (string | null | undefined)[]): boolean =>
   texts.some((t) => /\bprivate\b(?!\s+(?:guide|driver|car|van))|ส่วนตัว/i.test(t ?? ""));
 
-type OwnerBooking = { id: string; tourId: string | null; assignedGuideId: string | null; externalRef: string | null; confirmationCode: string | null; status: string };
+type OwnerBooking = { isPrivate?: boolean | null; id: string; tourId: string | null; assignedGuideId: string | null; externalRef: string | null; confirmationCode: string | null; status: string };
 const norm = (s?: string | null) => (s ?? "").trim().toLowerCase();
 
 /**
@@ -36,6 +48,8 @@ export function currentOwners(bookings: OwnerBooking[], assigns: { guideId: stri
     if (holders.length === 1) { out.set(b.id, holders[0].guideId); continue; }
     if (holders.length > 1 || b.status === "PENDING") continue;
     const running = assigns.filter((a) => a.tourId === b.tourId);
+    // On no sheet and untagged beside a private tour: nobody's, never the private guide's.
+    if (crowdsPrivate(bookings.filter((x) => x.id === b.id || x.tourId === b.tourId))) continue;
     if (running.length === 1) out.set(b.id, running[0].guideId);
   }
   return out;
@@ -47,7 +61,7 @@ export type SeparateFacts = {
   notTheirs: string[];
   started: boolean; sameGuide: boolean;
   /** Guests staying with this guide, and moving to the other one — with who is there already. */
-  staying: { isPrivate: boolean }[]; joining: { isPrivate: boolean }[];
+  staying: { isPrivate: boolean }[]; joining: { isPrivate: boolean }[]; there: { isPrivate: boolean }[];
   joiningPax: number; maxPax: number;
   from: { name: string; approved: boolean; paid: boolean; peakDocumentNo: string | null };
   /** The other guide's job at this time, when they already have one. */
@@ -63,7 +77,8 @@ export function separateBlockers(f: SeparateFacts): string[] {
   if (f.started) r.push("This tour has started — use Hand over instead");
   if (f.sameGuide) r.push("Choose a different guide");
   if (f.refs.length && !f.staying.length) r.push(`${f.from.name} would have no guests left — change the guide instead (Return to operator)`);
-  if (mixesPrivate(f.joining)) r.push(MIXED_REASON);
+  const locked = joinRefusal(f.there, f.joining);
+  if (locked) r.push(locked);
   if (f.joiningPax > f.maxPax) r.push(`${f.joiningPax} guests is over ${f.maxPax} for one guide`);
   for (const j of [f.from, f.to]) {
     if (!j) continue;

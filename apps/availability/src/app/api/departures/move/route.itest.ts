@@ -158,7 +158,7 @@ describe("รวมรอบ — joining another guide's tour (14:00 guest onto 
     await job(DAY, 3);
     await otherJob(5);
     const r = await GET(new NextRequest(`http://test.local/api/departures/move?date=${DAY}&slotIdx=2`));
-    expect(await r.json()).toEqual({ departures: [{ guideId: G2, guideName: "Fah Example", tourId: "T-901", tourName: "Palace & Temples Example", pax: 5 }] });
+    expect(await r.json()).toEqual({ departures: [{ guideId: G2, guideName: "Fah Example", tourId: "T-901", tourName: "Palace & Temples Example", pax: 5, locked: false }] });
   });
 
   it("puts the guests on that guide's tour and sheet, and takes the emptied job off its guide", async () => {

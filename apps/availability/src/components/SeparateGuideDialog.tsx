@@ -96,7 +96,7 @@ export default function SeparateGuideDialog({ guideId, guideName, date, slotIdx,
             <div>
               <label className="fl">กลุ่มที่แยกออกไปเป็น</label>
               <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
-                <label className="js-separate-row"><input type="radio" name="sep-kind" style={{ width: "auto" }} checked={isPrivate} onChange={() => setIsPrivate(true)} />ส่วนตัว (Private)</label>
+                <label className="js-separate-row"><input type="radio" name="sep-kind" style={{ width: "auto" }} checked={isPrivate} onChange={() => { setIsPrivate(true); if (target) setTo(""); }} />ส่วนตัว (Private)</label>
                 <label className="js-separate-row"><input type="radio" name="sep-kind" style={{ width: "auto" }} checked={!isPrivate} onChange={() => setIsPrivate(false)} />Joint group</label>
               </div>
             </div>
@@ -104,7 +104,7 @@ export default function SeparateGuideDialog({ guideId, guideName, date, slotIdx,
               <label className="fl" htmlFor="sep-guide">ไกด์ของกลุ่มนี้</label>
               <select id="sep-guide" value={to} onChange={(e) => setTo(e.target.value)}>
                 <option value="">{free === null ? "กำลังโหลด…" : "เลือกไกด์"}</option>
-                {others.length > 0 && <optgroup label="มีงานรอบนี้อยู่แล้ว">{others.map((g) => <option key={g.guideId} value={g.guideId}>{g.guideId} · {g.name} ({g.pax} pax{g.kind === "private" ? ", ส่วนตัว" : ""})</option>)}</optgroup>}
+                {others.length > 0 && <optgroup label="มีงานรอบนี้อยู่แล้ว">{others.map((g) => <option key={g.guideId} value={g.guideId} disabled={isPrivate || g.kind === "private" || g.kind === "mixed"}>{g.guideId} · {g.name} ({g.pax} pax{g.kind === "private" ? ", ส่วนตัว" : ""})</option>)}</optgroup>}
                 {free && free.length > 0 && <optgroup label="ว่างรอบนี้">{free.map((g) => <option key={g.guideId} value={g.guideId}>{g.guideId} · {g.displayName}</option>)}</optgroup>}
               </select>
               {free?.length === 0 && <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>ไม่มีไกด์ว่างในรอบนี้</div>}

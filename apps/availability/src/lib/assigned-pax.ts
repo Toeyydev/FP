@@ -31,8 +31,9 @@ export function paxIndex(bookings: PaxBooking[]) {
     if (!e) { e = { total: 0, free: 0, byGuide: new Map(), privateTag: false }; inst.set(k, e); }
     const n = b.pax ?? 0;
     e.total += n;
+    if (b.isPrivate) e.privateTag = true;
     const g = b.assignedGuideId;
-    if (g) { e.byGuide.set(g, (e.byGuide.get(g) ?? 0) + n); if (b.isPrivate) e.privateTag = true; }
+    if (g) { e.byGuide.set(g, (e.byGuide.get(g) ?? 0) + n); }
     else e.free += n;
   }
   return {

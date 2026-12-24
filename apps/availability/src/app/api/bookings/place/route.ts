@@ -9,7 +9,7 @@ import { handoverLock } from "@/lib/tour-handover-server";
 import { reconcileDeparture } from "@/lib/booking-reconcile";
 import { pushTourToCalendars } from "@/lib/tour-calendar-sync";
 import { tourStartMs } from "@/lib/no-show-count";
-import { MIXED_REASON, currentOwners, mixesPrivate } from "@/lib/private-tour";
+import { MIXED_REASON, crowdsPrivate, currentOwners, joinRefusal } from "@/lib/private-tour";
 import { pinSlotOwners } from "@/lib/slot-owners";
 import { directAssign, directAssignBlockers } from "@/lib/direct-assign";
 
@@ -65,7 +65,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "over-cap", detail: `${guideId} would have ${held + adding} guests — over ${PAX_PER_GUIDE}. Give them to another guide, or Split.` }, { status: 400 });
   }
 
-  // A private tour and a join-in group never share a guide (lib/private-tour).
+  // A private tour is alone on its job (lib/private-tour).
+  if (crowdsPrivate(bookings)) return NextResponse.json({ error: "private-mix", detail: MIXED_REASON }, { status: 409 });
   if (onTour) {
     const [all, assigns, sheets] = await Promise.all([
       prisma.booking.findMany({ where: { date, slotIdx, status: { in: LIVE } }, select: { id: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, status: true } }),
@@ -73,8 +74,9 @@ export async function POST(req: NextRequest) {
       prisma.jobSheet.findMany({ where: { date, slotIdx }, select: { guideId: true, bookings: true } }),
     ]);
     const owners = currentOwners(all, assigns, sheets);
-    if (mixesPrivate([...bookings, ...all.filter((b) => owners.get(b.id) === guideId)])) return NextResponse.json({ error: "private-mix", detail: MIXED_REASON }, { status: 409 });
-  } else if (mixesPrivate(bookings)) return NextResponse.json({ error: "private-mix", detail: MIXED_REASON }, { status: 409 });
+    const locked = joinRefusal(all.filter((b) => owners.get(b.id) === guideId), bookings);
+    if (locked) return NextResponse.json({ error: "private-mix", detail: locked }, { status: 409 });
+  }
   // The guests already here are tagged to their guide first: a second guide beside a guide
   // whose guests are untagged would leave those guests with nobody.
   await prisma.$transaction((tx) => pinSlotOwners(tx, date, slotIdx));
