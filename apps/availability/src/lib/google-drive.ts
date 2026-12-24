@@ -97,6 +97,16 @@ async function shareFolderWith(token: string, folderId: string): Promise<void> {
   }
 }
 
+async function findFolder(token: string, name: string, parentId: string | undefined, drive: string | undefined): Promise<string | null> {
+  const safe = name.replace(/'/g, "\\'");
+  const q = [`name = '${safe}'`, "mimeType = 'application/vnd.google-apps.folder'", "trashed = false"];
+  if (parentId) q.push(`'${parentId}' in parents`);
+  const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q.join(" and "))}&fields=files(id)${searchScope(drive)}`;
+  const r = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  const j = (await r.json().catch(() => ({}))) as { files?: { id?: string }[] };
+  return j.files?.[0]?.id ?? null;
+}
+
 // Find a folder this app created (drive.file scope) by name under an optional
 // parent, creating it if missing. Top-level company folders are shared with the
 // accounting account(s) so they can see all job sheets + e-slips.
@@ -104,14 +114,9 @@ async function findOrCreateFolder(token: string, name: string, parentId: string 
   const topLevel = !parentId;
   // A top-level company folder sits at the root of the shared drive (whose id is its own root).
   parentId = parentId || drive || undefined;
-  const safe = name.replace(/'/g, "\\'");
-  const q = [`name = '${safe}'`, "mimeType = 'application/vnd.google-apps.folder'", "trashed = false"];
-  if (parentId) q.push(`'${parentId}' in parents`);
-  const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q.join(" and "))}&fields=files(id)${searchScope(drive)}`;
-  const r = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
-  const j = (await r.json().catch(() => ({}))) as { files?: { id?: string }[] };
+  const found = await findFolder(token, name, parentId, drive);
   let id: string;
-  if (j.files?.[0]?.id) id = j.files[0].id;
+  if (found) id = found;
   else {
     const cr = await fetch(`https://www.googleapis.com/drive/v3/files?fields=id&${ALL_DRIVES}`, {
       method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -253,4 +258,77 @@ export async function downloadDriveFile(refreshToken: string, link: string): Pro
   if (!r?.ok) return null;
   const buf = Buffer.from(await r.arrayBuffer());
   return { base64: buf.toString("base64"), mime: m.mimeType || "application/octet-stream", name: m.name || id };
+}
+
+// ── Filing documents that are already in Drive (lib/drive-organize) ─────────────────────
+
+/** Where a file is: the company shared drive, the connected account's My Drive, or anywhere else. */
+export type DrivePlace = "shared" | "my" | "other";
+export type FiledDoc = { id: string; name: string; parents: string[]; trashed: boolean; place: DrivePlace };
+export type DriveFiler = {
+  /** Null when Drive has no such file for this app. */
+  get(id: string): Promise<FiledDoc | null>;
+  /** The folder at this path; null when it is missing and `create` is false. */
+  folder(path: string[], place: "shared" | "my", create: boolean): Promise<string | null>;
+  /** The files (not folders) directly in a folder. */
+  list(folderId: string): Promise<{ id: string; name: string; modifiedTime?: string }[]>;
+  /** Same file, same id and link — only its folder changes. */
+  move(id: string, from: string[], to: string): Promise<void>;
+  copy(id: string, name: string, to: string): Promise<string>;
+};
+
+export function googleDriveFiler(refreshToken: string): DriveFiler {
+  const api = "https://www.googleapis.com/drive/v3/files";
+  const call = async (url: string, init: { method?: string; body?: string } = {}) => {
+    const token = await googleAccessToken(refreshToken);
+    if (!token) throw new Error("drive-auth: could not refresh Google token (reconnect needed)");
+    return fetch(url, { ...init, headers: { authorization: `Bearer ${token}`, ...(init.body ? { "content-type": "application/json" } : {}) } });
+  };
+  const driveOf = (place: "shared" | "my") => (place === "shared" ? SHARED_DRIVE_ID : undefined);
+  return {
+    async get(id) {
+      const r = await call(`${api}/${encodeURIComponent(id)}?fields=id,name,parents,trashed,driveId&${ALL_DRIVES}`);
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error(`drive-read ${r.status}`);
+      const j = (await r.json()) as { id: string; name?: string; parents?: string[]; trashed?: boolean; driveId?: string };
+      const place: DrivePlace = !j.driveId ? "my" : SHARED_DRIVE_ID && j.driveId === SHARED_DRIVE_ID ? "shared" : "other";
+      return { id: j.id, name: j.name ?? "", parents: j.parents ?? [], trashed: !!j.trashed, place };
+    },
+    async folder(path, place, create) {
+      const token = await googleAccessToken(refreshToken);
+      if (!token) throw new Error("drive-auth: could not refresh Google token (reconnect needed)");
+      const drive = driveOf(place);
+      if (place === "shared" && !drive) return null;
+      let parent: string | undefined;
+      for (const seg of path) {
+        const found = await findFolder(token, seg, parent || drive, drive);
+        if (!found && !create) return null;
+        parent = found ?? await findOrCreateFolder(token, seg, parent, drive);
+      }
+      return parent ?? null;
+    },
+    async list(folderId) {
+      const out: { id: string; name: string; modifiedTime?: string }[] = [];
+      let page = "";
+      do {
+        const q = `'${folderId}' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false`;
+        const r = await call(`${api}?q=${encodeURIComponent(q)}&pageSize=1000&fields=nextPageToken,files(id,name,modifiedTime)&includeItemsFromAllDrives=true&${ALL_DRIVES}${page ? `&pageToken=${encodeURIComponent(page)}` : ""}`);
+        if (!r.ok) throw new Error(`drive-list ${r.status}`);
+        const j = (await r.json()) as { files?: { id: string; name: string; modifiedTime?: string }[]; nextPageToken?: string };
+        out.push(...(j.files ?? []));
+        page = j.nextPageToken ?? "";
+      } while (page);
+      return out;
+    },
+    async move(id, from, to) {
+      const r = await call(`${api}/${encodeURIComponent(id)}?addParents=${encodeURIComponent(to)}&removeParents=${encodeURIComponent(from.join(","))}&fields=id&${ALL_DRIVES}`, { method: "PATCH", body: "{}" });
+      if (!r.ok) throw new Error(`drive-move ${r.status}`);
+    },
+    async copy(id, name, to) {
+      const r = await call(`${api}/${encodeURIComponent(id)}/copy?fields=id&${ALL_DRIVES}`, { method: "POST", body: JSON.stringify({ name, parents: [to] }) });
+      const j = (await r.json().catch(() => ({}))) as { id?: string };
+      if (!r.ok || !j.id) throw new Error(`drive-copy ${r.status}`);
+      return j.id;
+    },
+  };
 }
