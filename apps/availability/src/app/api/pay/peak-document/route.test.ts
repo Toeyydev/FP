@@ -326,7 +326,7 @@ describe("stage 2 — POST /api/pay/peak-document/pay records the payment agains
     expect(payOf(OTHER)).toBeUndefined();
     expect(db.docs).toHaveLength(1);
     expect(db.docs[0]).toMatchObject({ status: "PAID", paymentDate: "2030-05-13", paymentMethodId: "pm-test", slipUrl: "https://drive.example/slip-1", attachmentStatus: "ATTACHED" });
-    expect(drive.save).toHaveBeenCalledTimes(1);
+    expect(drive.save).toHaveBeenCalledTimes(1 + 3); // the slip on record, and a copy in each job's folder
     expect(peak.attach).toHaveBeenCalledTimes(1);
     expect(peak.attach.mock.calls[0][0]).toMatchObject({ transactionId: "peak-doc-42", transactionCode: "EXP-TEST-0042" });
     expect(sendPaymentNotice).toHaveBeenCalledTimes(1);
@@ -880,7 +880,8 @@ describe("no transfer without a document, and no document settled without eviden
   it("files the slip under the job, the document, the payment, the guide, the amount and the bank reference", async () => {
     await create([J1, J2, J3]);
     await payDoc();
-    expect(drive.save).toHaveBeenCalledTimes(1);
+    expect(drive.save).toHaveBeenCalledTimes(1 + 3);
+    expect(drive.save.mock.calls[1][0]).toMatchObject({ name: drive.save.mock.calls[0][0].name, folderPath: ["Folkpaths Job Sheets", "2030", "05 May", "FOLK-BKK-20300506-01"] });
     expect(drive.save.mock.calls[0][0]).toMatchObject({
       name: "FOLK-BKK-20300506-01-PLUS2_EXP-TEST-0042_FOLK-PAY-203005-01_G-TEST_4169.00_KB203005131234.png",
       folderPath: ["Folkpaths E-slips", "2030", "05 May"],

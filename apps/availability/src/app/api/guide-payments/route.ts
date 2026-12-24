@@ -1,4 +1,5 @@
 import { driveMonth } from "@/lib/drive-month";
+import { copyPaySlipToJobFolders, type PaySlipFile } from "@/lib/job-folder";
 import { isHistoricalPayment } from "@/lib/payments-v2/rules";
 import { evidenceName } from "@/lib/evidence-name";
 import { accountingWriteRefusal } from "@/lib/advances/write-guard";
@@ -106,6 +107,7 @@ export async function POST(req: NextRequest) {
   const guideName = guide?.fullName || guide?.displayName || body.guideId;
   // Named after the transfer and the jobs it pays — never after another job's EXP. A
   // supplemental payment has no job of its own to be named after.
+  const filed: { refreshToken: string; file: PaySlipFile }[] = [];
   async function fileSlip(f: Upload, date: string, label: string): Promise<{ ok: true; slip: NonNullable<RecordPaymentInput["slip"]> } | { ok: false; res: NextResponse }> {
     const refreshToken = await folkpathsDriveToken(actor.actorId ?? undefined);
     if (!refreshToken) return { ok: false, res: NextResponse.json({ error: "not-connected", reasons: ["Connect the Folkpaths Google account first"] }, { status: 400 }) };
@@ -122,6 +124,7 @@ export async function POST(req: NextRequest) {
     } catch (e) {
       return { ok: false, res: NextResponse.json({ error: "drive-failed", reasons: [(e as Error).message.slice(0, 200)] }, { status: 502 }) };
     }
+    filed.push({ refreshToken, file: { name, base64: bytes.toString("base64"), mimeType: mime } });
     // One slip, one evidence row: the same file recorded twice is the same evidence.
     const prior = await prisma.paymentEvidence.findFirst({ where: { OR: [{ googleDriveFileId: fileId }, { fileHash }] }, select: { id: true } });
     const evidence = prior ?? await prisma.paymentEvidence.create({
@@ -152,6 +155,10 @@ export async function POST(req: NextRequest) {
 
   const result = await recordPayment(prisma, { ...body, source: "MANUAL", slip, transfers: parts.length ? transfersFor(partSlips) : undefined, actor });
   if (!result.ok) return NextResponse.json({ error: result.code === "conflict" ? "conflict" : "not-recordable", reasons: result.reasons, reconciliation: result.reconciliation ?? null }, { status: 409 });
+
+  // Recorded: each job this pays gets a copy of the slip in its own folder, in the background.
+  const paidJobs = result.payment.jobs.map((j) => ({ ref: j.jobNo, date: j.date }));
+  void (async () => { for (const s of filed) await copyPaySlipToJobFolders({ ...s, jobs: paidJobs }); })();
 
   const noticeSlip = slip ?? [...partSlips].reverse().find((x) => !!x) ?? null;
   // Tell the guide their money is on the way — best effort, never blocks the record. Not for

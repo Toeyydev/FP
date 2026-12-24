@@ -1,4 +1,4 @@
-import { driveMonth } from "@/lib/drive-month";
+import { jobFolderPath, jobSheetFolder } from "@/lib/job-folder";
 import { prisma } from "@/lib/db";
 import { SLOT_TIMES } from "@/lib/slots";
 import { googleDriveEnabled, folkpathsDriveToken, saveHtmlToDrive } from "@/lib/google-drive";
@@ -13,7 +13,7 @@ import { jobTourNameFor } from "@/lib/private-job";
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 
 // Render the saved job sheet and store it in the shared Folkpaths Drive under
-// "Folkpaths Job Sheets / YYYY-MM". Uses the company Drive account (no operator
+// "Folkpaths Job Sheets / <month> / <Job No.>". Uses the company Drive account (no operator
 // session needed — resolved via FOLKPATHS_DRIVE_EMAIL). Best-effort: returns the
 // link or null, never throws — a Drive hiccup must not break the caller.
 export async function saveJobSheetToDrive(guideId: string, date: string, slotIdx: number): Promise<string | null> {
@@ -41,7 +41,6 @@ export async function saveJobSheetToDrive(guideId: string, date: string, slotIdx
     const ref = sheet.ref || `FOLK-BKK-${date.replace(/-/g, "")}`;
     const guideName = u?.fullName || u?.displayName || guideId;
     const time = SLOT_TIMES[slotIdx] ?? tour?.time ?? "";
-    const monthFolder = driveMonth(date);
     const updated = sheet.updatedAt ? new Date(sheet.updatedAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" }) : "";
 
     const bookingRows = bookings.map((b) => {
@@ -123,7 +122,7 @@ ${advanceHtml}
       ${approvalBlock}
     </body></html>`;
 
-    const { link } = await saveHtmlToDrive({ refreshToken, name: jobSheetDriveName({ ref, guideName, date, guideId, slotIdx }), html, folderPath: ["Folkpaths Job Sheets", ...monthFolder] });
+    const { link } = await saveHtmlToDrive({ refreshToken, name: jobSheetDriveName({ ref, guideName, date, guideId, slotIdx }), html, folderPath: jobSheetFolder({ ref: sheet.ref, date }), clearParentCopy: !!jobFolderPath({ ref: sheet.ref, date }) });
     return link;
   } catch {
     return null;

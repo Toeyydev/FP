@@ -2,6 +2,7 @@
 // the database, and supplies the side effects lib/peak-payment-document orders — for
 // stage 1 (create the PEAK expense document) and stage 2 (record its payment).
 import { driveMonth } from "@/lib/drive-month";
+import { copyPaySlipToJobFolders } from "@/lib/job-folder";
 import { bankTxPrecheck, bankTxRefusal } from "@/lib/bank-transactions";
 import { isHistoricalPayment } from "@/lib/payments-v2/rules";
 import { Prisma } from "@prisma/client";
@@ -731,6 +732,11 @@ export function prismaPayDeps(opts: {
     async recordPaid({ paymentRef, slipLink }) {
       const current = await prisma.guidePaymentDocument.findUnique({ where: { paymentRef }, select: { paymentDate: true } });
       await markDocumentPaid({ paymentRef, documentNo: docNo, documentId: doc.peakDocumentId, slipLink: slipLink || null, bankRef: bankRefNormalized, slipAmount: opts.slipAmount, verified: opts.verified, paymentDate: current?.paymentDate ?? bangkokToday(), actor, alreadyPaid: !!doc.alreadyPaid });
+      // Paid in PEAK and on record: each job on the document gets a copy of the slip in its own folder.
+      if (file && refreshToken) {
+        const name = slipFileName({ jobNos: jobs.map((j) => j.ref), documentNo: docNo, paymentRef: doc.paymentRef, guideId: doc.guideId, net: Number(doc.total) || 0, bankRef, ext });
+        void copyPaySlipToJobFolders({ refreshToken, file: { name, base64: file.base64, mimeType: file.mime }, jobs });
+      }
     },
 
     async notePeakPaid({ paymentRef }) {

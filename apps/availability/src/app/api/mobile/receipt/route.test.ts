@@ -53,6 +53,7 @@ describe("POST /api/mobile/receipt", () => {
     await post(form(good), token);
     const [o] = upload.mock.calls[0];
     expect(o.folder).toBe("Receipts");
+    expect(o.folderPath).toEqual(["Folkpaths Job Sheets", "2026-09 September", "FOLK-BKK-20260920-01"]);
     expect(o.date).toBe("2026-09-20");
     expect(o.name("jpg")).toBe("FOLK-BKK-20260920-01 — guide receipt G2 Grand Palace — G-001 — 2026-09-20 — slot 2.jpg");
   });

@@ -129,12 +129,13 @@ async function findOrCreateFolder(token: string, name: string, parentId: string 
 
 // Upload HTML, converting it to a native Google Doc, into the nested folderPath
 // of the connected account's Drive. Returns the file id + a shareable link.
-export async function saveHtmlToDrive(opts: { refreshToken: string; name: string; html: string; folderPath: string[] }): Promise<{ id: string; link: string }> {
+export async function saveHtmlToDrive(opts: { refreshToken: string; name: string; html: string; folderPath: string[]; clearParentCopy?: boolean }): Promise<{ id: string; link: string }> {
   const token = await googleAccessToken(opts.refreshToken);
   if (!token) throw new Error("drive-auth: could not refresh Google token (reconnect needed)");
   let parent: string | undefined;
+  let above: string | undefined;
   const drive = sharedDriveFor(opts.folderPath);
-  for (const seg of opts.folderPath) parent = await findOrCreateFolder(token, seg, parent, drive);
+  for (const seg of opts.folderPath) { above = parent; parent = await findOrCreateFolder(token, seg, parent, drive); }
   // Resave should replace, not pile up: trash any existing same-named copies first.
   for (const d of await findFilesInFolder(token, opts.name, parent, drive)) await trashFile(token, d);
   const meta = { name: opts.name, mimeType: "application/vnd.google-apps.document", parents: parent ? [parent] : undefined };
@@ -147,6 +148,7 @@ export async function saveHtmlToDrive(opts: { refreshToken: string; name: string
   });
   const j = (await r.json().catch(() => ({}))) as { id?: string; webViewLink?: string };
   if (!r.ok || !j.id) throw new Error(`drive-upload ${r.status}: ${JSON.stringify(j).slice(0, 160)}`);
+  if (opts.clearParentCopy) await trashParentCopies(token, opts.name, above, drive);
   return { id: j.id, link: j.webViewLink ?? `https://docs.google.com/document/d/${j.id}/edit` };
 }
 
@@ -171,12 +173,21 @@ async function trashFile(token: string, id: string): Promise<void> {
   }).catch(() => {});
 }
 
-export async function saveBufferToDrive(opts: { refreshToken: string; name: string; base64: string; mimeType: string; folderPath: string[] }): Promise<{ id: string; link: string; folderId?: string | null }> {
+// `clearParentCopy`: a document that used to be filed one folder up (job sheets, in the month
+// folder until 2026-12-25). Once the new copy is safely saved, the old same-named one goes to
+// the Drive bin, so a job never shows two versions of its sheet. Best-effort.
+async function trashParentCopies(token: string, name: string, folderId: string | undefined, drive: string | undefined): Promise<void> {
+  if (!folderId) return;
+  try { for (const id of await findFilesInFolder(token, name, folderId, drive)) await trashFile(token, id); } catch { /* the saved copy stands */ }
+}
+
+export async function saveBufferToDrive(opts: { refreshToken: string; name: string; base64: string; mimeType: string; folderPath: string[]; clearParentCopy?: boolean }): Promise<{ id: string; link: string; folderId?: string | null }> {
   const token = await googleAccessToken(opts.refreshToken);
   if (!token) throw new Error("drive-auth: could not refresh Google token (reconnect needed)");
   let parent: string | undefined;
+  let above: string | undefined;
   const drive = sharedDriveFor(opts.folderPath);
-  for (const seg of opts.folderPath) parent = await findOrCreateFolder(token, seg, parent, drive);
+  for (const seg of opts.folderPath) { above = parent; parent = await findOrCreateFolder(token, seg, parent, drive); }
 
   // Replace mode: if same-named file(s) already exist in this folder, update the
   // newest in place (no duplicate, same link) and trash any older duplicates so a
@@ -189,6 +200,7 @@ export async function saveBufferToDrive(opts: { refreshToken: string; name: stri
       method: "PATCH", headers: { authorization: `Bearer ${token}`, "content-type": opts.mimeType }, body: Buffer.from(opts.base64, "base64"),
     });
     const uj = (await ur.json().catch(() => ({}))) as { id?: string; webViewLink?: string };
+    if (ur.ok && uj.id && opts.clearParentCopy) await trashParentCopies(token, opts.name, above, drive);
     if (ur.ok && uj.id) return { id: uj.id, link: uj.webViewLink ?? `https://drive.google.com/file/d/${uj.id}/view`, folderId: parent ?? null };
     // if the update failed, fall through and create a fresh file
   }
@@ -205,6 +217,7 @@ export async function saveBufferToDrive(opts: { refreshToken: string; name: stri
   // is `unknown`, and the file only escaped that because nothing there imported it.
   const j = (await r.json().catch(() => ({}))) as { id?: string; webViewLink?: string };
   if (!r.ok || !j.id) throw new Error(`drive-upload ${r.status}: ${JSON.stringify(j).slice(0, 160)}`);
+  if (opts.clearParentCopy) await trashParentCopies(token, opts.name, above, drive);
   return { id: j.id, link: j.webViewLink ?? `https://drive.google.com/file/d/${j.id}/view`, folderId: parent ?? null };
 }
 

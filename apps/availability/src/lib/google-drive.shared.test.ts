@@ -47,6 +47,34 @@ describe("saving into the company Shared Drive", () => {
   });
 });
 
+describe("a document that moved from the month folder into its job's folder", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.resetModules(); });
+
+  async function run(uploadOk: boolean) {
+    const trashed: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      const u = decodeURIComponent(url);
+      if (u.includes("/files?q=")) {
+        if (u.includes("name = 'month'")) return new Response(JSON.stringify({ files: [{ id: "MONTH" }] }));
+        if (u.includes("name = 'J-1'")) return new Response(JSON.stringify({ files: [{ id: "JOB" }] }));
+        return new Response(JSON.stringify({ files: u.includes("'MONTH' in parents") ? [{ id: "old-copy" }] : [] }));
+      }
+      if (init?.method === "PATCH") { trashed.push(url.match(/files\/([^?]+)/)![1]); return new Response("{}"); }
+      return uploadOk ? new Response(JSON.stringify({ id: "new", webViewLink: "l" })) : new Response("{}", { status: 500 });
+    }));
+    const { saveHtmlToDrive } = await import("@/lib/google-drive");
+    const r = await saveHtmlToDrive({ refreshToken: "r", name: "sheet", html: "x", folderPath: ["month", "J-1"], clearParentCopy: true }).catch(() => null);
+    return { r, trashed };
+  }
+
+  it("bins the old copy once the new one is saved", async () => {
+    expect(await run(true)).toEqual({ r: { id: "new", link: "l" }, trashed: ["old-copy"] });
+  });
+  it("keeps the old copy when the new one could not be saved", async () => {
+    expect(await run(false)).toEqual({ r: null, trashed: [] });
+  });
+});
+
 describe("switching over from a month (FOLKPATHS_SHARED_DRIVE_FROM)", () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
   async function load(from: string) {

@@ -1,4 +1,5 @@
 import { driveMonth } from "@/lib/drive-month";
+import { copyPaySlipToJobFolders, type PaySlipFile } from "@/lib/job-folder";
 import { NextRequest, NextResponse } from "next/server";
 import { evidenceName } from "@/lib/evidence-name";
 import crypto from "crypto";
@@ -82,6 +83,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!refreshToken) return NextResponse.json({ error: "not-connected", reasons: ["Connect the Folkpaths Google account first"] }, { status: 400 });
   const slips: MissingTransferInput["added"][number]["slip"][] = [];
   const bytesOf: { base64: string; mime: string }[] = [];
+  const filed: PaySlipFile[] = [];
   for (const [i, f] of files.entries()) {
     const date = b.added[i].date;
     const mime = f!.type || "image/jpeg";
@@ -106,11 +108,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       select: { id: true },
     });
     slips.push({ url: link, evidenceId: evidence.id, uploadedAt: new Date(), uploadedById: actor.actorId });
+    filed.push({ name, base64: bytes.toString("base64"), mimeType: mime });
     bytesOf.push({ base64: bytes.toString("base64"), mime });
   }
 
   const result = await addMissingTransfers(prisma, input(slips));
   if (!result.ok) return NextResponse.json({ error: "not-recordable", reasons: result.reasons }, { status: result.status });
+
+  // Each job this payment covers gets a copy in its own folder, in the background.
+  const paidJobs = p.jobs.map((j) => ({ ref: j.jobNo, date: j.date }));
+  void (async () => { for (const file of filed) await copyPaySlipToJobFolders({ refreshToken, file, jobs: paidJobs }); })();
 
   // The slips go on the payment's PEAK document as evidence — best effort; the record above
   // stands either way, and a failure says to attach the slip in PEAK by hand.
