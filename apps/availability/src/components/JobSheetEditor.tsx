@@ -26,6 +26,8 @@ import { approvalView, JOB_SHEET_ROLE_NOTE_TH } from "@/lib/jobsheet-approval";
 import CertificateReference from "@/components/CertificateReference";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import TicketBadge from "@/components/TicketBadge";
+import SeparateGuideDialog from "@/components/SeparateGuideDialog";
+import type { RoundGuide } from "@/lib/round-guides";
 import MoveDepartureDialog from "@/components/MoveDepartureDialog";
 import ChangeTourDialog from "@/components/ChangeTourDialog";
 import { JOB_SHEET_COMPANY_INFO as CO } from "@/lib/company";
@@ -161,6 +163,9 @@ export default function JobSheetEditor() {
   // guests this viewer may contact, and never saved on the sheet.
   const [guestContacts, setGuestContacts] = useState<Record<string, { whatsapp: string; display: string }>>({});
   // Booking ref → when the guide ticked "มาแล้ว" (Booking.arrivedAt; never part of the saved sheet).
+  const [privateRefs, setPrivateRefs] = useState<string[]>([]); // private bookings (lib/private-tour)
+  const [round, setRound] = useState<RoundGuide[]>([]); // every guide at this time — operators only
+  const [separateOpen, setSeparateOpen] = useState(false); // แยกไกด์ (components/SeparateGuideDialog)
   const [arrivals, setArrivals] = useState<Record<string, string>>({});
   // Row id → the files behind that expense row (lib/expense-attachments).
   const [attachments, setAttachments] = useState<Record<string, AttachmentView[]>>({});
@@ -258,7 +263,7 @@ export default function JobSheetEditor() {
     if (!r.ok) { setMsg("Could not load this job sheet."); return; }
     const d = await r.json();
     setPastGaps(d.pastBookingGaps ?? null);
-    setHeader(d.header); setTour(d.tour); setSheet(d.sheet); setSaved(d.saved); setCanEdit(d.canEdit !== false); setRates(d.rates && Array.isArray(d.rates.kinds) && Array.isArray(d.rates.titles) ? d.rates : null); setIsAdmin(d.isAdmin === true); setRole(typeof d.role === "string" ? d.role : null); setUserId(typeof d.userId === "string" ? d.userId : null); setApprovedByName(typeof d.approvedByName === "string" ? d.approvedByName : null); setGuestContacts(d.guestContacts && typeof d.guestContacts === "object" ? d.guestContacts : {}); setArrivals(d.arrivals && typeof d.arrivals === "object" ? d.arrivals : {}); setAttachments(d.attachments && typeof d.attachments === "object" ? d.attachments : {}); setBookingSync(d.bookingSync ?? null); setCheckedIn(!!d.checkedIn); setTourDay(d.tourDay && Array.isArray(d.tourDay.steps) ? d.tourDay : null); setApproveCertifies(Number(d.approveCertifies) || 0); setPayment(d.payment ?? null); setCombinedPayment(d.combinedPayment ?? null); setHandover(d.handover ?? null); setPeakStatus(d.peakStatus ?? null);
+    setHeader(d.header); setTour(d.tour); setSheet(d.sheet); setSaved(d.saved); setCanEdit(d.canEdit !== false); setRates(d.rates && Array.isArray(d.rates.kinds) && Array.isArray(d.rates.titles) ? d.rates : null); setIsAdmin(d.isAdmin === true); setRole(typeof d.role === "string" ? d.role : null); setUserId(typeof d.userId === "string" ? d.userId : null); setApprovedByName(typeof d.approvedByName === "string" ? d.approvedByName : null); setGuestContacts(d.guestContacts && typeof d.guestContacts === "object" ? d.guestContacts : {}); setArrivals(d.arrivals && typeof d.arrivals === "object" ? d.arrivals : {}); setPrivateRefs(Array.isArray(d.privateRefs) ? d.privateRefs : []); setRound(Array.isArray(d.round) ? d.round : []); setAttachments(d.attachments && typeof d.attachments === "object" ? d.attachments : {}); setBookingSync(d.bookingSync ?? null); setCheckedIn(!!d.checkedIn); setTourDay(d.tourDay && Array.isArray(d.tourDay.steps) ? d.tourDay : null); setApproveCertifies(Number(d.approveCertifies) || 0); setPayment(d.payment ?? null); setCombinedPayment(d.combinedPayment ?? null); setHandover(d.handover ?? null); setPeakStatus(d.peakStatus ?? null);
     setAdvance(d.advance ?? EMPTY_ADVANCE);
     setGuideAdv(d.guideAdvance ?? null);
     setAdvanceLoaded(!!d.advance);
@@ -407,6 +412,7 @@ export default function JobSheetEditor() {
   const canMarkNoShow = canEdit || (checkedIn && inNoShowWindow);
   // "มาแล้ว": a guide ticks guests off from check-in until the no-show window closes.
   const canMarkArrived = canEdit || (checkedIn && Date.now() <= startMs + 30 * 60_000);
+  const isPrivateRow = (b: Booking) => !!b.bookingNo && privateRefs.includes(b.bookingNo.trim());
   const arrivedOf = (b: Booking) => (b.bookingNo ? arrivals[b.bookingNo.trim()] : undefined) ?? null;
   const bkkTime = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
   const markArrived = async (b: Booking, on: boolean) => {
@@ -1009,6 +1015,11 @@ export default function JobSheetEditor() {
           rows={sheet.bookings.map((b) => ({ name: b.name ?? "", bookingNo: b.bookingNo ?? "", bookedPax: b.bookedPax ?? null }))} contacts={guestContacts}
           onClose={() => setMoveOpen(false)} onMoved={() => { load(); }} />
       )}
+      {separateOpen && (
+        <SeparateGuideDialog guideId={sheet.guideId} guideName={header?.name || sheet.guideId} date={sheet.date} slotIdx={sheet.slotIdx} tourName={tour?.name || sheet.tourId}
+          rows={sheet.bookings.map((b) => ({ name: b.name ?? "", bookingNo: b.bookingNo ?? "", bookedPax: b.bookedPax ?? null }))} round={round}
+          onClose={() => setSeparateOpen(false)} onDone={() => { load(); }} />
+      )}
       {tourOpen && (
         <ChangeTourDialog guideId={sheet.guideId} guideName={header?.name || sheet.guideId} date={sheet.date} slotIdx={sheet.slotIdx}
           onClose={() => setTourOpen(false)} onChanged={() => { setMsg("Tour changed"); load(); }} />
@@ -1042,6 +1053,7 @@ export default function JobSheetEditor() {
                 href={gcalUrl(tour?.name ?? "Tour", sheet.date, sheet.slotIdx, tour?.durationMin || 180, `Guide: ${header?.name ?? ""}\nFolkpath job · open the app for full details`)}>Add to Google Calendar</a>
               <button className="btn" disabled={busy} onClick={sendToGuide}>Send to guide</button>
               <button className="btn js-move-open" disabled={busy || !saved} title={saved ? "Move guests to another date or time — the venue closed, a guest is sick…" : "Save or discard your changes first"} onClick={() => setMoveOpen(true)}>ย้ายรอบ · Move guests…</button>
+              <button className="btn js-separate-open" disabled={busy || !saved} title={saved ? "Give some of these guests another guide at the same time — a private party beside a joint group" : "Save or discard your changes first"} onClick={() => setSeparateOpen(true)}>แยกไกด์ · Separate guide…</button>
               {drive.enabled && !drive.connected && <a className="btn" href="/api/google/connect" title="Connect a Google account so the PDF can be saved to Drive">☁ Connect Google Drive</a>}
               <hr />
               {!handover && date <= new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10) && <button className="btn" disabled={busy} title="Another guide finished this tour (this guide fell sick or was injured) — the guide fee moves to them" onClick={() => setHandoverOpen(true)}>🤒 Hand over…</button>}
@@ -1083,6 +1095,29 @@ export default function JobSheetEditor() {
           )}
         </div>
       )}
+
+      {/* Who else guides at this time, each with their own sheet — and the warning when private
+          and join-in guests are still together on this one (owner, 24 Dec 2026). */}
+      {canEdit && round.length > 0 && (round.length > 1 || round.some((g) => g.kind === "private" || g.kind === "mixed")) && (() => {
+        const mixed = round.find((g) => g.guideId === sheet.guideId)?.kind === "mixed";
+        return (
+          <div className={`js-round no-print${mixed ? " mixed" : ""}`}>
+            <b>รอบ {SLOT_TIMES[sheet.slotIdx] ?? ""} · ไกด์ {round.length} คน</b>
+            <div className="js-round-list">
+              {round.map((g) => {
+                const label = <><span className={`js-kind ${g.kind ?? "joint"}`}>{g.kind === "private" ? "ส่วนตัว" : g.kind === "mixed" ? "ส่วนตัว + Joint" : "Joint"}</span> <b>{g.name}</b> · {g.pax} pax</>;
+                return g.guideId === sheet.guideId
+                  ? <span key={g.guideId} className="js-round-guide on" aria-current="page">{label}</span>
+                  : <a key={g.guideId} className="js-round-guide" href={`/job-sheet?guideId=${encodeURIComponent(g.guideId)}&date=${date}&slotIdx=${slotIdx}`}>{label}</a>;
+              })}
+            </div>
+            {mixed && <div className="js-round-warn">
+              <span>ใบงานนี้มีทั้งทัวร์ส่วนตัวและ Joint group ควรแยกไกด์คนละใบ</span>
+              <button className="btn sm primary" disabled={busy || !saved} onClick={() => setSeparateOpen(true)}>แยกไกด์</button>
+            </div>}
+          </div>
+        );
+      })()}
 
       {handover && (
         <div className="no-print" role="status" style={{ margin: "0 0 14px", padding: "10px 14px", borderRadius: 8, background: "#fff8c4", border: "1px solid #ecd9bf", fontSize: 13.5, display: "grid", gap: 6 }}>
@@ -1174,7 +1209,7 @@ export default function JobSheetEditor() {
                             มาแล้ว{at ? ` ${bkkTime(at)}` : ""}
                           </label>
                         ); })()}
-                        <span style={{ flex: 1, minWidth: 130, textDecoration: full ? "line-through" : "none", color: full ? "var(--danger)" : "inherit" }}><b>{b.name || "—"}</b>{b.bookingNo ? <span className="gs-ref"> · {b.bookingNo}</span> : ""}{(b.actualPax ?? b.bookedPax) != null ? <span className="gs-ref"> · {partial ? `${P - ns} of ${P}` : (b.actualPax ?? b.bookedPax)} pax</span> : ""}{(b.tickets === "included" || b.tickets === "not") && <span style={{ display: "inline-block", marginLeft: 6, verticalAlign: "middle" }}><TicketBadge tickets={b.tickets} /></span>}</span>
+                        <span style={{ flex: 1, minWidth: 130, textDecoration: full ? "line-through" : "none", color: full ? "var(--danger)" : "inherit" }}><b>{b.name || "—"}</b>{isPrivateRow(b) ? <> <span className="js-kind private">ส่วนตัว</span></> : null}{b.bookingNo ? <span className="gs-ref"> · {b.bookingNo}</span> : ""}{(b.actualPax ?? b.bookedPax) != null ? <span className="gs-ref"> · {partial ? `${P - ns} of ${P}` : (b.actualPax ?? b.bookedPax)} pax</span> : ""}{(b.tickets === "included" || b.tickets === "not") && <span style={{ display: "inline-block", marginLeft: 6, verticalAlign: "middle" }}><TicketBadge tickets={b.tickets} /></span>}</span>
                         {role === "GUIDE" && <InlineExtra bookingNo={b.bookingNo} />}
                         {b.bookingNo && guestContacts[b.bookingNo] && <WhatsAppButton href={guestContacts[b.bookingNo].whatsapp} display={guestContacts[b.bookingNo].display} name={b.name} />}
                         {canMarkNoShow ? (

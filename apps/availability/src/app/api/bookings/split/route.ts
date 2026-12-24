@@ -13,6 +13,7 @@ import { pushTourToCalendars, removeTourEvents } from "@/lib/tour-calendar-sync"
 import { PAX_PER_GUIDE } from "@/lib/capacity";
 import { hasHistoricalJobSheet, historicalDeleteConflict, isRestrictViolation } from "@/lib/historical-guard";
 import { handoverLock } from "@/lib/tour-handover-server";
+import { MIXED_REASON, mixesPrivate } from "@/lib/private-tour";
 import { ensureJobSheetForAssignment } from "@/lib/jobsheet-auto";
 
 const ops = (r?: string) => r === "OPERATOR" || r === "ADMIN";
@@ -45,13 +46,14 @@ export async function POST(req: NextRequest) {
   // listed under two guides (the duplicated-booking bug). Reject overlaps outright.
   const dupIds = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
   if (dupIds.length) return NextResponse.json({ error: "duplicate-booking", ids: dupIds }, { status: 400 });
-  const bookings = await prisma.booking.findMany({ where: { id: { in: ids } }, select: { id: true, pax: true, confirmationCode: true, customerName: true, externalRef: true } });
+  const bookings = await prisma.booking.findMany({ where: { id: { in: ids } }, select: { id: true, pax: true, confirmationCode: true, customerName: true, externalRef: true, tourId: true, isPrivate: true } });
   const byId = new Map(bookings.map((b) => [b.id, b]));
 
   // Validate every group is within the seat cap before writing anything.
   for (const g of groups) {
     const pax = g.bookingIds.reduce((s, id) => s + (byId.get(id)?.pax ?? 0), 0);
     if (pax > CAP) return NextResponse.json({ error: "over-cap", guideId: g.guideId, pax, cap: CAP }, { status: 400 });
+    if (mixesPrivate(g.bookingIds.map((id) => byId.get(id) ?? {}))) return NextResponse.json({ error: "private-mix", guideId: g.guideId, detail: MIXED_REASON }, { status: 400 });
   }
 
   // Guides already holding this slot before the split — any not in the new split are
@@ -71,13 +73,17 @@ export async function POST(req: NextRequest) {
   for (const g of groups) {
     const groupBookings = g.bookingIds.map((id) => byId.get(id)).filter(Boolean) as { id: string; pax: number | null; confirmationCode: string | null; customerName: string | null; externalRef: string | null }[];
     const pax = groupBookings.reduce((s, b) => s + (b.pax ?? 0), 0) || null;
+    // A guide already here keeps their own tour; a private group runs its own product. (Every
+    // group used to take the tour the dialog was opened from.)
+    const own = [...new Set(g.bookingIds.map((id) => byId.get(id)?.tourId ?? null))];
+    const groupTour = priorAssignments.find((a) => a.guideId === g.guideId)?.tourId ?? (byId.get(g.bookingIds[0])?.isPrivate && own.length === 1 && own[0] ? own[0] : tourId);
     const note = `${groupBookings.length} booking(s): ${groupBookings.map((b) => bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—").join(", ")}`.slice(0, 280);
     await prisma.booking.updateMany({ where: { id: { in: g.bookingIds } }, data: { assignedGuideId: g.guideId, status: "OFFERED" } });
     await prisma.assignment.upsert({
       where: { guideId_date_slotIdx: { guideId: g.guideId, date, slotIdx } },
-      create: { guideId: g.guideId, date, slotIdx, tourId, pax, note, takesNewBookings: false },
+      create: { guideId: g.guideId, date, slotIdx, tourId: groupTour, pax, note, takesNewBookings: false },
       // Later bookings are placed by an operator (owner, 22 Nov 2026): clear any old choice.
-      update: { tourId, pax, note, takesNewBookings: false },
+      update: { tourId: groupTour, pax, note, takesNewBookings: false },
     });
 
     // Prune this guide's saved sheet (if any) to their guests only — drop rows whose

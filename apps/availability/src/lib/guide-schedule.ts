@@ -66,7 +66,7 @@ export async function guideSchedule(guideId: string, nowMs: number = Date.now(),
   if (rows.length) {
     const bookings = await prisma.booking.findMany({
       where: { OR: rows.map((a) => ({ tourId: a.tourId, date: a.date, slotIdx: a.slotIdx })), status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } },
-      select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true },
+      select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true },
     });
     // Shared with the operator board, so the two screens can never disagree —
     // and split slots give each guide their own share, not the whole departure.
@@ -142,14 +142,14 @@ export async function guideTourDetails(guideId: string, date: string, slotIdx: n
     prisma.tour.findUnique({ where: { id: assignment.tourId } }),
     prisma.booking.findMany({
       where: { tourId: assignment.tourId, date, slotIdx, status: { in: ["OFFERED", "ASSIGNED", "PENDING"] } },
-      // assignedGuideId is read to work out the guide's share, never sent.
+      // assignedGuideId and isPrivate are read to work out the guide's share, never sent.
       // `id` is sent: the app needs it to report per-booking no-shows precisely.
       // `phone` IS sent — the guide calls the guest from the job screen. The channel
       // passes it unmasked (contactDetailsHidden=false on every booking checked), and
       // parseBokun drops it when that flag says otherwise. The OTA relay email is
       // deliberately never carried: mail to it goes back through the channel, not to
       // the guest, so it would only look like a contact detail without being one.
-      select: { id: true, customerName: true, confirmationCode: true, externalRef: true, pax: true, source: true, noShowPax: true, phone: true, assignedGuideId: true, rateTitle: true },
+      select: { id: true, customerName: true, confirmationCode: true, externalRef: true, pax: true, source: true, noShowPax: true, phone: true, assignedGuideId: true, isPrivate: true, rateTitle: true },
     }),
     prisma.checkin.findFirst({ where: { guideId, date, slotIdx }, orderBy: { at: "desc" }, select: { type: true } }),
     prisma.jobSheet.findUnique({ where: { guideId_date_slotIdx: { guideId, date, slotIdx } }, select: { bookings: true, expenses: true, approvalStatus: true } }),

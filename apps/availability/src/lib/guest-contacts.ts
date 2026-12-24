@@ -31,7 +31,7 @@ export async function guestContactsFor(db: Db, viewer: Viewer, key: Key): Promis
 
   const atSlot = await db.booking.findMany({
     where: { date: key.date, slotIdx: key.slotIdx, status: { in: [...SHEET_BOOKING_STATUSES] } },
-    select: { externalRef: true, confirmationCode: true, phone: true, assignedGuideId: true, tourId: true },
+    select: { externalRef: true, confirmationCode: true, phone: true, assignedGuideId: true, isPrivate: true, tourId: true },
   });
   // This job's tour only (an unmapped booking counts while no other tour departs here).
   const otherTourHere = !!tourId && atSlot.some((b) => b.tourId && b.tourId !== tourId);

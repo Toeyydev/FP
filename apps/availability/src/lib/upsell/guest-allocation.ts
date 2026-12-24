@@ -58,7 +58,7 @@ const fingerprintOf = (b: { id: string; status: string; tourId: string | null; p
 export async function routeExtensionCandidates(db: Db, sheet: { id: string; guideId: string; date: string; slotIdx: number; tourId: string; bookings: unknown }, productId: string, opts: { lock?: boolean } = {}): Promise<Candidates> {
   if (opts.lock) await (db as Prisma.TransactionClient).$queryRaw`SELECT "id" FROM "Booking" WHERE "date" = ${sheet.date} AND "slotIdx" = ${sheet.slotIdx} ORDER BY "id" FOR UPDATE`;
   const [atSlot, guidesAtSlot, otherSheets] = await Promise.all([
-    db.booking.findMany({ where: { date: sheet.date, slotIdx: sheet.slotIdx }, select: { id: true, status: true, tourId: true, assignedGuideId: true, externalRef: true, confirmationCode: true, pax: true, noShow: true, noShowPax: true, customerName: true, source: true, productName: true, rateTitle: true } }),
+    db.booking.findMany({ where: { date: sheet.date, slotIdx: sheet.slotIdx }, select: { id: true, status: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, pax: true, noShow: true, noShowPax: true, customerName: true, source: true, productName: true, rateTitle: true } }),
     db.assignment.count({ where: { date: sheet.date, slotIdx: sheet.slotIdx } }),
     db.jobSheet.findMany({ where: { date: sheet.date, slotIdx: sheet.slotIdx, NOT: { guideId: sheet.guideId } }, select: { bookings: true } }),
   ]);

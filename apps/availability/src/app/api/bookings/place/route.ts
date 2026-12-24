@@ -9,6 +9,8 @@ import { handoverLock } from "@/lib/tour-handover-server";
 import { reconcileDeparture } from "@/lib/booking-reconcile";
 import { pushTourToCalendars } from "@/lib/tour-calendar-sync";
 import { tourStartMs } from "@/lib/no-show-count";
+import { MIXED_REASON, currentOwners, mixesPrivate } from "@/lib/private-tour";
+import { pinSlotOwners } from "@/lib/slot-owners";
 import { directAssign, directAssignBlockers } from "@/lib/direct-assign";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +38,7 @@ export async function POST(req: NextRequest) {
   const { guideId } = parsed.data;
   const addGuide = parsed.data.addGuide === true;
 
-  const bookings = await prisma.booking.findMany({ where: { id: { in: ids } }, select: { id: true, date: true, slotIdx: true, tourId: true, status: true, assignedGuideId: true, pax: true, externalRef: true, confirmationCode: true } });
+  const bookings = await prisma.booking.findMany({ where: { id: { in: ids } }, select: { id: true, date: true, slotIdx: true, tourId: true, status: true, assignedGuideId: true, isPrivate: true, pax: true, externalRef: true, confirmationCode: true } });
   if (bookings.length !== ids.length) return NextResponse.json({ error: "not-found", detail: "A booking is no longer there — reload Bookings." }, { status: 404 });
   const [first] = bookings;
   const { date, slotIdx, tourId } = first;
@@ -62,6 +64,20 @@ export async function POST(req: NextRequest) {
   if (held + adding > PAX_PER_GUIDE) {
     return NextResponse.json({ error: "over-cap", detail: `${guideId} would have ${held + adding} guests — over ${PAX_PER_GUIDE}. Give them to another guide, or Split.` }, { status: 400 });
   }
+
+  // A private tour and a join-in group never share a guide (lib/private-tour).
+  if (onTour) {
+    const [all, assigns, sheets] = await Promise.all([
+      prisma.booking.findMany({ where: { date, slotIdx, status: { in: LIVE } }, select: { id: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, status: true } }),
+      prisma.assignment.findMany({ where: { date, slotIdx }, select: { guideId: true, tourId: true } }),
+      prisma.jobSheet.findMany({ where: { date, slotIdx }, select: { guideId: true, bookings: true } }),
+    ]);
+    const owners = currentOwners(all, assigns, sheets);
+    if (mixesPrivate([...bookings, ...all.filter((b) => owners.get(b.id) === guideId)])) return NextResponse.json({ error: "private-mix", detail: MIXED_REASON }, { status: 409 });
+  } else if (mixesPrivate(bookings)) return NextResponse.json({ error: "private-mix", detail: MIXED_REASON }, { status: 409 });
+  // The guests already here are tagged to their guide first: a second guide beside a guide
+  // whose guests are untagged would leave those guests with nobody.
+  await prisma.$transaction((tx) => pinSlotOwners(tx, date, slotIdx));
 
   // Tag only what is still untagged: two operators pressing at once cannot both win.
   const tagged = await prisma.booking.updateMany({ where: { id: { in: ids }, assignedGuideId: null, status: { in: LIVE } }, data: { assignedGuideId: guideId, status: "OFFERED" } });

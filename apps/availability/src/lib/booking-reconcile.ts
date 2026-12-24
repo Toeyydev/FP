@@ -126,7 +126,7 @@ const payerConfirmed = (e: Expense) => ["operator", "guide"].includes((e.paidByS
 
 // ── Ownership: whose job is each booking? (pure) ────────────────────────────
 
-export type PlanBooking = { id: string; status: string; tourId: string | null; assignedGuideId: string | null; externalRef: string | null; confirmationCode: string | null; pax: number | null };
+export type PlanBooking = { id: string; status: string; tourId: string | null; assignedGuideId: string | null; externalRef: string | null; confirmationCode: string | null; pax: number | null; isPrivate?: boolean };
 export type PlanAssign = { guideId: string; tourId: string };
 export type PlanSheet = { guideId: string; rows: SheetBooking[] };
 export type Plan = {
@@ -215,6 +215,14 @@ export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], al
     if (cands.length > 1) { toReview(`${cands.length} guides run this departure and the booking is tagged to none of them`, cands); continue; }
     const otherTags = live.filter((x) => x.tourId === b.tourId && x.assignedGuideId && x.assignedGuideId !== cands[0]);
     if (otherTags.length) { toReview("the departure is split between guides and this booking is tagged to none of them", [cands[0], ...otherTags.map((x) => x.assignedGuideId!)]); continue; }
+    // Private and join-in guests never share a guide by themselves (owner, 24 Dec 2026). A
+    // guest already on the job is a decision somebody made; this is only about new ones. The
+    // job itself is not in doubt, so it is not frozen.
+    const onJob = live.filter((x) => x.id !== b.id && (x.assignedGuideId === cands[0] || holdersOf(x).includes(cands[0]) || (!x.assignedGuideId && !holdersOf(x).length && x.tourId === b.tourId)));
+    if (b.isPrivate ? onJob.length : onJob.some((x) => x.isPrivate)) {
+      toReview(b.isPrivate ? `it is a private tour and ${cands[0]} already has other guests at this time — give it its own guide` : `${cands[0]} runs a private tour at this time — give this booking another guide`, []);
+      continue;
+    }
     plan.owner.set(b.id, cands[0]);
   }
 
@@ -377,7 +385,7 @@ async function reconcileInTx(tx: Tx, dep: Departure, opts: ReconcileOptions, att
 
   const bookings: LoadedBooking[] = await tx.booking.findMany({
     where: { ...dep, status: { in: [...LIVE, "CANCELLED"] } },
-    select: { id: true, status: true, tourId: true, assignedGuideId: true, externalRef: true, confirmationCode: true, pax: true, customerName: true, source: true, noShow: true, noShowPax: true, rateTitle: true },
+    select: { id: true, status: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, pax: true, customerName: true, source: true, noShow: true, noShowPax: true, rateTitle: true },
     orderBy: { createdAt: "asc" },
   });
   // A booking an operator deleted or hid is no longer in the table as a live booking. It
@@ -848,7 +856,7 @@ async function postStart(db: Db, dep: Departure, opts: ReconcileOptions): Promis
   if (dep.date < FLAG_POST_START_SINCE) return result;
   const [assigns, bookings, sheets] = await Promise.all([
     db.assignment.findMany({ where: dep, select: { guideId: true, tourId: true } }),
-    db.booking.findMany({ where: { ...dep, status: { in: [...LIVE, "CANCELLED"] } }, select: { id: true, status: true, tourId: true, assignedGuideId: true, externalRef: true, confirmationCode: true, pax: true } }),
+    db.booking.findMany({ where: { ...dep, status: { in: [...LIVE, "CANCELLED"] } }, select: { id: true, status: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, pax: true } }),
     db.jobSheet.findMany({ where: dep, select: { id: true, ref: true, guideId: true, bookings: true } }),
   ]);
   if (!assigns.length || !sheets.length) return result;

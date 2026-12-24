@@ -16,6 +16,7 @@ import { DEFAULT_GUIDE_FEE, defaultExpensesForTour, feeAdjustmentProblems, guide
 import { ensureJobRef } from "@/lib/jobref";
 import { scheduledStart, tourDayTimeline } from "@/lib/tour-day-timeline";
 import { SLOT_TIMES } from "@/lib/slots";
+import { roundGuides } from "@/lib/round-guides";
 import { tellGuideRemoved } from "@/lib/assignment-removal";
 import { untagGuideSlotBookings } from "@/lib/offers";
 import { approverNameOf } from "@/lib/jobsheet-approval";
@@ -209,7 +210,7 @@ export async function GET(req: NextRequest) {
   // them (plus any untagged).
   const allAtSlot = await prisma.booking.findMany({
     where: { date, slotIdx, status: { in: [...SHEET_BOOKING_STATUSES] } },
-    select: { customerName: true, externalRef: true, confirmationCode: true, pax: true, assignedGuideId: true, noShow: true, noShowPax: true, source: true, rateTitle: true, arrivedAt: true },
+    select: { customerName: true, externalRef: true, confirmationCode: true, pax: true, assignedGuideId: true, isPrivate: true, noShow: true, noShowPax: true, source: true, rateTitle: true, arrivedAt: true },
     orderBy: { createdAt: "asc" },
   });
   // When each booking was ticked "มาแล้ว" at the meeting point, by either reference
@@ -224,6 +225,10 @@ export async function GET(req: NextRequest) {
   // shared with the guide's expense report so a sheet gets the same guests either way).
   const linked = guideSlotBookings(allAtSlot, guideId);
   const liveBookings: SheetBooking[] = linked.map(toSheetBooking);
+  // Private bookings, by either reference, for the ส่วนตัว / Joint labels — live from the
+  // bookings, never saved in the sheet. The other guides at this time are for operators only.
+  const privateRefs = allAtSlot.filter((b) => b.isPrivate).flatMap((b) => [b.externalRef, b.confirmationCode].filter((r): r is string => !!r));
+  const round = isOps ? await roundGuides(date, slotIdx) : [];
 
   // Standard expense template (labels + prices) with pax left BLANK — the operator
   // fills the counts via "fill down" on the sheet, so nothing is silently auto-scaled
@@ -397,7 +402,7 @@ export async function GET(req: NextRequest) {
       // Nothing is added by itself — but a person is told what is missing, and may add it
       // with one button (lib/past-sheet-sync). Not on a replacement's copy of the list.
       const pastBookingGaps = isOps && date < todayBKK && handover?.role !== "to" ? await readPastSheetGaps(prisma, { guideId, date, slotIdx }).catch(() => null) : null;
-      return NextResponse.json({ pastBookingGaps, header, tour, saved: true, canEdit: isOps, isAdmin: isAdmin(session.user.role), role: session.user.role ?? null, userId: session.user.id ?? null, checkedIn, tourDay, approveCertifies, payment, combinedPayment, handover, peakStatus, advance, guideAdvance, history, jobMeta, peak, approvedByName, guestContacts, arrivals, attachments, ...review, bookingSync, rates, sheet: fill({ ...existing, bookings: dedupeByName((Array.isArray(existing.bookings) ? existing.bookings : []) as SheetBooking[]) }), reconciledAdded: 0, reconciledRemoved: 0 });
+      return NextResponse.json({ pastBookingGaps, header, tour, saved: true, canEdit: isOps, isAdmin: isAdmin(session.user.role), role: session.user.role ?? null, userId: session.user.id ?? null, checkedIn, tourDay, approveCertifies, payment, combinedPayment, handover, peakStatus, advance, guideAdvance, history, jobMeta, peak, approvedByName, guestContacts, arrivals, privateRefs, round, attachments, ...review, bookingSync, rates, sheet: fill({ ...existing, bookings: dedupeByName((Array.isArray(existing.bookings) ? existing.bookings : []) as SheetBooking[]) }), reconciledAdded: 0, reconciledRemoved: 0 });
     }
     const saved = (Array.isArray(existing.bookings) ? existing.bookings : []) as SheetBooking[];
 
@@ -483,7 +488,7 @@ export async function GET(req: NextRequest) {
       .map((r) => (inferTickets ? r : { ...r, tickets: "" })); // approved / paid: nothing inferred
     const reconciledRemoved = saved.length - kept.length;
     const sheet = fill({ ...existing, bookings: dedupeByName(kept.concat(added)) });
-    return NextResponse.json({ header, tour, saved: true, canEdit: isOps, isAdmin: isAdmin(session.user.role), role: session.user.role ?? null, userId: session.user.id ?? null, checkedIn, tourDay, approveCertifies, payment, combinedPayment, handover, peakStatus, advance, guideAdvance, history, jobMeta, peak, approvedByName, guestContacts, arrivals, attachments, ...review, bookingSync, rates, sheet, reconciledAdded: added.length, reconciledRemoved });
+    return NextResponse.json({ header, tour, saved: true, canEdit: isOps, isAdmin: isAdmin(session.user.role), role: session.user.role ?? null, userId: session.user.id ?? null, checkedIn, tourDay, approveCertifies, payment, combinedPayment, handover, peakStatus, advance, guideAdvance, history, jobMeta, peak, approvedByName, guestContacts, arrivals, privateRefs, round, attachments, ...review, bookingSync, rates, sheet, reconciledAdded: added.length, reconciledRemoved });
   }
 
   // No saved sheet yet — scaffold from the current bookings.
@@ -492,7 +497,7 @@ export async function GET(req: NextRequest) {
     : [{ name: "", bookingNo: "", bookedPax: assignment?.pax ?? null, actualPax: null, tickets: "", status: "" }];
 
   return NextResponse.json({
-    header, tour, saved: false, canEdit: isOps, isAdmin: isAdmin(session.user.role), role: session.user.role ?? null, userId: session.user.id ?? null, checkedIn, tourDay, approveCertifies, payment, combinedPayment, handover, peakStatus, advance, guideAdvance, history, jobMeta, peak, guestContacts, arrivals, attachments, ...review, bookingSync, rates,
+    header, tour, saved: false, canEdit: isOps, isAdmin: isAdmin(session.user.role), role: session.user.role ?? null, userId: session.user.id ?? null, checkedIn, tourDay, approveCertifies, payment, combinedPayment, handover, peakStatus, advance, guideAdvance, history, jobMeta, peak, guestContacts, arrivals, privateRefs, round, attachments, ...review, bookingSync, rates,
     sheet: { ref: null, guideId, date, slotIdx, tourId, status: "Confirmed", bookings: dedupeByName(bookings), expenses: defaultExpenses, guideFee: DEFAULT_GUIDE_FEE, operatorNote: null, approvalStatus: null, approvedBy: null, approvedAt: null, updatedAt: null },
   });
 }
@@ -553,7 +558,7 @@ export async function PUT(req: NextRequest) {
   const [slotLive, guidesAtSlot, otherSheets] = await Promise.all([
     prisma.booking.findMany({
       where: { date: d.date, slotIdx: d.slotIdx, OR: [{ status: { in: [...SHEET_BOOKING_STATUSES] } }, { status: "CANCELLED", OR: [{ noShow: true }, { noShowPax: { gt: 0 } }] }] },
-      select: { customerName: true, externalRef: true, confirmationCode: true, pax: true, assignedGuideId: true, noShow: true, noShowPax: true, status: true, tourId: true, rateTitle: true },
+      select: { customerName: true, externalRef: true, confirmationCode: true, pax: true, assignedGuideId: true, isPrivate: true, noShow: true, noShowPax: true, status: true, tourId: true, rateTitle: true },
       orderBy: { createdAt: "asc" },
     }),
     prisma.assignment.count({ where: { date: d.date, slotIdx: d.slotIdx } }),
@@ -829,7 +834,7 @@ export async function DELETE(req: NextRequest) {
   // (GetYourGuide); deleting here does NOT propagate to the channel.
   const atSlot = await prisma.booking.findMany({
     where: { date, slotIdx },
-    select: { id: true, source: true, externalRef: true, confirmationCode: true, customerName: true, pax: true, status: true, paymentStatus: true, assignedGuideId: true },
+    select: { id: true, source: true, externalRef: true, confirmationCode: true, customerName: true, pax: true, status: true, paymentStatus: true, assignedGuideId: true, isPrivate: true },
   });
   const splitHere = atSlot.some((b) => b.assignedGuideId);
   // Another guide still holds this departure: its guests are theirs too. Deleting this

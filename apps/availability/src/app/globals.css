@@ -1712,3 +1712,15 @@ body:has(.op-layout) .wrap{max-width:1440px}
   .jo-preview{position:static;max-height:none}
 }
 @media(max-width:760px){.jo-grid.counts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* แยกไกด์: every guide at one time, private and joint, each with their own job sheet. */
+.js-round{margin:0 0 14px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:13.5px;display:grid;gap:8px}
+.js-round.mixed{background:#fdf3e7;border-color:#ecd0a8}
+.js-round-list{display:flex;flex-wrap:wrap;gap:8px}
+.js-round-guide{display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:6px 12px;border:1px solid var(--line-strong,var(--line));border-radius:10px;background:var(--paper,#fff);color:inherit;text-decoration:none}
+.js-round-guide.on{border-color:var(--green-line);background:var(--green-bg)}
+.js-round-warn{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:#7a4300;font-weight:600}
+.js-kind{display:inline-block;font-size:11.5px;font-weight:700;line-height:1.5;padding:1px 8px;border-radius:999px;background:#e8f1ec;color:#23623f;white-space:nowrap}
+.js-kind.private{background:#ece8f8;color:#51389b}
+.js-kind.mixed{background:#f7dfbd;color:#7a4300}
+.js-separate-row{display:flex;gap:10px;align-items:center;min-height:40px;font-size:14px}

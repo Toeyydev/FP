@@ -14,7 +14,7 @@ export async function GET() {
   const dates = [today, tomorrow];
   const [assignments, bookings, checkins] = await Promise.all([
     prisma.assignment.findMany({ where: { date: { in: dates } }, select: { guideId: true, date: true, slotIdx: true, tourId: true, pax: true } }),
-    prisma.booking.findMany({ where: { date: { in: dates }, tourId: { not: null }, slotIdx: { not: null }, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } }, select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, arrivedAt: true, noShowPax: true } }),
+    prisma.booking.findMany({ where: { date: { in: dates }, tourId: { not: null }, slotIdx: { not: null }, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } }, select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true, arrivedAt: true, noShowPax: true } }),
     prisma.checkin.findMany({ where: { date: { in: dates } }, select: { guideId: true, date: true, slotIdx: true, type: true, at: true } }),
   ]);
   const tourIds = [...new Set([...assignments.map((a) => a.tourId), ...bookings.map((b) => b.tourId!).filter(Boolean)])];
