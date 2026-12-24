@@ -1,3 +1,4 @@
+import { foodTourAdvanceIssued } from "@/lib/advances/food-tour";
 import { accountingWriteRefusal } from "@/lib/advances/write-guard";
 import { evidenceName } from "@/lib/evidence-name";
 import { uploadSlip } from "@/lib/advance-slip";
@@ -103,6 +104,8 @@ export async function POST(req: NextRequest) {
   }
   // The guide gets a voucher for money they are now holding. Best-effort: a Drive
   // hiccup must not undo a recorded transfer, and the document can be re-filed.
+  // China Town food tour: the food is always paid from the advance (lib/advances/food-tour).
+  await foodTourAdvanceIssued(prisma, result.advance.id, actor);
   const voucherUrl = await issueVoucherFor(result.advance.id);
   return NextResponse.json({ ok: true, advance: result.advance, voucherUrl });
 }

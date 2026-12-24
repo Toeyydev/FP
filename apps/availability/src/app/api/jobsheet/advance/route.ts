@@ -1,3 +1,4 @@
+import { foodTourAdvanceIssued } from "@/lib/advances/food-tour";
 import { accountingWriteRefusal } from "@/lib/advances/write-guard";
 import { evidenceName } from "@/lib/evidence-name";
 import { NextRequest, NextResponse } from "next/server";
@@ -150,6 +151,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "not-allowed", reasons: issued.reasons, detail: issued.reasons.join("\n") }, { status: issued.status });
     }
     const row = { id: issued.advance.id };
+    // China Town food tour: the food is always paid from the advance (lib/advances/food-tour).
+    await foodTourAdvanceIssued(prisma, row.id, { actorId: createdById, actorRole: session.user.role ?? null });
     if (peakRef) await prisma.guideAdvance.update({ where: { id: row.id }, data: { peakRef } });
     // File the guide's voucher first, so the message that tells them the money is
     // theirs to spend can carry the document that says what it is for.

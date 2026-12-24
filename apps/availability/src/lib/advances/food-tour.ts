@@ -11,6 +11,14 @@
 // return. Nothing is deducted from the guide's pay (owner, 2026-12-04): the guide transfers
 // the rest back and it is recorded on Payments › Advances, as before.
 //
+// China Town food tour — the food cost is ALWAYS from the company advance (owner, 2026-12-25).
+// So two things no longer wait for a person:
+//   * the guide's own "ค่าอาหาร Food Tour" row reported as their own money — it says that only
+//     because no advance was on record yet when they reported — is recorded from the advance too;
+//   * recording an advance on the job (trigger "advance.issued") allows meals on it and records
+//     the food rows at once, before approval, so the sheet never shows the food as owed to the guide.
+// A payer an OPERATOR chose, and the guide's over-the-advance row, are still left alone.
+//
 // Left for a person, with the reason reported, never forced:
 //   * a job with more than one live advance — which one paid is a choice;
 //   * food rows that add up to more than the advance still holds — the overspend is the
@@ -20,7 +28,7 @@
 
 import type { PrismaClient } from "@prisma/client";
 import { isFoodTourId } from "@/lib/bookings";
-import { expenseAmount, expenseCategory, isApproved, isReviewExpense, type Expense } from "@/lib/jobsheet";
+import { expenseAmount, expenseCategory, FOOD_COST_DESCRIPTION, isApproved, isReviewExpense, type Expense } from "@/lib/jobsheet";
 import { effectivePayer } from "@/lib/payer-rules";
 import { isProtected, type ProtectedRow } from "@/lib/protected-expense-fields";
 import { fixedItemOf } from "@/lib/guide-fixed-expenses";
@@ -41,9 +49,13 @@ export function foodRowsToRecord(rows: readonly Row[]): number[] {
     const cat = expenseCategory(row);
     if (cat && cat !== "meal") return;
     const stored = (row.paidBy ?? "").trim().toLowerCase();
-    if (stored && stored !== "advance") return;
-    const { basis } = effectivePayer(row);
-    if (basis === "OPERATOR" || basis === "GUIDE") return;
+    // The guide's one food figure, reported as own money before any advance was on record.
+    const guideFoodCost = (row.description ?? "").trim() === FOOD_COST_DESCRIPTION && stored === "guide" && (row.paidBySource ?? "").trim() === "guide";
+    if (!guideFoodCost) {
+      if (stored && stored !== "advance") return;
+      const { basis } = effectivePayer(row);
+      if (basis === "OPERATOR" || basis === "GUIDE") return;
+    }
     out.push(i);
   });
   return out;
@@ -53,13 +65,22 @@ export function foodRowsToRecord(rows: readonly Row[]): number[] {
  * Called right after a job sheet is first approved, before the advance is settled. Never
  * throws: a failure here must not undo the approval — it is reported and left for a person.
  */
-export async function prepareFoodTourAdvance(prisma: PrismaClient, job: { guideId: string; date: string; slotIdx: number }, actor: Actor): Promise<FoodTourPrepared | null> {
+export async function prepareFoodTourAdvance(prisma: PrismaClient, job: { guideId: string; date: string; slotIdx: number }, actor: Actor, trigger: "jobsheet.approve" | "advance.issued" = "jobsheet.approve"): Promise<FoodTourPrepared | null> {
   try {
     const key = { guideId_date_slotIdx: job };
     const sheet = await prisma.jobSheet.findUnique({ where: key, select: { id: true, ref: true, tourId: true, expenses: true, approvalStatus: true, updatedAt: true } });
-    if (!sheet || !isApproved(sheet.approvalStatus) || !isFoodTourId(sheet.tourId)) return null;
+    if (!sheet || !isFoodTourId(sheet.tourId)) return null;
+    // On approval: the sheet just approved. On a new advance: only a sheet not approved yet —
+    // an approved one is never rewritten behind the approver's back.
+    if (trigger === "jobsheet.approve" ? !isApproved(sheet.approvalStatus) : isApproved(sheet.approvalStatus)) return null;
     const advances = await prisma.guideAdvance.findMany({ where: { guideId: job.guideId, date: job.date, slotIdx: job.slotIdx, reversedAt: null } });
     if (!advances.length) return null;
+    // A food tour's advance is food money: with one advance on the job, meals are allowed on it
+    // as soon as it is recorded, whatever was ticked.
+    if (trigger === "advance.issued" && advances.length === 1 && !normaliseAllowed(advances[0].allowedCategories).includes("meal")) {
+      const r = await updateAdvanceCategories(prisma, { advanceId: advances[0].id, allowedCategories: [...normaliseAllowed(advances[0].allowedCategories), "meal"], actor });
+      if (r.ok) advances[0] = { ...advances[0], allowedCategories: r.allowedCategories };
+    }
     const rows = ((sheet.expenses as unknown as Row[]) ?? []).map((r) => ({ ...r }));
     const picked = foodRowsToRecord(rows);
     if (!picked.length) return null;
@@ -97,10 +118,19 @@ export async function prepareFoodTourAdvance(prisma: PrismaClient, job: { guideI
     result.rows = picked.length;
     result.amount = amountSatang / 100;
     await prisma.auditLog.create({ data: { actorId: actor.actorId, actorRole: actor.actorRole, action: "jobsheet.food_rows_from_advance", entityType: "JobSheet", entityId: sheet.id,
-      detail: { ref: sheet.ref, advanceNo: advance.advanceNo, trigger: "jobsheet.approve", mealAllowed: result.mealAllowed,
+      detail: { ref: sheet.ref, advanceNo: advance.advanceNo, trigger, mealAllowed: result.mealAllowed,
         rows: picked.map((i) => ({ rowId: rows[i].rowId ?? null, description: rows[i].description ?? "", amount: expenseAmount(rows[i]) })), amount: result.amount } } });
     return result;
   } catch (e) {
     return { advanceNo: null, rows: 0, amount: 0, mealAllowed: false, reasons: [`Recording the food rows from the advance failed: ${String((e as Error).message).slice(0, 200)}`] };
   }
+}
+
+/** After an advance is recorded: if its job is a food tour, the food is paid from it. Never throws. */
+export async function foodTourAdvanceIssued(prisma: PrismaClient, advanceId: string, actor: Actor): Promise<FoodTourPrepared | null> {
+  try {
+    const a = await prisma.guideAdvance.findUnique({ where: { id: advanceId }, select: { guideId: true, date: true, slotIdx: true } });
+    if (!a || !a.date || a.slotIdx == null) return null;
+    return await prepareFoodTourAdvance(prisma, { guideId: a.guideId, date: a.date, slotIdx: a.slotIdx }, actor, "advance.issued");
+  } catch { return null; }
 }
