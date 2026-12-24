@@ -8,6 +8,7 @@ import { SLOT_TIMES } from "@/lib/slots";
 import { googleDriveEnabled, folkpathsDriveToken, saveHtmlToDrive, saveBufferToDrive } from "@/lib/google-drive";
 import { computeTotals, expenseAmount, jobSheetDriveName, thb, DEFAULT_GUIDE_FEE, type Booking, type Expense, type GuideFee } from "@/lib/jobsheet";
 import { tourCostBreakdown } from "@/lib/peak-sync";
+import { jobTourNameFor } from "@/lib/private-job";
 
 function ops(role?: string) { return role === "OPERATOR" || role === "ADMIN"; }
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
   if (!sheet) return NextResponse.json({ error: "no-sheet", hint: "Create/save the job sheet before exporting." }, { status: 404 });
   const tourId = sheet.tourId || assignment?.tourId || "";
   const tour = tourId ? await prisma.tour.findUnique({ where: { id: tourId } }) : null;
+  const shownTourName = (await jobTourNameFor({ guideId, date, slotIdx }, tour?.name)) || tourId;
 
   const bookings = (sheet.bookings as Booking[]) ?? [];
   const expenses = (sheet.expenses as Expense[]) ?? [];
@@ -117,7 +119,7 @@ export async function POST(req: NextRequest) {
     </table>
     <table border="1" cellpadding="6" style="border-collapse:collapse;margin-bottom:14px;font-size:12.5px">
       <tr><td style="color:#555">Tour Date</td><td><b>${esc(date)}</b> · ${esc(time)}</td></tr>
-      <tr><td style="color:#555">Tour Name</td><td><b>${esc(tour?.name ?? tourId)}</b></td></tr>
+      <tr><td style="color:#555">Tour Name</td><td><b>${esc(shownTourName)}</b></td></tr>
       <tr><td style="color:#555">Guide name</td><td>${esc(guideId)} ${esc(guideName)}</td></tr>
       ${u?.email ? `<tr><td style="color:#555">E-mail</td><td>${esc(u.email)}</td></tr>` : ""}
       ${u?.phone ? `<tr><td style="color:#555">Tel no.</td><td>${esc(u.phone)}</td></tr>` : ""}

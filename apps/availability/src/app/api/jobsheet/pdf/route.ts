@@ -12,6 +12,7 @@ import { bookingRef } from "@/lib/booking-ref";
 import { approvalHtml, approvalView, approverNameOf } from "@/lib/jobsheet-approval";
 import { JOB_SHEET_COMPANY_INFO as CO } from "@/lib/company";
 import { jobAdvanceView, JOB_ADVANCE_STATUS_LABEL } from "@/lib/advances/job-view";
+import { jobTourNameFor } from "@/lib/private-job";
 
 function ops(role?: string) {
   return role === "OPERATOR" || role === "ADMIN";
@@ -47,6 +48,7 @@ export async function GET(req: NextRequest) {
   ]);
   const tourId = existing?.tourId || assignment?.tourId || qTourId || "";
   const tour = tourId ? await prisma.tour.findUnique({ where: { id: tourId } }) : null;
+  const shownTourName = await jobTourNameFor({ guideId, date, slotIdx }, tour?.name || "");
 
   const sheet = existing ?? { ref: null as string | null, status: "Confirmed", bookings: [] as Booking[], expenses: defaultExpensesForTour(tour?.name, tourId), guideFee: DEFAULT_GUIDE_FEE, updatedAt: null as Date | null };
   // Approval, not certification: a job sheet records who approved its expenses and when.
@@ -219,7 +221,7 @@ export async function GET(req: NextRequest) {
     <div class="guide">
       <div><span>Tour Date</span><b>${esc(date)}</b></div>
       <div><span>Time</span><b>${esc(time)}</b></div>
-      <div><span>Tour Name</span><b>${esc(tour?.name || "")}</b></div>
+      <div><span>Tour Name</span><b>${esc(shownTourName)}</b></div>
       <div><span>Guide Name</span><b${ce}>${esc(guideName)}</b></div>
       <div><span>Tax ID</span><span${ce}>${esc(taxId || (editable ? "" : "—"))}</span></div>
       <div><span>Address</span><span${ce}>${esc(address || (editable ? "" : "—"))}</span></div>

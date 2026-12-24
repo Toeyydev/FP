@@ -7,6 +7,7 @@ import { SLOT_TIMES } from "@/lib/slots";
 import { DEFAULT_GUIDE_FEE, defaultExpensesForTour, computeTotals, expenseAmount, feeIsAdjusted, feeIsLegacyHalf, shownStandardFee, thb, type Expense, type GuideFee, type Booking } from "@/lib/jobsheet";
 import { canViewFinance } from "@/lib/roles";
 import { tourCostBreakdown } from "@/lib/peak-sync";
+import { jobTourNameFor } from "@/lib/private-job";
 
 function ops(role?: string) {
   return role === "OPERATOR" || role === "ADMIN";
@@ -63,7 +64,7 @@ export async function GET(req: NextRequest) {
   // Guide block
   r = 4;
   const guideRows: [string, string][] = [
-    ["Tour Date", date], ["Time", tour?.time ?? ""], ["Tour Name", tour?.name ?? ""],
+    ["Tour Date", date], ["Time", tour?.time ?? ""], ["Tour Name", await jobTourNameFor({ guideId, date, slotIdx }, tour?.name ?? "")],
     ["Guide name", u?.fullName || u?.displayName || ""], ["Tax ID", decrypt(u?.taxId)],
     ["Address", decrypt(u?.currentAddress) || decrypt(u?.idCardAddress)], ["E-mail", u?.email ?? ""], ["Tel no.", u?.phone ?? ""],
   ];

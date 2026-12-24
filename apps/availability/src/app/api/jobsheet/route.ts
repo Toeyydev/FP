@@ -52,6 +52,7 @@ import { FIXED_ITEMS, operatorRowProblems } from "@/lib/guide-fixed-expenses";
 import { reviewHistory } from "@/lib/job-expense-review";
 import { carryGuideReported, guideVarianceCheck, type Row as SnapshotRow, type VarianceChange } from "@/lib/guide-snapshot";
 import { accountForExpenseType } from "@/lib/peak-accounts";
+import { isPrivateJob, jobTourName } from "@/lib/private-tour";
 
 function ops(role?: string) {
   return role === "OPERATOR" || role === "ADMIN";
@@ -230,6 +231,8 @@ export async function GET(req: NextRequest) {
   // bookings, never saved in the sheet. The other guides at this time are for operators only.
   const privateRefs = allAtSlot.filter((b) => b.isPrivate).flatMap((b) => [b.externalRef, b.confirmationCode].filter((r): r is string => !!r));
   const round = isOps ? await roundGuides(date, slotIdx) : [];
+  // A private job shows as "Private · <tour>" — on the page, for the office and the guide.
+  const shownTour = tour ? { ...tour, name: jobTourName(tour.name, isPrivateJob(linked)) } : null;
 
   // Standard expense template (labels + prices) with pax left BLANK — the operator
   // fills the counts via "fill down" on the sheet, so nothing is silently auto-scaled
@@ -403,7 +406,7 @@ export async function GET(req: NextRequest) {
       // Nothing is added by itself — but a person is told what is missing, and may add it
       // with one button (lib/past-sheet-sync). Not on a replacement's copy of the list.
       const pastBookingGaps = isOps && date < todayBKK && handover?.role !== "to" ? await readPastSheetGaps(prisma, { guideId, date, slotIdx }).catch(() => null) : null;
-      return NextResponse.json({ pastBookingGaps, header, tour, saved: true, canEdit: isOps, isAdmin: isAdmin(session.user.role), role: session.user.role ?? null, userId: session.user.id ?? null, checkedIn, tourDay, approveCertifies, payment, combinedPayment, handover, peakStatus, advance, guideAdvance, history, jobMeta, peak, approvedByName, guestContacts, arrivals, privateRefs, round, attachments, ...review, bookingSync, rates, sheet: fill({ ...existing, bookings: dedupeByName((Array.isArray(existing.bookings) ? existing.bookings : []) as SheetBooking[]) }), reconciledAdded: 0, reconciledRemoved: 0 });
+      return NextResponse.json({ pastBookingGaps, header, tour: shownTour, saved: true, canEdit: isOps, isAdmin: isAdmin(session.user.role), role: session.user.role ?? null, userId: session.user.id ?? null, checkedIn, tourDay, approveCertifies, payment, combinedPayment, handover, peakStatus, advance, guideAdvance, history, jobMeta, peak, approvedByName, guestContacts, arrivals, privateRefs, round, attachments, ...review, bookingSync, rates, sheet: fill({ ...existing, bookings: dedupeByName((Array.isArray(existing.bookings) ? existing.bookings : []) as SheetBooking[]) }), reconciledAdded: 0, reconciledRemoved: 0 });
     }
     const saved = (Array.isArray(existing.bookings) ? existing.bookings : []) as SheetBooking[];
 
@@ -489,7 +492,7 @@ export async function GET(req: NextRequest) {
       .map((r) => (inferTickets ? r : { ...r, tickets: "" })); // approved / paid: nothing inferred
     const reconciledRemoved = saved.length - kept.length;
     const sheet = fill({ ...existing, bookings: dedupeByName(kept.concat(added)) });
-    return NextResponse.json({ header, tour, saved: true, canEdit: isOps, isAdmin: isAdmin(session.user.role), role: session.user.role ?? null, userId: session.user.id ?? null, checkedIn, tourDay, approveCertifies, payment, combinedPayment, handover, peakStatus, advance, guideAdvance, history, jobMeta, peak, approvedByName, guestContacts, arrivals, privateRefs, round, attachments, ...review, bookingSync, rates, sheet, reconciledAdded: added.length, reconciledRemoved });
+    return NextResponse.json({ header, tour: shownTour, saved: true, canEdit: isOps, isAdmin: isAdmin(session.user.role), role: session.user.role ?? null, userId: session.user.id ?? null, checkedIn, tourDay, approveCertifies, payment, combinedPayment, handover, peakStatus, advance, guideAdvance, history, jobMeta, peak, approvedByName, guestContacts, arrivals, privateRefs, round, attachments, ...review, bookingSync, rates, sheet, reconciledAdded: added.length, reconciledRemoved });
   }
 
   // No saved sheet yet — scaffold from the current bookings.
@@ -498,7 +501,7 @@ export async function GET(req: NextRequest) {
     : [{ name: "", bookingNo: "", bookedPax: assignment?.pax ?? null, actualPax: null, tickets: "", status: "" }];
 
   return NextResponse.json({
-    header, tour, saved: false, canEdit: isOps, isAdmin: isAdmin(session.user.role), role: session.user.role ?? null, userId: session.user.id ?? null, checkedIn, tourDay, approveCertifies, payment, combinedPayment, handover, peakStatus, advance, guideAdvance, history, jobMeta, peak, guestContacts, arrivals, privateRefs, round, attachments, ...review, bookingSync, rates,
+    header, tour: shownTour, saved: false, canEdit: isOps, isAdmin: isAdmin(session.user.role), role: session.user.role ?? null, userId: session.user.id ?? null, checkedIn, tourDay, approveCertifies, payment, combinedPayment, handover, peakStatus, advance, guideAdvance, history, jobMeta, peak, guestContacts, arrivals, privateRefs, round, attachments, ...review, bookingSync, rates,
     sheet: { ref: null, guideId, date, slotIdx, tourId, status: "Confirmed", bookings: dedupeByName(bookings), expenses: defaultExpenses, guideFee: DEFAULT_GUIDE_FEE, operatorNote: null, approvalStatus: null, approvedBy: null, approvedAt: null, updatedAt: null },
   });
 }

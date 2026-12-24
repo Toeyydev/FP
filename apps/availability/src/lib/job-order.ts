@@ -3,6 +3,7 @@ import { SLOT_TIMES } from "@/lib/slots";
 import { DEFAULT_GUIDE_FEE, noShowStatus, type GuideFee, type Booking } from "@/lib/jobsheet";
 import { bookingRef } from "@/lib/booking-ref";
 import { JOB_ORDER_OPERATOR } from "@/lib/job-order-operator";
+import { jobTourNameFor } from "@/lib/private-job";
 
 export { JOB_ORDER_OPERATOR };
 
@@ -67,7 +68,7 @@ export async function guideJobOrder(guideId: string, date: string, slotIdx: numb
     time: SLOT_TIMES[slotIdx] ?? tour?.time ?? "",
     operator: { ...JOB_ORDER_OPERATOR },
     guide: { guideId, name: u?.fullName || u?.displayName || "", licenseNo: u?.licenseNo?.trim() || "" },
-    tour: { id: tourId, name: tour?.name ?? tourId },
+    tour: { id: tourId, name: (await jobTourNameFor({ guideId, date, slotIdx }, tour?.name)) || tourId },
     rate: guideFee.price ?? null,
     pax: bookings.reduce((s, b) => s + (b.actualPax ?? b.bookedPax ?? 0), 0) || (assignment?.pax ?? 0),
     bookings,

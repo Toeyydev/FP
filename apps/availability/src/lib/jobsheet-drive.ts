@@ -8,6 +8,7 @@ import { jobSheetTotals } from "@/lib/peak-sync";
 import { paidByDocLabel } from "@/lib/paid-by-label";
 import { approvalHtml, approvalView, approverNameOf } from "@/lib/jobsheet-approval";
 import { JOB_SHEET_COMPANY_INFO as CO } from "@/lib/company";
+import { jobTourNameFor } from "@/lib/private-job";
 
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 
@@ -29,6 +30,7 @@ export async function saveJobSheetToDrive(guideId: string, date: string, slotIdx
     if (!sheet) return null;
     const tourId = sheet.tourId || assignment?.tourId || "";
     const tour = tourId ? await prisma.tour.findUnique({ where: { id: tourId } }) : null;
+    const shownTourName = (await jobTourNameFor({ guideId, date, slotIdx }, tour?.name)) || tourId;
 
     const bookings = (sheet.bookings as Booking[]) ?? [];
     const expenses = (sheet.expenses as Expense[]) ?? [];
@@ -89,7 +91,7 @@ export async function saveJobSheetToDrive(guideId: string, date: string, slotIdx
       </table>
       <table border="0" cellpadding="6" style="border-collapse:collapse;margin-bottom:14px;font-size:12.5px">
         <tr><td style="color:#555">Tour Date</td><td><b>${esc(date)}</b> · ${esc(time)}</td></tr>
-        <tr><td style="color:#555">Tour Name</td><td><b>${esc(tour?.name ?? tourId)}</b></td></tr>
+        <tr><td style="color:#555">Tour Name</td><td><b>${esc(shownTourName)}</b></td></tr>
         <tr><td style="color:#555">Guide name</td><td>${esc(guideId)} ${esc(guideName)}</td></tr>
         ${u?.email ? `<tr><td style="color:#555">E-mail</td><td>${esc(u.email)}</td></tr>` : ""}
         ${u?.phone ? `<tr><td style="color:#555">Tel no.</td><td>${esc(u.phone)}</td></tr>` : ""}

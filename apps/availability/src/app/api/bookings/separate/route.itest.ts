@@ -54,6 +54,17 @@ beforeEach(async () => {
 });
 
 describe("แยกไกด์", () => {
+  it("the private guide's sheet is called \"Private · <tour>\"; the joint guide's keeps the tour's own name", async () => {
+    await together();
+    expect((await go(["P2"])).status).toBe(200);
+    const name = async (g: string) => (await (await sheetGet(new NextRequest(`http://test.local/api/jobsheet?guideId=${g}&date=${DATE}&slotIdx=2`))).json()).tour?.name;
+    expect(await name(B)).toBe("Private · Riverside Temples");
+    expect(await name(A)).toBe("Riverside Temples");
+    // Unticking ส่วนตัว renames it back — the name is read from the bookings, never stored.
+    await prisma.booking.updateMany({ where: { externalRef: "P2" }, data: { isPrivate: false } });
+    expect(await name(B)).toBe("Riverside Temples");
+  });
+
   it("the private guests get their own guide, sheet and number; the joint group stays whole", async () => {
     await together();
     const r = await go(["P2"]);
