@@ -1,3 +1,5 @@
+import { waitingForRoom } from "@/lib/group-room";
+
 /**
  * How many guests a guide is actually taking on one departure.
  *
@@ -12,6 +14,8 @@
  * caller can fall back to the stored number rather than claim zero.
  */
 export type PaxBooking = {
+  /** Given, a booking still waiting because the group is full is not counted (lib/group-room). */
+  status?: string | null;
   tourId: string | null;
   date: string | null;
   slotIdx: number | null;
@@ -24,7 +28,12 @@ type Instance = { total: number; free: number; byGuide: Map<string, number>; pri
 
 export function paxIndex(bookings: PaxBooking[]) {
   const inst = new Map<string, Instance>();
+  const atSlot = new Map<string, PaxBooking[]>();
+  for (const b of bookings) if (b.status) { const k = `${b.date}|${b.slotIdx}`; const l = atSlot.get(k); if (l) l.push(b); else atSlot.set(k, [b]); }
+  const full = new Set<PaxBooking>();
+  for (const l of atSlot.values()) for (const b of waitingForRoom(l)) full.add(b);
   for (const b of bookings) {
+    if (full.has(b)) continue;
     if (!b.tourId || !b.date || b.slotIdx == null) continue;
     const k = `${b.tourId}|${b.date}|${b.slotIdx}`;
     let e = inst.get(k);

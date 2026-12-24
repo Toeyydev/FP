@@ -172,7 +172,7 @@ export async function jobRates(db: Db, key: { guideId: string; date: string; slo
     ?? null;
   const atSlot = await db.booking.findMany({
     where: { date: key.date, slotIdx: key.slotIdx, status: { in: [...SHEET_BOOKING_STATUSES] } },
-    select: { rateTitle: true, assignedGuideId: true, isPrivate: true, tourId: true },
+    select: { rateTitle: true, assignedGuideId: true, isPrivate: true, status: true, pax: true, tourId: true },
   });
   const sameTour = atSlot.filter((b) => !tourId || !b.tourId || b.tourId === tourId);
   return summariseRates(guideSlotBookings(sameTour, key.guideId));

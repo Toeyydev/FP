@@ -17,7 +17,7 @@ vi.mock("@/lib/tour-calendar-sync", async (orig) => ({ ...(await orig<typeof imp
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireTestDatabase, resetDatabase, seedGuide } from "@/test/db";
-import { importParsed } from "@/lib/booking-import";
+import { importParsed, reconcileAssignedBookings } from "@/lib/booking-import";
 import { toSheetBooking, type SheetBooking } from "@/lib/sheet-bookings";
 import { productKey, type ParsedBooking } from "@/lib/bookings";
 import { POST as place } from "@/app/api/bookings/place/route";
@@ -152,5 +152,51 @@ describe("every guide on the shared tour is nearly full (1 Jan 2027: two guides 
     expect((await give(["GYGLATE2"], C)).body.error).toBe("guide-not-on-tour");
     expect((await live("GYGLATE2")).assignedGuideId).toBeNull();
     expect(await prisma.assignment.count({ where: { guideId: C } })).toBe(0);
+  });
+});
+
+// One guide, group nearly full (owner, 24 Dec 2026): a booking joins by itself up to 12 guests.
+describe("a new booking on a one-guide tour with little room left", () => {
+  async function one(pax: number) {
+    await importIt(booking("GYGFULLA", pax));
+    await prisma.booking.updateMany({ where: { externalRef: "GYGFULLA" }, data: { tourId: "T-900", status: "OFFERED" } });
+    await prisma.assignment.create({ data: { guideId: A, date: DATE, slotIdx: 2, tourId: "T-900", pax } });
+    await prisma.jobSheet.create({ data: { ref: "FOLK-TEST-FULL", guideId: A, date: DATE, slotIdx: 2, tourId: "T-900", status: "Confirmed", bookings: [toSheetBooking(await live("GYGFULLA"))] as never, expenses: [] as never } });
+  }
+  it("joins when it makes exactly 12", async () => {
+    await one(10);
+    await importIt(booking("GYGROOM2", 2));
+    expect(await rowsOf(A)).toEqual(["GYGFULLA", "GYGROOM2"]);
+    expect(await paxOf(A)).toBe(12);
+  });
+  it("waits when it would make 13: not on the sheet, not in the pax, and the inbox and an alert say so", async () => {
+    await one(10);
+    await importIt(booking("GYGOVER3", 3));
+    expect(await live("GYGOVER3")).toMatchObject({ status: "PENDING", assignedGuideId: null });
+    expect(await rowsOf(A)).toEqual(["GYGFULLA"]);
+    expect(await paxOf(A)).toBe(10);
+    expect((await inboxRows()).find((x) => x.externalRef === "GYGOVER3")).toMatchObject({ guideId: null, groupFull: true, needsGuide: [{ guideId: A, pax: 10 }] });
+    const log = await prisma.auditLog.findMany({ where: { action: "booking.reconciliation_required" } });
+    expect(log.map((l) => (l.detail as { code?: string }).code)).toContain("GUIDE_GROUP_FULL_REVIEW_REQUIRED");
+  });
+  it("cannot be given to the full guide, but can be given to one more guide — the first keeps their guests", async () => {
+    await one(10);
+    await importIt(booking("GYGOVER3", 3));
+    expect((await give(["GYGOVER3"], A)).body.error).toBe("over-cap");
+    const r = await give(["GYGOVER3"], C, true);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(await rowsOf(A)).toEqual(["GYGFULLA"]);
+    expect(await rowsOf(C)).toEqual(["GYGOVER3"]);
+    expect(await paxOf(A)).toBe(10);
+  });
+  it("joins by itself once a cancellation makes room", async () => {
+    await one(7);
+    await importIt(booking("GYGFULLB", 4));
+    await importIt(booking("GYGOVER3", 3));
+    expect(await rowsOf(A)).toEqual(["GYGFULLA", "GYGFULLB"]);
+    await importParsed(booking("GYGFULLB", 4), { source: "GetYourGuide", cancelled: true, via: "webhook" });
+    await reconcileAssignedBookings(true);
+    expect((await rowsOf(A)).sort()).toEqual(["GYGFULLA", "GYGOVER3"]);
+    expect(await paxOf(A)).toBe(10);
   });
 });

@@ -46,14 +46,14 @@ export async function GET() {
   // cancelled since then never showed up on the dispatch view.
   const livePax = paxIndex(await prisma.booking.findMany({
     where: { date: { gte: today }, tourId: { not: null }, slotIdx: { not: null }, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } },
-    select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true },
+    select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true, status: true },
   }));
 
   // Today's guests ticked "มาแล้ว" by the guide (Booking.arrivedAt), counted like pax so a
   // split departure shows each guide their own share.
   const arrivedPax = paxIndex((await prisma.booking.findMany({
     where: { date: today, arrivedAt: { not: null }, tourId: { not: null }, slotIdx: { not: null }, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } },
-    select: { tourId: true, date: true, slotIdx: true, pax: true, noShowPax: true, assignedGuideId: true, isPrivate: true },
+    select: { tourId: true, date: true, slotIdx: true, pax: true, noShowPax: true, assignedGuideId: true, isPrivate: true, status: true },
   })).map((b) => ({ ...b, pax: Math.max(0, (b.pax ?? 0) - (b.noShowPax ?? 0)) })));
 
   const tourIds = [...new Set(offers.map((o) => o.tourId))];

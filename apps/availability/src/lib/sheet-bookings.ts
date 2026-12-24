@@ -8,6 +8,7 @@
 import { bookingRef } from "@/lib/booking-ref";
 import { ticketsFromRate } from "@/lib/rate-kind";
 import { noShowStatus } from "@/lib/jobsheet";
+import { waitingForRoom } from "@/lib/group-room";
 
 /** Booking statuses that still belong on a sheet. */
 export const SHEET_BOOKING_STATUSES: readonly string[] = ["PENDING", "OFFERED", "ASSIGNED"];
@@ -37,7 +38,10 @@ export type SheetBooking = { name: string; bookingNo: string; bookedPax: number 
  * every guide's sheet — that duplicated one booking across two guides — and stay
  * unassigned for the operator to place.
  */
-export function guideSlotBookings<T extends SlotBooking>(allAtSlot: T[], guideId: string): T[] {
+export function guideSlotBookings<T extends SlotBooking>(everyone: T[], guideId: string): T[] {
+  // A booking waiting because the group is full is nobody's guest yet (lib/group-room).
+  const full = waitingForRoom(everyone);
+  const allAtSlot = full.size ? everyone.filter((b) => !full.has(b)) : everyone;
   const taggedTo = new Set(allAtSlot.map((b) => b.assignedGuideId).filter(Boolean));
   if (!taggedTo.size) return allAtSlot;
   // Tags that name only this guide are not a split: the untagged guests are theirs too. (A

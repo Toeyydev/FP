@@ -198,7 +198,7 @@ export async function reconcileAssignedBookings(force = false): Promise<number> 
   const today = ymd(todayD());
   const [assigns, bks, sheets] = await Promise.all([
     prisma.assignment.findMany({ where: { date: { gte: today } }, select: { id: true, guideId: true, tourId: true, date: true, slotIdx: true, pax: true, googleEventId: true, opsGoogleEventId: true } }),
-    prisma.booking.findMany({ where: { date: { gte: today }, slotIdx: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES, "CANCELLED"] } }, select: { id: true, status: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, pax: true, date: true, slotIdx: true } }),
+    prisma.booking.findMany({ where: { date: { gte: today }, slotIdx: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES, "CANCELLED"] } }, select: { id: true, status: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, pax: true, date: true, slotIdx: true }, orderBy: { createdAt: "asc" } }),
     prisma.jobSheet.findMany({ where: { date: { gte: today } }, select: { guideId: true, date: true, slotIdx: true, bookings: true } }),
   ]);
   const at = <T extends { date: string | null; slotIdx: number | null }>(xs: T[], d: Departure) => xs.filter((x) => x.date === d.date && x.slotIdx === d.slotIdx);

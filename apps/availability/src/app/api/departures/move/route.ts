@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
   if (!dateRe.test(date) || !Number.isInteger(slotIdx) || slotIdx < 0 || slotIdx >= SLOT_COUNT) return NextResponse.json({ error: "bad-query" }, { status: 400 });
   const [assigns, bookings] = await Promise.all([
     prisma.assignment.findMany({ where: { date, slotIdx }, select: { guideId: true, tourId: true, pax: true }, orderBy: { guideId: "asc" } }),
-    prisma.booking.findMany({ where: { date, slotIdx, tourId: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true } }),
+    prisma.booking.findMany({ where: { date, slotIdx, tourId: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true, status: true } }),
   ]);
   const [users, tours] = await Promise.all([
     prisma.user.findMany({ where: { guideId: { in: assigns.map((a) => a.guideId) } }, select: { guideId: true, displayName: true } }),
@@ -126,7 +126,7 @@ export async function POST(req: NextRequest) {
       prisma.tourPayment.findUnique({ where: { guideId_date_slotIdx: jk }, select: { status: true } }),
       prisma.guidePaymentJob.findFirst({ where: { ...jk, active: true }, select: { id: true } }),
       prisma.user.findFirst({ where: { guideId: d.join.guideId }, select: { displayName: true } }),
-      prisma.booking.findMany({ where: { ...d.to, tourId: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true } }),
+      prisma.booking.findMany({ where: { ...d.to, tourId: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true, status: true } }),
     ]);
     const guideName = thereUser?.displayName ?? d.join.guideId;
     const movingPax = chosen.reduce((s, c) => s + (c.booking?.pax ?? 0), 0);

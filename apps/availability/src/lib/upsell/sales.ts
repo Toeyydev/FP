@@ -85,7 +85,7 @@ type SheetRow = { id: string; ref: string | null; guideId: string; date: string;
 async function jobPax(db: Db | Tx, s: SheetRow): Promise<number> {
   const live = await db.booking.findMany({
     where: { tourId: s.tourId, date: s.date, slotIdx: s.slotIdx, status: { in: LIVE_BOOKING } },
-    select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true },
+    select: { tourId: true, date: true, slotIdx: true, pax: true, assignedGuideId: true, isPrivate: true, status: true },
   });
   const fromBookings = paxIndex(live).for(s.tourId, s.date, s.slotIdx, s.guideId);
   if (fromBookings !== null) return fromBookings;

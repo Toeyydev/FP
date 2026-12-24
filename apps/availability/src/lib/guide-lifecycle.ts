@@ -391,7 +391,7 @@ export async function recordNoShow(o: {
     const listedByName = rows.some((r) => guestNameKey(r?.name) && guestNameKey(r?.name) === guestNameKey(b?.customerName));
     if (!matched && noShowPax > 0 && b && !listedByName) {
       const [slotLive, guidesAtSlot, otherSheets] = await Promise.all([
-        prisma.booking.findMany({ where: { date, slotIdx, status: { in: LIVE_STATUSES } }, select: { externalRef: true, confirmationCode: true, assignedGuideId: true, isPrivate: true, status: true, tourId: true } }),
+        prisma.booking.findMany({ where: { date, slotIdx, status: { in: LIVE_STATUSES } }, select: { externalRef: true, confirmationCode: true, pax: true, assignedGuideId: true, isPrivate: true, status: true, tourId: true } }),
         prisma.assignment.count({ where: { date, slotIdx } }),
         prisma.jobSheet.findMany({ where: { date, slotIdx, NOT: { guideId } }, select: { bookings: true } }),
       ]);
