@@ -38,6 +38,12 @@ export function jobTourName(name: string | null | undefined, isPrivate: boolean)
   return PRIVATE_NAME_PREFIX + n;
 }
 
+/** Does the listing itself — the booked Rate or the product — say Private? Locks the booking
+ *  on import (lib/booking-import autoLockPrivate). The guest's own notes are not read here:
+ *  "can we have a private guide?" must not lock a join-in booking. */
+export const privateFromListing = (rateTitle: string | null | undefined, productName: string | null | undefined): boolean =>
+  looksPrivate(rateTitle, productName);
+
 /** Words in the booking that suggest a private tour. A suggestion to the operator only. */
 export const looksPrivate = (...texts: (string | null | undefined)[]): boolean =>
   texts.some((t) => /\bprivate\b(?!\s+(?:guide|driver|car|van))|ส่วนตัว/i.test(t ?? ""));

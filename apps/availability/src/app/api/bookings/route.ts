@@ -244,6 +244,9 @@ export async function POST(req: NextRequest) {
     // sync already honours it (lib/booking-import slotFields).
     const moved = rest.date !== undefined || rest.slotIdx !== undefined;
     const before = moved ? await prisma.booking.findUnique({ where: { id }, select: { date: true, slotIdx: true, tourId: true } }) : null;
+    // ส่วนตัว ticked or unticked by a person: on record. An untick also stops the import from
+    // locking it again from its Rate (lib/booking-import autoLockPrivate).
+    const wasPrivate = rest.isPrivate !== undefined ? (await prisma.booking.findUnique({ where: { id }, select: { isPrivate: true } }))?.isPrivate : undefined;
     // A booking moved to another time takes the tour that departs then (lib/bookings
     // slotAwareTourId) — palace-only runs only at 14:00 — unless the operator chose a tour.
     const slotTour = before && rest.tourId === undefined
@@ -253,6 +256,10 @@ export async function POST(req: NextRequest) {
       where: { id },
       data: moved ? { ...rest, datePinned: true, ...(slotTour && slotTour !== before?.tourId ? { tourId: slotTour } : {}) } : rest,
     });
+    if (wasPrivate !== undefined && rest.isPrivate !== undefined && wasPrivate !== rest.isPrivate) {
+      await audit({ actorId, actorRole, action: rest.isPrivate ? "booking.private_locked" : "booking.private_unlocked", entityType: "Booking", entityId: b.id,
+        detail: { ref: b.confirmationCode ?? b.externalRef ?? null, rateTitle: b.rateTitle } });
+    }
     // Learn the product → tour mapping so future bookings of this product auto-map,
     // and back-apply it to other pending bookings of the same product. NEVER learn
     // from a bare channel name (e.g. "GetYourGuide") — that would overwrite the

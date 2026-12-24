@@ -15,6 +15,7 @@ import { financialHistoryBlockers } from "@/lib/payments-v2/history";
 import { tourStartMs } from "@/lib/no-show-count";
 import { reconcileBookingChange, reconcileBookings, reconcileDeparture, planDeparture, depKey, type ReconcileSource, type Departure } from "@/lib/booking-reconcile";
 import { SHEET_BOOKING_STATUSES, type SheetBooking } from "@/lib/sheet-bookings";
+import { privateFromListing } from "@/lib/private-tour";
 
 export type ImportResult = "created" | "updated" | "skipped";
 
@@ -150,9 +151,26 @@ export async function autoAttachLate(b: { id: string; tourId: string | null; dat
 /** Booking ids an import touched, with where each was before — reconciled once per departure afterwards. */
 export type DirtyBookings = Map<string, Departure[]>;
 
+/**
+ * A booking whose Rate or product says Private is locked as a private tour the moment it
+ * arrives (owner, 24 Dec 2026: "ถ้าเห็น Private Locked เลย") — the same as an operator ticking
+ * ส่วนตัว, before the booking is matched to a job. Only the Rate and the product name are read
+ * (lib/private-tour privateFromListing): never the guest's own notes. Never unlocks, and never
+ * locks again one an operator unlocked (booking.private_unlocked).
+ */
+async function autoLockPrivate(id: string, via: ReconcileSource): Promise<void> {
+  const b = await prisma.booking.findUnique({ where: { id }, select: { isPrivate: true, status: true, rateTitle: true, productName: true, externalRef: true, confirmationCode: true } });
+  if (!b || b.isPrivate || !SHEET_BOOKING_STATUSES.includes(b.status) || !privateFromListing(b.rateTitle, b.productName)) return;
+  if (await prisma.auditLog.findFirst({ where: { action: "booking.private_unlocked", entityId: id }, select: { id: true } })) return;
+  const hit = await prisma.booking.updateMany({ where: { id, isPrivate: false }, data: { isPrivate: true } });
+  if (hit.count) await audit({ action: "booking.private_auto_locked", entityType: "Booking", entityId: id,
+    detail: { ref: bookingRef(b.externalRef, b.confirmationCode) || null, rateTitle: b.rateTitle, productName: b.productName, via } });
+}
+
 /** Every write in importParsed ends here: the booking's change is carried to the job(s) —
  *  now, or (a batch import passing `collect`) once per departure when the batch is done. */
 async function reconcileAfterImport(id: string, via: ReconcileSource, before?: { date: string | null; slotIdx: number | null } | null, collect?: DirtyBookings): Promise<void> {
+  try { await autoLockPrivate(id, via); } catch { /* best-effort; an operator can still tick it */ }
   const previous: Departure[] = before?.date && before.slotIdx != null ? [{ date: before.date, slotIdx: before.slotIdx }] : [];
   if (collect) { collect.set(id, [...(collect.get(id) ?? []), ...previous]); return; }
   try { await reconcileBookingChange(id, { source: via, reason: "booking imported", previous }); } catch { /* best-effort; the booking is saved */ }

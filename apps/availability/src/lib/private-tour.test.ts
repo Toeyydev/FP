@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { currentOwners, isPrivateJob, jobTourName, looksPrivate, mixesPrivate } from "@/lib/private-tour";
+import { currentOwners, isPrivateJob, jobTourName, looksPrivate, mixesPrivate, privateFromListing } from "@/lib/private-tour";
 import { guideSlotBookings } from "@/lib/sheet-bookings";
 import { paxIndex } from "@/lib/assigned-pax";
 
@@ -33,5 +33,12 @@ describe("private tours", () => {
     expect(jobTourName("Example Temple Walk", false)).toBe("Example Temple Walk");
     expect(jobTourName("Private Example Walk", true)).toBe("Private Example Walk"); // never twice
     expect(jobTourName(null, true)).toBe("");
+  });
+  it("the listing (Rate or product) saying Private locks the booking; a private guide or car does not", () => {
+    expect(privateFromListing("Private only your group no entrance tickets", "Example Temples")).toBe(true);
+    expect(privateFromListing("Private Tour – Your Group Only", null)).toBe(true);
+    expect(privateFromListing("Standard rate", "Example Private Walk")).toBe(true);
+    expect(privateFromListing("Tour with all entrance tickets", "Temples with a private guide")).toBe(false);
+    expect(privateFromListing(null, null)).toBe(false);
   });
 });
