@@ -80,6 +80,14 @@
 @media(max-width:62rem){.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:30rem){.four{grid-template-columns:1fr}}
 
+
+@media (max-width: 35rem) {
+  .cost-table { table-layout: fixed; width: 100%; font-size: .9rem; }
+  .cost-table th, .cost-table td { padding: .65rem .35rem; overflow-wrap: anywhere; }
+  .cost-table th:first-child { width: 42%; }
+  .cost-table th:nth-child(2) { width: 36%; }
+  .cost-table td:last-child, .cost-table th:last-child { white-space: normal; }
+}
 </style>
 
 </head><body><button type="button" class="skip-link" data-skip>Skip to main content</button>
