@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { productKey, normTime, timeToSlot, parseBokun, detectChannel, isCancellation, isChannelProductName, slotAwareTourId, channelOnlyEveningTourId, sameTour, tourFromDuplicate } from "@/lib/bookings";
+import { productKey, normTime, timeToSlot, parseBokun, detectChannel, isCancellation, isChannelProductName, slotAwareTourId, channelOnlyEveningTourId, sameTour, tourFromDuplicate, kinJobTourId } from "@/lib/bookings";
 import { isEveningSlot, SLOT_TIMES } from "@/lib/slots";
 
 describe("channel-only bookings — don't default evening tours to Grand Palace", () => {
@@ -345,5 +345,24 @@ describe("tourFromDuplicate — the tour the staying copy takes from a hidden tw
   it("never overwrites a tour the staying copy already has, and takes nothing from a copy without one", () => {
     expect(tourFromDuplicate(channelCopy, { ...realName, tourId: "T-004" }, slot("08:30"))).toBeNull();
     expect(tourFromDuplicate({ tourId: null, productName: "GetYourGuide" }, realName, slot("08:30"))).toBeNull();
+  });
+});
+
+describe("kinJobTourId — a booking meets the guide's job of its tour under the other id", () => {
+  it("a 13:30 T-002 booking takes T-001 when the only job there is T-001 (GYG, 23 Dec 2026)", () => {
+    expect(kinJobTourId("T-002", ["T-001"])).toBe("T-001");
+    expect(kinJobTourId("T-001", ["T-002"])).toBe("T-002");
+  });
+  it("leaves the booking alone when a job runs its own id", () => {
+    expect(kinJobTourId("T-002", ["T-002", "T-001"])).toBeNull();
+    expect(kinJobTourId("T-002", ["T-002"])).toBeNull();
+  });
+  it("never crosses to another tour", () => {
+    expect(kinJobTourId("T-002", ["T-005"])).toBeNull();
+    expect(kinJobTourId("T-003", ["T-001"])).toBeNull();
+  });
+  it("does nothing with no tour or no job", () => {
+    expect(kinJobTourId(null, ["T-001"])).toBeNull();
+    expect(kinJobTourId("T-002", [])).toBeNull();
   });
 });

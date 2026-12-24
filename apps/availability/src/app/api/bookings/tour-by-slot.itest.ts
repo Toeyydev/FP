@@ -16,7 +16,8 @@ import { prisma } from "@/lib/db";
 import { requireTestDatabase, resetDatabase, seedGuide } from "@/test/db";
 import { GET, POST } from "@/app/api/bookings/route";
 import { SLOT_TIMES } from "@/lib/slots";
-import { importParsed } from "@/lib/booking-import";
+import { importParsed, reconcileAssignedBookings } from "@/lib/booking-import";
+import { removeTourEvents } from "@/lib/tour-calendar-sync";
 import { productKey } from "@/lib/bookings";
 
 const DATE = new Date(Date.now() + 5 * 86400_000 + 7 * 3600_000).toISOString().slice(0, 10);
@@ -116,6 +117,97 @@ describe("a 13:30 job made under the morning tour's id (before tours were filed 
     await prisma.assignment.deleteMany({});
     await arrive("GYG-FAM-3");
     expect((await prisma.booking.findFirstOrThrow({ where: { externalRef: "GYG-FAM-3" } })).tourId).toBe("T-002");
+  });
+});
+
+// Already in the system under T-002 when the 13:30 job is under T-001: no import or move touches
+// it, so the sweep has to (GYG, 23 and 31 Dec 2026). The badge must not hide a guest who is not
+// on the guide's sheet, so the sheet is checked as well as the inbox.
+describe("a booking already filed under the other id of the guide's tour", () => {
+  const rows = async () => ((await prisma.jobSheet.findFirstOrThrow({ where: { guideId: G } })).bookings as unknown as { bookingNo: string }[]).map((r) => r.bookingNo);
+  const job = async () => {
+    await prisma.assignment.create({ data: { guideId: G, date: DATE, slotIdx: S1330, tourId: "T-001", pax: 0 } });
+    await prisma.jobSheet.create({ data: { guideId: G, date: DATE, slotIdx: S1330, tourId: "T-001", ref: "JS-KIN-1", bookings: [], expenses: [] } as never });
+  };
+  it("the inbox names the guide even before the sweep has run", async () => {
+    await reconcileAssignedBookings(true); // the inbox's own sweep is now throttled
+    await job();
+    await mk("GYG-KIN-1", S1330, "T-002");
+    expect((await inbox()).find((b) => b.externalRef === "GYG-KIN-1")).toMatchObject({ guideId: G, otherTourGuide: null });
+    expect((await prisma.booking.findFirstOrThrow({ where: { externalRef: "GYG-KIN-1" } })).tourId).toBe("T-002");
+  });
+  it("the sweep puts it on the guide's job sheet, once, with a record of the change", async () => {
+    await job();
+    const b = await mk("GYG-KIN-2", S1330, "T-002");
+    await reconcileAssignedBookings(true);
+    await reconcileAssignedBookings(true);
+    expect(await prisma.booking.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({ tourId: "T-001", status: "OFFERED" });
+    expect(await rows()).toEqual(["GYG-KIN-2"]);
+    expect((await prisma.assignment.findFirstOrThrow({ where: { guideId: G } })).pax).toBe(1);
+    expect(await prisma.auditLog.count({ where: { action: "booking.tour_refiled", entityId: b.id } })).toBe(1);
+  });
+  it("so does one already tagged to that guide", async () => {
+    await job();
+    const b = await mk("GYG-KIN-3", S1330, "T-002");
+    await prisma.booking.update({ where: { id: b.id }, data: { assignedGuideId: G } });
+    await reconcileAssignedBookings(true);
+    expect(await rows()).toEqual(["GYG-KIN-3"]);
+  });
+  // Every booking is joint unless an operator marked it private (owner, 24 Dec 2026).
+  it("joins the joint guests already on that job", async () => {
+    await job();
+    await mk("GYG-KIN-J1", S1330, "T-001");
+    await reconcileAssignedBookings(true);
+    await mk("GYG-KIN-J2", S1330, "T-002");
+    await reconcileAssignedBookings(true);
+    expect((await rows()).sort()).toEqual(["GYG-KIN-J1", "GYG-KIN-J2"]);
+    expect((await prisma.assignment.findFirstOrThrow({ where: { guideId: G } })).pax).toBe(2);
+  });
+  it("does not join when that job is a private tour", async () => {
+    await job();
+    const p = await mk("GYG-KIN-P1", S1330, "T-001");
+    await prisma.booking.update({ where: { id: p.id }, data: { isPrivate: true } });
+    await reconcileAssignedBookings(true);
+    expect(await rows()).toEqual(["GYG-KIN-P1"]);
+    await mk("GYG-KIN-J3", S1330, "T-002");
+    await reconcileAssignedBookings(true);
+    expect(await rows()).toEqual(["GYG-KIN-P1"]);
+    expect((await inbox()).find((b) => b.externalRef === "GYG-KIN-J3")).toMatchObject({ guideId: null });
+  });
+  it("a private booking does not join the joint guests on that job", async () => {
+    await job();
+    await mk("GYG-KIN-J4", S1330, "T-001");
+    await reconcileAssignedBookings(true);
+    const p = await mk("GYG-KIN-P2", S1330, "T-002");
+    await prisma.booking.update({ where: { id: p.id }, data: { isPrivate: true } });
+    await reconcileAssignedBookings(true);
+    expect(await rows()).toEqual(["GYG-KIN-J4"]);
+    expect((await inbox()).find((b) => b.externalRef === "GYG-KIN-P2")).toMatchObject({ guideId: null });
+  });
+  it("another tour's booking is left alone, and still warned about", async () => {
+    await job();
+    const b = await mk("GYG-KIN-4", S1330, "T-005");
+    await reconcileAssignedBookings(true);
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: b.id } })).tourId).toBe("T-005");
+    expect(await rows()).toEqual([]);
+    expect((await inbox()).find((x) => x.externalRef === "GYG-KIN-4")).toMatchObject({ guideId: null, otherTourGuide: { guideId: G } });
+  });
+  it("a cancelled guest does not take the calendar event while this one is live", async () => {
+    await job();
+    const gone = await mk("GYG-KIN-5", S1330, "T-001");
+    await prisma.booking.update({ where: { id: gone.id }, data: { status: "CANCELLED" } });
+    await mk("GYG-KIN-6", S1330, "T-002");
+    await reconcileAssignedBookings(true);
+    expect(removeTourEvents).not.toHaveBeenCalled();
+  });
+  it("cancelling the job's other guest does not delete the job while this one is live", async () => {
+    await job();
+    await mk("GYG-KIN-7", S1330, "T-001");
+    await mk("GYG-KIN-8", S1330, "T-002");
+    await importParsed({ externalRef: "GYG-KIN-7", confirmationCode: "CODE-GYG-KIN-7", customerName: "Guest GYG-KIN-7", date: DATE, slotIdx: S1330, startTime: "13:30", pax: 1, productName: "GetYourGuide" }, { source: "GetYourGuide", cancelled: true, via: "webhook" });
+    expect((await prisma.booking.findFirstOrThrow({ where: { externalRef: "GYG-KIN-7" } })).status).toBe("CANCELLED");
+    expect(await prisma.assignment.count({ where: { guideId: G } })).toBe(1);
+    expect(await rows()).toEqual(["GYG-KIN-8"]);
   });
 });
 
