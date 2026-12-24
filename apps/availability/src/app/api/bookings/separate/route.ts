@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
     refs, unmatched: found.filter((f) => !f.booking).map((f) => f.ref),
     notTheirs: found.filter((f) => f.booking && owners.get(f.booking.id) !== guideId).map((f) => f.ref),
     started: tourStartMs(date, slotIdx) <= Date.now(), sameGuide: toGuideId === guideId,
-    staying, joining: [...there, ...chosen.map(() => ({ isPrivate }))],
+    staying, there, joining: chosen.map(() => ({ isPrivate })),
     joiningPax: [...there, ...chosen].reduce((s, b) => s + (b.pax ?? 0), 0), maxPax: PAX_PER_GUIDE,
     from, to: toJob ? to : null,
   });

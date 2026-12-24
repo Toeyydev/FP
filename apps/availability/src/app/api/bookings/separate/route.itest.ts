@@ -21,8 +21,8 @@ import { POST as place } from "@/app/api/bookings/place/route";
 import { POST as split } from "@/app/api/bookings/split/route";
 import { POST as move } from "@/app/api/departures/move/route";
 import { POST as offer } from "@/app/api/offers/route";
-import { GET as inbox } from "@/app/api/bookings/route";
-import { GET as sheetGet } from "@/app/api/jobsheet/route";
+import { GET as inbox, POST as bookingsPost } from "@/app/api/bookings/route";
+import { GET as sheetGet, PUT as sheetPut } from "@/app/api/jobsheet/route";
 
 const DATE = new Date(Date.now() + 5 * 86400_000 + 7 * 3600_000).toISOString().slice(0, 10);
 const A = "G-971", B = "G-972", C = "G-973";
@@ -102,7 +102,7 @@ describe("แยกไกด์", () => {
   it("a guide already on the round can take more joint guests, never the private ones with them", async () => {
     await together();
     await go(["P2"]);
-    expect((await go(["J2"], B, false)).body.reasons.join()).toContain("cannot share");
+    expect((await go(["J2"], B, false)).body.reasons.join()).toContain("locked");
     expect((await go(["J2"], C, false)).status).toBe(200);
     expect(await refsOf(C)).toEqual(["J2"]);
     expect(await refsOf(A)).toEqual(["J5"]);
@@ -169,6 +169,59 @@ describe("private and joint guests are never put together", () => {
     const j = await mk("J3", 3, { slotIdx: 3 });
     const r = await post(move, { guideId: null, date: DATE, slotIdx: 3, bookingIds: [j.id], to: AT, reason: "other", reasonText: "รวมรอบ", keepGuide: false, join: { guideId: A } });
     expect(r.status).toBe(409);
-    expect(r.body.reasons.join()).toContain("cannot share");
+    expect(r.body.reasons.join()).toContain("locked");
+  });
+
+  const pageRefs = async (g: string) => (await (await sheetGet(new NextRequest(`http://test.local/api/jobsheet?guideId=${g}&date=${DATE}&slotIdx=2`))).json()).sheet.bookings.map((r: SheetBooking) => r.bookingNo);
+
+  it("a private job is locked: another private booking stays out too, and neither shows on the sheet", async () => {
+    await privateJob();
+    const q = await mk("Q2", 2, { isPrivate: true });
+    await mk("J3", 3);
+    await reconcileDeparture(AT, { source: "webhook" });
+    expect(await pageRefs(A)).toEqual(["P2"]);
+    expect(await paxOf(A)).toBe(2);
+    expect((await post(place, { bookingIds: [q.id], guideId: A })).body.error).toBe("private-mix");
+    expect((await post(place, { bookingIds: [q.id], guideId: B, addGuide: true })).status).toBe(200);
+    expect(await refsOf(A)).toEqual(["P2"]);
+    expect(await refsOf(B)).toEqual(["Q2"]);
+  });
+
+  it("marking a booking private locks its job at once", async () => {
+    await privateJob();
+    await prisma.booking.updateMany({ data: { isPrivate: false } });
+    const p = await bk("P2");
+    expect((await post(bookingsPost, { action: "update", id: p.id, isPrivate: true })).status).toBe(200);
+    expect((await bk("P2")).assignedGuideId).toBe(A);
+    await mk("J3", 3);
+    await reconcileDeparture(AT, { source: "webhook" });
+    expect(await pageRefs(A)).toEqual(["P2"]);
+  });
+
+  it("a booking that comes back tagged to the private guide is not placed", async () => {
+    await privateJob();
+    await mk("J3", 3, { assignedGuideId: A });
+    await reconcileDeparture(AT, { source: "webhook" });
+    expect(await refsOf(A)).toEqual(["P2"]);
+    expect((await bk("J3")).status).toBe("PENDING");
+  });
+
+  it("a save cannot add another booking to a private sheet, but still saves its own", async () => {
+    await privateJob();
+    await reconcileDeparture(AT, { source: "sweep" });
+    const row = toSheetBooking(await bk("P2"));
+    const put = async (bookings: unknown[]) => { const r = await sheetPut(new NextRequest("http://test.local/x", { method: "PUT", body: JSON.stringify({ guideId: A, ...AT, tourId: "T-900", bookings, expenses: [], guideFee: { price: 1000, time: 1, whtPct: 3 } }), headers: { "content-type": "application/json" } })); return { status: r.status, body: await r.json() }; };
+    expect((await put([row, { ...row, name: "Someone", bookingNo: "NEW1" }])).body.error).toBe("private-locked");
+    expect((await put([row, { ...row, name: "Someone", bookingNo: "" }])).body.error).toBe("private-locked");
+    expect((await put([{ ...row, tickets: "included" }])).status).toBe(200);
+  });
+
+  it("a private booking waiting beside a joint guide is not on the joint sheet", async () => {
+    await together();
+    await prisma.booking.deleteMany({ where: { externalRef: "P2" } });
+    await prisma.jobSheet.update({ where: key(A), data: { bookings: [toSheetBooking(await bk("J5")), toSheetBooking(await bk("J2"))] as never } });
+    await mk("P9", 2, { isPrivate: true });
+    await reconcileDeparture(AT, { source: "webhook" });
+    expect((await pageRefs(A)).sort()).toEqual(["J2", "J5"]);
   });
 });

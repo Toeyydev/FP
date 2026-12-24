@@ -155,7 +155,7 @@ export async function GET(req: NextRequest) {
     // of the other kind is nobody's: private and join-in guests never share (lib/private-tour).
     const placed = (g: string) => bookings.filter((x) => x.id !== b.id && x.date === b.date && x.slotIdx === b.slotIdx && x.status !== "PENDING" && (x.assignedGuideId === g || (!x.assignedGuideId && onTour.length === 1 && x.tourId === b.tourId)));
     const runsPrivate = (g: string) => placed(g).some((x) => x.isPrivate);
-    const apart = !tagged && onTour.length === 1 && b.status === "PENDING" && placed(onTour[0].guideId).some((x) => x.isPrivate !== b.isPrivate);
+    const apart = !tagged && onTour.length === 1 && b.status === "PENDING" && placed(onTour[0].guideId).some((x) => x.isPrivate || b.isPrivate);
     const mine = tagged ?? (onTour.length === 1 && !apart ? onTour[0] : undefined);
     // Pax per guide = their tagged live bookings, the count api/bookings/place checks the cap
     // against (Assignment.pax is frozen at the offer and goes stale).

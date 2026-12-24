@@ -9,7 +9,7 @@ import { manualAssignBlockers } from "@/lib/manual-assign";
 import { notifyGuide } from "@/lib/booking-import";
 import { directAssignmentNotice } from "@/lib/assignment-notice";
 import { ensureJobSheetForAssignment } from "@/lib/jobsheet-auto";
-import { MIXED_REASON, mixesPrivate } from "@/lib/private-tour";
+import { MIXED_REASON, crowdsPrivate } from "@/lib/private-tour";
 import { MAX_GUIDES_PER_TOUR } from "@/lib/capacity";
 
 export type DirectAssignInput = { guideId: string; date: string; slotIdx: number; tourId: string; pax?: number | null; note?: string | null };
@@ -37,7 +37,7 @@ export async function directAssignBlockers(i: DirectAssignInput, opts: DirectAss
     dateBlocked: !!blocked, onLeave: !!leave, staffedBy: opts.joining ? staffedBy.filter((x) => x === i.guideId) : staffedBy, clashSlotIdx: clash?.slotIdx ?? null,
   });
   // One guide for the whole time would take the private and the join-in guests together.
-  if (!opts.joining && mixesPrivate(await prisma.booking.findMany({ where: { date: i.date, slotIdx: i.slotIdx, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } }, select: { isPrivate: true } }))) r.push(`${MIXED_REASON} (Split across guides)`);
+  if (!opts.joining && crowdsPrivate(await prisma.booking.findMany({ where: { date: i.date, slotIdx: i.slotIdx, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } }, select: { isPrivate: true } }))) r.push(`${MIXED_REASON} (Split across guides)`);
   if (opts.joining) {
     const onTour = staffed.filter((a) => a.tourId === i.tourId).length;
     if (onTour === 0) r.push("No guide runs this tour yet — assign one from the tour card");

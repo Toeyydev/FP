@@ -9,7 +9,7 @@ import { SHEET_BOOKING_STATUSES } from "@/lib/sheet-bookings";
  *  currentOwners), before another guide is put beside them. Who is with whom does not change. */
 export async function pinSlotOwners(tx: Prisma.TransactionClient, date: string, slotIdx: number): Promise<Map<string, string>> {
   const [bookings, assigns, sheets] = await Promise.all([
-    tx.booking.findMany({ where: { date, slotIdx, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { id: true, tourId: true, assignedGuideId: true, externalRef: true, confirmationCode: true, status: true } }),
+    tx.booking.findMany({ where: { date, slotIdx, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { id: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, status: true } }),
     tx.assignment.findMany({ where: { date, slotIdx }, select: { guideId: true, tourId: true } }),
     tx.jobSheet.findMany({ where: { date, slotIdx }, select: { guideId: true, bookings: true } }),
   ]);

@@ -9,7 +9,7 @@ import { MOVE_REASONS, guestMoveMessage, type MoveReason } from "@/lib/departure
 // "Join" puts the guests on another guide's job at the new time instead — any tour, with a
 // warning when it is not this one (รวมรอบ, owner decision 2026-10-26); a job left with no
 // guests comes off its guide.
-type Departure = { guideId: string; guideName: string; tourId: string; tourName: string; pax: number };
+type Departure = { guideId: string; guideName: string; tourId: string; tourName: string; pax: number; locked?: boolean };
 type Row = { name: string; bookingNo: string; bookedPax: number | null };
 type Contact = { whatsapp: string; display: string };
 
@@ -115,8 +115,8 @@ export default function MoveDepartureDialog({ guideId, guideName, date, slotIdx,
               <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}><input type="radio" style={{ width: "auto" }} name="move-guide" checked={!joinGuide && !keepGuide} onChange={() => { setJoinGuide(null); setKeepGuide(false); }} /> Leave for Dispatch</label>
               {running?.map((x) => (
                 <label key={x.guideId} className="js-move-join" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-                  <input type="radio" style={{ width: "auto" }} name="move-guide" checked={joinGuide === x.guideId} onChange={() => setJoinGuide(x.guideId)} />
-                  <span>รวมรอบ · join {x.guideName}'s <b>{x.tourName}</b> <span className="muted">· {x.pax} pax → {x.pax + pax}</span></span>
+                  <input type="radio" style={{ width: "auto" }} name="move-guide" disabled={!!x.locked} checked={joinGuide === x.guideId} onChange={() => setJoinGuide(x.guideId)} />
+                  <span>รวมรอบ · join {x.guideName}'s <b>{x.tourName}</b> <span className="muted">· {x.locked ? "ส่วนตัว ล็อกแล้ว เข้าไม่ได้" : `${x.pax} pax → ${x.pax + pax}`}</span></span>
                 </label>
               ))}
               {otherTour && <div className="js-move-other-tour" style={{ color: "var(--warn, #9a6700)", fontSize: 13, marginTop: 4 }}>⚠ A different tour: the guests take {joining!.tourName} and its guide fee.</div>}

@@ -17,6 +17,7 @@ import { ensureJobRef } from "@/lib/jobref";
 import { scheduledStart, tourDayTimeline } from "@/lib/tour-day-timeline";
 import { SLOT_TIMES } from "@/lib/slots";
 import { roundGuides } from "@/lib/round-guides";
+import { LOCKED_REASON } from "@/lib/private-tour";
 import { tellGuideRemoved } from "@/lib/assignment-removal";
 import { untagGuideSlotBookings } from "@/lib/offers";
 import { approverNameOf } from "@/lib/jobsheet-approval";
@@ -564,6 +565,16 @@ export async function PUT(req: NextRequest) {
     prisma.assignment.count({ where: { date: d.date, slotIdx: d.slotIdx } }),
     prisma.jobSheet.findMany({ where: { date: d.date, slotIdx: d.slotIdx, NOT: { guideId: d.guideId } }, select: { bookings: true } }),
   ]);
+  // A private tour's sheet is locked: a save cannot add another booking to it (lib/private-tour).
+  if (existing && guideSlotBookings(slotLive.filter((b) => b.status !== "CANCELLED"), d.guideId).some((b) => b.isPrivate)) {
+    const was = ((existing.bookings as unknown as SheetBooking[] | null) ?? []);
+    const no = (r: { bookingNo?: string | null }) => (r.bookingNo ?? "").trim().toLowerCase();
+    const filled = (l: { bookingNo?: string | null; name?: string | null }[]) => l.filter((r) => no(r) || (r.name ?? "").trim());
+    const known = new Set([...was.map(no), ...slotLive.filter((b) => b.isPrivate).flatMap((b) => [b.externalRef, b.confirmationCode].map((x) => (x ?? "").trim().toLowerCase()))]);
+    if (filled(d.bookings).some((r) => no(r) && !known.has(no(r))) || filled(d.bookings).length > Math.max(1, filled(was).length)) {
+      return NextResponse.json({ error: "private-locked", reasons: [LOCKED_REASON], detail: LOCKED_REASON }, { status: 409 });
+    }
+  }
   const { rows: bookings, restored, mismatched } = keepReportedNoShows(d.bookings, slotLive, d.guideId, {
     guidesAtSlot, tourId: d.tourId || null, otherSheetRefs: sheetRefs(otherSheets),
   });

@@ -10,6 +10,7 @@ import { isReviewExpense, isApproved, type Expense } from "@/lib/jobsheet";
 import { isProtected, type ProtectedRow } from "@/lib/protected-expense-fields";
 import { applyRateDefaults, summariseRates } from "@/lib/rate-payer";
 import { financialHistoryBlockers } from "@/lib/payments-v2/history";
+import { pinSlotOwners } from "@/lib/slot-owners";
 
 // One place that carries booking changes all the way to the guides' jobs.
 //
@@ -206,8 +207,18 @@ export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], al
     const unowned = (why: string, guides: string[]) => { if (released || assigns.length) toReview(why, guides); };
     if (!b.tourId) { unowned("the booking has no tour mapped yet", []); continue; }
     const cands = assigns.filter((a) => a.tourId === b.tourId).map((a) => a.guideId);
+    // A private tour is locked (owner, 24 Dec 2026): no other booking joins it, whether it
+    // arrives untagged or comes back tagged to that guide, and a private booking joins nobody.
+    // A guest already on the job is a decision somebody made; this is only about new ones. The
+    // job itself is not in doubt, so it is not frozen.
+    const locked = (g: string) => {
+      const onJob = live.filter((x) => x.id !== b.id && (x.assignedGuideId === g || holdersOf(x).includes(g) || (!x.assignedGuideId && !holdersOf(x).length && x.tourId === b.tourId)));
+      if (!(b.isPrivate ? onJob.length : onJob.some((x) => x.isPrivate))) return false;
+      toReview(b.isPrivate ? `it is a private tour and ${g} already has other guests at this time — give it its own guide` : `${g} runs a private tour at this time, which is locked — give this booking another guide`, []);
+      return true;
+    };
     if (b.assignedGuideId) {
-      if (cands.includes(b.assignedGuideId)) plan.owner.set(b.id, b.assignedGuideId);
+      if (cands.includes(b.assignedGuideId)) { if (!locked(b.assignedGuideId)) plan.owner.set(b.id, b.assignedGuideId); }
       else toReview(`it is tagged to ${b.assignedGuideId}, who is not running this tour at this time`, [...cands, b.assignedGuideId]);
       continue;
     }
@@ -215,14 +226,7 @@ export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], al
     if (cands.length > 1) { toReview(`${cands.length} guides run this departure and the booking is tagged to none of them`, cands); continue; }
     const otherTags = live.filter((x) => x.tourId === b.tourId && x.assignedGuideId && x.assignedGuideId !== cands[0]);
     if (otherTags.length) { toReview("the departure is split between guides and this booking is tagged to none of them", [cands[0], ...otherTags.map((x) => x.assignedGuideId!)]); continue; }
-    // Private and join-in guests never share a guide by themselves (owner, 24 Dec 2026). A
-    // guest already on the job is a decision somebody made; this is only about new ones. The
-    // job itself is not in doubt, so it is not frozen.
-    const onJob = live.filter((x) => x.id !== b.id && (x.assignedGuideId === cands[0] || holdersOf(x).includes(cands[0]) || (!x.assignedGuideId && !holdersOf(x).length && x.tourId === b.tourId)));
-    if (b.isPrivate ? onJob.length : onJob.some((x) => x.isPrivate)) {
-      toReview(b.isPrivate ? `it is a private tour and ${cands[0]} already has other guests at this time — give it its own guide` : `${cands[0]} runs a private tour at this time — give this booking another guide`, []);
-      continue;
-    }
+    if (locked(cands[0])) continue;
     plan.owner.set(b.id, cands[0]);
   }
 
@@ -382,6 +386,10 @@ async function reconcileInTx(tx: Tx, dep: Departure, opts: ReconcileOptions, att
   // automatically (owner, 22 Nov 2026 — replaces "New bookings go to" of 7 Nov): it stays
   // untagged, is raised for review below, and an operator gives it to a guide to balance the
   // groups (Bookings inbox → Give to, or Split). Assignment.takesNewBookings is no longer read.
+
+  // Beside a private tour everybody is tagged to the guide they are with: untagged, a guest
+  // arriving at the same time would read as the private guide's on every screen.
+  if (await tx.booking.count({ where: { ...dep, status: { in: [...LIVE] }, isPrivate: true } })) await pinSlotOwners(tx, dep.date, dep.slotIdx);
 
   const bookings: LoadedBooking[] = await tx.booking.findMany({
     where: { ...dep, status: { in: [...LIVE, "CANCELLED"] } },

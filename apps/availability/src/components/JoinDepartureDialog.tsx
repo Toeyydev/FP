@@ -8,7 +8,7 @@ import { MOVE_REASONS, guestMoveMessage, type MoveReason } from "@/lib/departure
 // route and rules as Move guests on a job sheet (api/departures/move, with no guideId);
 // the departure left empty stops being offered to guides.
 type Item = { id: string; label: string; name: string; pax: number | null };
-type Departure = { guideId: string; guideName: string; tourId: string; tourName: string; pax: number };
+type Departure = { guideId: string; guideName: string; tourId: string; tourName: string; pax: number; locked?: boolean };
 
 const dLong = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -94,8 +94,8 @@ export default function JoinDepartureDialog({ date, slotIdx, tourId, tourName, i
                 : running.length === 0 ? <div className="muted js-join-none">No guide runs a tour at this time — pick another time.</div>
                 : running.map((x) => (
                   <label key={x.guideId} className="js-join-option" style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
-                    <input type="radio" style={{ width: "auto" }} name="join-guide" checked={joinGuide === x.guideId} onChange={() => setJoinGuide(x.guideId)} />
-                    <span>{x.guideName}'s <b>{x.tourName}</b> <span className="muted">· {x.pax} pax → {x.pax + pax}</span></span>
+                    <input type="radio" style={{ width: "auto" }} name="join-guide" disabled={!!x.locked} checked={joinGuide === x.guideId} onChange={() => setJoinGuide(x.guideId)} />
+                    <span>{x.guideName}'s <b>{x.tourName}</b> <span className="muted">· {x.locked ? "ส่วนตัว ล็อกแล้ว เข้าไม่ได้" : `${x.pax} pax → ${x.pax + pax}`}</span></span>
                   </label>
                 ))}
               {otherTour && <div className="js-join-other-tour" style={{ color: "var(--warn, #9a6700)", fontSize: 13, marginTop: 4 }}>⚠ A different tour: the guests take {joining!.tourName} and its guide fee.</div>}

@@ -42,8 +42,8 @@ export function guideSlotBookings<T extends SlotBooking>(allAtSlot: T[], guideId
   if (!taggedTo.size) return allAtSlot;
   // Tags that name only this guide are not a split: the untagged guests are theirs too. (A
   // guest joined to a one-guide tour was tagged, and the guide's own guests vanished.)
-  // Except on a private tour: an untagged guest at the same time is not part of it.
-  if (taggedTo.size === 1 && taggedTo.has(guideId) && !allAtSlot.some((b) => b.assignedGuideId && b.isPrivate)) return allAtSlot;
+  // Except beside a private tour: it takes nobody, and joins nobody.
+  if (taggedTo.size === 1 && taggedTo.has(guideId) && !allAtSlot.some((b) => b.isPrivate)) return allAtSlot;
   return allAtSlot.filter((b) => b.assignedGuideId === guideId);
 }
 

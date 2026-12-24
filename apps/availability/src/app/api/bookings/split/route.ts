@@ -13,7 +13,7 @@ import { pushTourToCalendars, removeTourEvents } from "@/lib/tour-calendar-sync"
 import { PAX_PER_GUIDE } from "@/lib/capacity";
 import { hasHistoricalJobSheet, historicalDeleteConflict, isRestrictViolation } from "@/lib/historical-guard";
 import { handoverLock } from "@/lib/tour-handover-server";
-import { MIXED_REASON, mixesPrivate } from "@/lib/private-tour";
+import { MIXED_REASON, crowdsPrivate } from "@/lib/private-tour";
 import { ensureJobSheetForAssignment } from "@/lib/jobsheet-auto";
 
 const ops = (r?: string) => r === "OPERATOR" || r === "ADMIN";
@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
   for (const g of groups) {
     const pax = g.bookingIds.reduce((s, id) => s + (byId.get(id)?.pax ?? 0), 0);
     if (pax > CAP) return NextResponse.json({ error: "over-cap", guideId: g.guideId, pax, cap: CAP }, { status: 400 });
-    if (mixesPrivate(g.bookingIds.map((id) => byId.get(id) ?? {}))) return NextResponse.json({ error: "private-mix", guideId: g.guideId, detail: MIXED_REASON }, { status: 400 });
+    if (crowdsPrivate(g.bookingIds.map((id) => byId.get(id) ?? {}))) return NextResponse.json({ error: "private-mix", guideId: g.guideId, detail: MIXED_REASON }, { status: 400 });
   }
 
   // Guides already holding this slot before the split — any not in the new split are

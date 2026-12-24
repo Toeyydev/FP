@@ -1105,12 +1105,13 @@ export default function JobSheetEditor() {
             <b>รอบ {SLOT_TIMES[sheet.slotIdx] ?? ""} · ไกด์ {round.length} คน</b>
             <div className="js-round-list">
               {round.map((g) => {
-                const label = <><span className={`js-kind ${g.kind ?? "joint"}`}>{g.kind === "private" ? "ส่วนตัว" : g.kind === "mixed" ? "ส่วนตัว + Joint" : "Joint"}</span> <b>{g.name}</b> · {g.pax} pax</>;
+                const label = <><span className={`js-kind ${g.kind ?? "joint"}`}>{g.kind === "private" ? "ส่วนตัว · ล็อก" : g.kind === "mixed" ? "ส่วนตัว + Joint" : "Joint"}</span> <b>{g.name}</b> · {g.pax} pax</>;
                 return g.guideId === sheet.guideId
                   ? <span key={g.guideId} className="js-round-guide on" aria-current="page">{label}</span>
                   : <a key={g.guideId} className="js-round-guide" href={`/job-sheet?guideId=${encodeURIComponent(g.guideId)}&date=${date}&slotIdx=${slotIdx}`}>{label}</a>;
               })}
             </div>
+            {round.find((g) => g.guideId === sheet.guideId)?.kind === "private" && <div className="js-private-locked">งานส่วนตัว ล็อกแล้ว booking อื่นเข้างานนี้ไม่ได้</div>}
             {mixed && <div className="js-round-warn">
               <span>ใบงานนี้มีทั้งทัวร์ส่วนตัวและ Joint group ควรแยกไกด์คนละใบ</span>
               <button className="btn sm primary" disabled={busy || !saved} onClick={() => setSeparateOpen(true)}>แยกไกด์</button>

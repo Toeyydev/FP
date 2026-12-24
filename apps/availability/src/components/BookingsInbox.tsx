@@ -474,10 +474,10 @@ export default function BookingsInbox() {
                         const assignedGuide = items.find((b) => b.guideId)?.guideId ?? null;
                         const assignedName = items.find((b) => b.guide)?.guide ?? null;
                         const otherTour = assignedGuide ? null : items.find((b) => b.otherTourGuide)?.otherTourGuide ?? null;
-                        // Private and joint guests are given out separately: one kind at a time.
+                        // A private booking is given out alone; joint guests together.
                         const allWaiting = items.filter((b) => b.needsGuide?.length);
-                        const waiting = allWaiting.filter((b) => !!b.isPrivate === !!allWaiting[0].isPrivate);
-                        const mixed = items.some((b) => b.isPrivate) && items.some((b) => !b.isPrivate);
+                        const waiting = allWaiting[0]?.isPrivate ? [allWaiting[0]] : allWaiting.filter((b) => !b.isPrivate);
+                        const mixed = items.length > 1 && items.some((b) => b.isPrivate);
                         const shareGuides = waiting[0]?.needsGuide ?? null;
                         const waitingPax = waiting.reduce((s, b) => s + (b.pax ?? 0), 0);
                         return (
@@ -501,14 +501,14 @@ export default function BookingsInbox() {
                                 <span className="badge" title="Several guides run this tour and none has these bookings yet — give them to one to balance the groups" style={{ background: "#fdf3e7", color: "#b45309", fontSize: 12, fontWeight: 700 }}>⚠ Needs a guide{waiting[0].isPrivate ? " (ส่วนตัว)" : ""} — {shareGuides.length} guide{shareGuides.length === 1 ? "" : "s"} on this tour</span>
                                 <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>Give to:</span>
                                 {shareGuides.map((g) => {
-                                  const kind = !!g.isPrivate !== !!waiting[0].isPrivate;
+                                  const kind = !!g.isPrivate || !!waiting[0].isPrivate;
                                   const over = kind || g.pax + waitingPax > CAP;
                                   return (
                                     <button key={g.guideId} className="btn sm js-give-to" data-guide={g.guideId} disabled={over || !!placing}
-                                      title={kind ? "Private and joint guests cannot share a guide — add a guide" : over ? `${g.guideId} has ${g.pax} — with ${waitingPax} more that is over ${CAP}` : `Give ${waitingPax} pax to ${g.guideId} (${g.pax} → ${g.pax + waitingPax})`}
+                                      title={g.isPrivate ? "Private tour — locked, no other booking can join" : kind ? "A private booking needs its own guide — add a guide" : over ? `${g.guideId} has ${g.pax} — with ${waitingPax} more that is over ${CAP}` : `Give ${waitingPax} pax to ${g.guideId} (${g.pax} → ${g.pax + waitingPax})`}
                                       style={over ? { color: "var(--danger, #b3402f)", borderColor: "var(--danger, #b3402f)" } : undefined}
                                       onClick={() => placeGroup(waiting, g.guideId, g.guide)}>
-                                      {placing === g.guideId ? "Giving…" : <>{g.guideId} {g.guide} · {g.pax}/{CAP}</>}
+                                      {placing === g.guideId ? "Giving…" : <>{g.guideId} {g.guide} · {g.isPrivate ? "ส่วนตัว ล็อกแล้ว" : `${g.pax}/${CAP}`}</>}
                                     </button>
                                   );
                                 })}
@@ -533,7 +533,7 @@ export default function BookingsInbox() {
                               <span className="badge active" title="This slot is already dispatched to a guide" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700 }}>✓ Assigned to <span className="gid">{assignedGuide}</span>{assignedName && assignedName !== assignedGuide ? ` · ${assignedName}` : ""}</span>
                             ) : mixed ? (
                               <div className="js-private-mix" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-                                <span className="badge" style={{ background: "#fdf3e7", color: "#b45309", fontSize: 12, fontWeight: 700, whiteSpace: "normal" }}>รอบนี้มีทั้งส่วนตัวและ Joint group</span>
+                                <span className="badge" style={{ background: "#fdf3e7", color: "#b45309", fontSize: 12, fontWeight: 700, whiteSpace: "normal" }}>รอบนี้มีงานส่วนตัว ต้องแยกไกด์</span>
                                 <button className="btn sm primary" onClick={() => openSplit(items)}>แยกไกด์ · Split</button>
                               </div>
                             ) : (
@@ -600,7 +600,7 @@ export default function BookingsInbox() {
                 </label>
                 <label className="js-booking-private" style={{ display: "flex", flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "end" }}>
                   <input type="checkbox" checked={!!detail.isPrivate} onChange={(e) => setField("isPrivate", e.target.checked)} />
-                  ส่วนตัว · Private (own guide)
+                  ส่วนตัว · Private (ล็อก ไม่ให้ booking อื่นเข้า)
                 </label>
                 <label>Payment<select value={str(detail.paymentStatus) || "unpaid"} onChange={(e) => setField("paymentStatus", e.target.value)}>
                   {["unpaid", "deposit", "paid"].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
