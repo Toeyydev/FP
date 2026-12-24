@@ -63,8 +63,9 @@ All files live in Shared Drives, and the job sheet and PEAK links stay the same 
 
 | Shared Drive | Folder | Holds |
 |---|---|---|
-| Company | `Folkpaths Job Sheets/<YYYY>/<MM Month>/` | Job sheets, `Receipts`, `Advances` |
-| Company | `Folkpaths E-slips/<YYYY>/<MM Month>/` | Guide payment slips |
+| Company | `Folkpaths Job Sheets/<YYYY>/<MM Month>/<Job No.>/` | Everything of one job: job sheet, advance slip and voucher (filed again when the guide confirms receipt), return slip, receipts, certificate copy, guide pay slip copy |
+| Company | `Folkpaths Job Sheets/<YYYY>/<MM Month>/` | `Advances` and `Receipts`, only for files with no single Job No. |
+| Company | `Folkpaths E-slips/<YYYY>/<MM Month>/` | Guide payment slips on record (one slip may pay several jobs) |
 | Company | `Folkpaths Accounting/<Category>/<YYYY>/<NNMMM>/<Job No.>/` | Advance, return and payment files, by transaction month |
 | Private (admin only) | `Folkpaths Finance/Private Expense Certificates/<YYYY>/<MM Month>/` | Certificates |
 | Private (admin only) | `Folkpaths Finance/Private Attester Signatures/` | Signature images |

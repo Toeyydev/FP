@@ -1,4 +1,5 @@
 import { driveMonth } from "@/lib/drive-month";
+import { jobFolderPath } from "@/lib/job-folder";
 import { googleDriveEnabled, folkpathsDriveToken, saveBufferToDrive } from "@/lib/google-drive";
 
 /**
@@ -30,9 +31,7 @@ export async function uploadSlip(userId: string | undefined, file: SlipFile, nam
   return uploadJobFile({ userId, file, date, folder: "Advances", name: (ext) => `${name}.${ext}`, folderPath: jobFolderPath(job) });
 }
 
-/** A job's own Drive folder, or null when there is no job ref to name it by. */
-export const jobFolderPath = (job?: { ref: string | null; date: string } | null): string[] | null =>
-  job?.ref ? ["Folkpaths Job Sheets", ...driveMonth(job.date), job.ref] : null;
+export { jobFolderPath };
 
 /** Where under a month's job-sheet folder a piece of evidence is filed. */
 export type JobFileFolder = "Advances" | "Receipts";

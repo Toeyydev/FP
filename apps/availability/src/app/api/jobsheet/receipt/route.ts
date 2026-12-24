@@ -1,4 +1,5 @@
 import { driveMonth } from "@/lib/drive-month";
+import { jobFolderPath } from "@/lib/job-folder";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
@@ -22,7 +23,7 @@ const OK_TYPES = /^(image\/(jpeg|jpg|png|webp)|application\/pdf)$/i;
 
 // POST (multipart) { guideId, date, slotIdx, expenseIndex, file } — operator/admin only.
 // Attaches a supporting receipt to ONE expense line: uploads it to the company Drive
-// (Folkpaths Job Sheets / <month> / Receipts) and records the Drive link + metadata on
+// (Folkpaths Job Sheets / <month> / <Job No.>, or / Receipts without a Job No.) and records the Drive link + metadata on
 // that expense row. Reuses the SAME Drive store as job sheets + e-slips — no second
 // storage system. Callers save the sheet first, so the row index is stable.
 export async function POST(req: NextRequest) {
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
 
   let up: { id: string; link: string };
   try {
-    up = await saveBufferToDrive({ refreshToken, name, base64, mimeType: mime, folderPath: ["Folkpaths Job Sheets", ...monthFolder, "Receipts"] });
+    up = await saveBufferToDrive({ refreshToken, name, base64, mimeType: mime, folderPath: jobFolderPath({ ref: sheet.ref, date }) ?? ["Folkpaths Job Sheets", ...monthFolder, "Receipts"] });
   } catch (e) {
     return NextResponse.json({ error: "drive-failed", detail: (e as Error).message.slice(0, 200) }, { status: 502 });
   }

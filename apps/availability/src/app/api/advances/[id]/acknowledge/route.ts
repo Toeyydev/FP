@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
+import { issueVoucherFor } from "@/lib/advances/voucher-issue";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +38,10 @@ export async function POST(_req: NextRequest, ctx: { params: Promise<{ id: strin
       action: "advance.acknowledged", entityType: "GuideAdvance", entityId: id,
       detail: { advanceNo: advance.advanceNo, guideId: advance.guideId },
     });
+    // File the voucher again, now with the guide's confirmation on it: that is the receipt for
+    // the ticket money, and it belongs in the job's folder. In the background, and never throws —
+    // the confirmation above stands whether or not Drive answers.
+    void issueVoucherFor(id);
   }
   const now = await prisma.guideAdvance.findUnique({ where: { id }, select: { acknowledgedAt: true } });
   return NextResponse.json({ ok: true, acknowledgedAt: now?.acknowledgedAt ?? null, replayed: updated.count !== 1 });
