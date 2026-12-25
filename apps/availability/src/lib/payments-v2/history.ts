@@ -9,7 +9,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
 export type JobKey = { guideId: string; date: string; slotIdx: number };
 
 /** Every reason these jobs may not be deleted — one line each, naming the evidence. Empty when none. */
-export async function financialHistoryBlockers(db: Db, jobs: JobKey[]): Promise<string[]> {
+export async function financialHistoryBlockers(db: Db, jobs: JobKey[], opts: { openAdvanceOk?: boolean } = {}): Promise<string[]> {
   if (!jobs.length) return [];
   const or = jobs.map((j) => ({ guideId: j.guideId, date: j.date, slotIdx: j.slotIdx }));
   const [payJobs, pays, sheets, batchItems, advances, returns] = await Promise.all([
@@ -17,7 +17,10 @@ export async function financialHistoryBlockers(db: Db, jobs: JobKey[]): Promise<
     db.tourPayment.findMany({ where: { OR: or }, select: { guideId: true, date: true, slotIdx: true, status: true, eslipUrl: true, slips: true, peakRef: true, peakPaymentRef: true, paidBatchNo: true } }),
     db.jobSheet.findMany({ where: { OR: or }, select: { id: true, guideId: true, date: true, slotIdx: true, ref: true, peakDocumentNo: true, peakDocumentId: true, peakSyncStatus: true } }),
     db.paymentBatchItem.findMany({ where: { OR: or }, select: { guideId: true, date: true, slotIdx: true, batchId: true } }),
-    db.guideAdvance.findMany({ where: { OR: or }, select: { guideId: true, date: true, slotIdx: true } }),
+    // openAdvanceOk (the booking reconcile): money sent ahead for a tour is not a reason to
+    // keep a late guest off its job sheet — only an advance already settled against the
+    // sheet's rows is. Deleting a job still counts every advance.
+    db.guideAdvance.findMany({ where: { OR: or, ...(opts.openAdvanceOk ? { settledSatang: { gt: 0 } } : {}) }, select: { guideId: true, date: true, slotIdx: true } }),
     db.guideAdvanceReturn.findMany({ where: { OR: or }, select: { guideId: true, date: true, slotIdx: true } }),
   ]);
   const [payments, batches] = await Promise.all([
