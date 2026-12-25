@@ -36,6 +36,7 @@ import { normaliseAllowed } from "./categories";
 import { updateAdvanceCategories, type Actor } from "./service";
 import { summariesFor } from "./summaries";
 
+export const FOOD_ADVANCE_PURPOSE = "Food advance";
 export type FoodTourPrepared = { advanceNo: string | null; rows: number; amount: number; mealAllowed: boolean; reasons: string[] };
 
 type Row = Expense & ProtectedRow & { advanceId?: string | null; paidBySource?: string | null };
@@ -80,6 +81,12 @@ export async function prepareFoodTourAdvance(prisma: PrismaClient, job: { guideI
     if (trigger === "advance.issued" && advances.length === 1 && !normaliseAllowed(advances[0].allowedCategories).includes("meal")) {
       const r = await updateAdvanceCategories(prisma, { advanceId: advances[0].id, allowedCategories: [...normaliseAllowed(advances[0].allowedCategories), "meal"], actor });
       if (r.ok) advances[0] = { ...advances[0], allowedCategories: r.allowedCategories };
+    }
+    // …and it is not a "Ticket advance" (the label an entrance-only advance gets by default):
+    // the voucher and the guide's notice that follow read the purpose.
+    if (trigger === "advance.issued" && advances.length === 1 && advances[0].purpose === "Ticket advance") {
+      await prisma.guideAdvance.updateMany({ where: { id: advances[0].id, purpose: "Ticket advance" }, data: { purpose: FOOD_ADVANCE_PURPOSE } });
+      advances[0] = { ...advances[0], purpose: FOOD_ADVANCE_PURPOSE };
     }
     const rows = ((sheet.expenses as unknown as Row[]) ?? []).map((r) => ({ ...r }));
     const picked = foodRowsToRecord(rows);

@@ -84,6 +84,12 @@ async function sourceFor(db: PrismaClient, kind: string, id: string, config: Adv
   return { ...source, guideId, guideContactId: guide?.peakContactId ?? "" };
 }
 
+/** How long a locally blocked item waits before it is looked at again: 5, 10, 20, 40, then 60 minutes. */
+export function blockedRetryDelayMs(attempt: number): number {
+  const n = Math.max(1, Math.floor(Number(attempt) || 1));
+  return Math.min(60, 5 * 2 ** Math.min(n - 1, 4)) * 60_000;
+}
+
 /** Atomic claims plus an immutable payload. A timeout or process death never retries a POST. */
 export async function syncAdvanceBatch(db: PrismaClient, post = createDailyJournal): Promise<number> {
   // Three ways to be off, and reconciliation is one of them: while an admin is
@@ -124,9 +130,14 @@ export async function syncAdvanceBatch(db: PrismaClient, post = createDailyJourn
       payload = advanceJournal(await sourceFor(db, row.kind, row.sourceId, config), config);
       await db.advancePeakSync.update({ where: { id: row.id }, data: { payload: payload as unknown as Prisma.InputJsonValue } });
     } catch (e) {
+      // Nothing was sent: the item waits for a PERSON (allocate the return, map the contact…).
+      // Asking again every five minutes forever fixes nothing and buries the history — one
+      // stuck return wrote ~4,900 identical entries in a month. So the wait grows to an hour,
+      // and the history gets an entry only when the reason changes. Retry on Payments →
+      // Advances still sends at once.
       const error = sanitizePeakError(e);
-      await db.advancePeakSync.update({ where: { id: row.id }, data: { status: "BLOCKED", error, nextAttemptAt: new Date(Date.now() + 5 * 60_000) } });
-      await logSync(db, row.id, "advance.peak.attempt", { to: "BLOCKED", error, attempt: row.attempts + 1 });
+      await db.advancePeakSync.update({ where: { id: row.id }, data: { status: "BLOCKED", error, nextAttemptAt: new Date(Date.now() + blockedRetryDelayMs(row.attempts + 1)) } });
+      if (error !== (row.error ?? null)) await logSync(db, row.id, "advance.peak.attempt", { to: "BLOCKED", error, attempt: row.attempts + 1 });
       continue;
     }
     try {
