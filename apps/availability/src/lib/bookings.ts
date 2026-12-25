@@ -305,7 +305,8 @@ export function parseBokun(raw: unknown): ParsedBooking {
   // it is deliberately not read here.
   const { phone, hidden: phoneHidden } = guestPhone(r, ab);
 
-  const durHours = Number(product.duration ?? obj(ab.activity).durationHours) || 0;
+  // Hours and minutes: a 1½-hour tour used to be read as 1 hour (the minutes were dropped).
+  const durMin = Math.round((Number(product.duration ?? obj(ab.activity).durationHours) || 0) * 60 + (product.duration != null ? 0 : Number(obj(ab.activity).durationMinutes) || 0));
   // Snap to a fixed slot, and make startTime mirror that slot so the two never diverge
   // (the slot is the operative time; a stale raw startTime must not contradict it).
   const slotIdx = timeToSlot(startTime);
@@ -318,7 +319,7 @@ export function parseBokun(raw: unknown): ParsedBooking {
     productName: productName != null ? String(productName) : undefined,
     date, startTime: slotTime, slotIdx,
     pax: pax || undefined, customerName, phone, ...(phoneHidden ? { phoneHidden: true } : {}),
-    durationMin: durHours ? durHours * 60 : undefined,
+    durationMin: durMin || undefined,
     productConfirmationCode: productConfirmationCode != null && typeof productConfirmationCode !== "object" ? String(productConfirmationCode) : undefined,
     bokunBookingId: bokunBookingId != null && typeof bokunBookingId !== "object" ? String(bokunBookingId) : undefined,
     ...(typeof bookingCodeRaw === "string" && bookingCodeRaw.trim() ? { bookingConfirmationCode: bookingCodeRaw.trim() } : {}),

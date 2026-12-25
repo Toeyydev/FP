@@ -12,6 +12,7 @@ import { siteUrl } from "@/lib/site";
 import { hasHistoricalJobSheet } from "@/lib/historical-guard";
 import { audit } from "@/lib/audit";
 import { financialHistoryBlockers } from "@/lib/payments-v2/history";
+import { fillTourDurationsFromBokun } from "@/lib/tour-duration-bokun";
 import { tourStartMs } from "@/lib/no-show-count";
 import { reconcileBookingChange, reconcileBookings, reconcileDeparture, planDeparture, depKey, type ReconcileSource, type Departure } from "@/lib/booking-reconcile";
 import { SHEET_BOOKING_STATUSES, type SheetBooking } from "@/lib/sheet-bookings";
@@ -226,6 +227,7 @@ export async function reconcileAssignedBookings(force = false): Promise<number> 
   lastReconcileAt = now;
   const today = ymd(todayD());
   await lockPrivateAlreadyHere(today);
+  await fillTourDurationsFromBokun();
   const [assigns, bks, sheets] = await Promise.all([
     prisma.assignment.findMany({ where: { date: { gte: today } }, select: { id: true, guideId: true, tourId: true, date: true, slotIdx: true, pax: true, googleEventId: true, opsGoogleEventId: true } }),
     prisma.booking.findMany({ where: { date: { gte: today }, slotIdx: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES, "CANCELLED"] } }, select: { id: true, status: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, pax: true, date: true, slotIdx: true }, orderBy: { createdAt: "asc" } }),
