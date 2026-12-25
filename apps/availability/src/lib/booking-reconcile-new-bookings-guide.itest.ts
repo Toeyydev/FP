@@ -21,6 +21,7 @@ import { importParsed, reconcileAssignedBookings } from "@/lib/booking-import";
 import { toSheetBooking, type SheetBooking } from "@/lib/sheet-bookings";
 import { productKey, type ParsedBooking } from "@/lib/bookings";
 import { POST as place } from "@/app/api/bookings/place/route";
+import { POST as separate } from "@/app/api/bookings/separate/route";
 import { GET as inbox } from "@/app/api/bookings/route";
 
 const DATE = new Date(Date.now() + 5 * 86400_000 + 7 * 3600_000).toISOString().slice(0, 10);
@@ -30,9 +31,9 @@ const importIt = (p: ParsedBooking) => importParsed(p, { source: "GetYourGuide",
 const rowsOf = async (g: string) => ((await prisma.jobSheet.findUniqueOrThrow({ where: { guideId_date_slotIdx: { guideId: g, date: DATE, slotIdx: 2 } } })).bookings as unknown as SheetBooking[]).map((r) => r.bookingNo);
 const live = (ref: string) => prisma.booking.findFirstOrThrow({ where: { externalRef: ref, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } } });
 const paxOf = async (g: string) => (await prisma.assignment.findFirstOrThrow({ where: { guideId: g, date: DATE, slotIdx: 2 } })).pax;
-const give = async (refs: string[], guideId: string, addGuide = false) => {
+const give = async (refs: string[], guideId: string, addGuide = false, overCap = false) => {
   const ids = await Promise.all(refs.map(async (r) => (await live(r)).id));
-  const r = await place(new NextRequest("http://test.local/api/bookings/place", { method: "POST", body: JSON.stringify({ bookingIds: ids, guideId, ...(addGuide ? { addGuide: true } : {}) }), headers: { "content-type": "application/json" } }));
+  const r = await place(new NextRequest("http://test.local/api/bookings/place", { method: "POST", body: JSON.stringify({ bookingIds: ids, guideId, ...(addGuide ? { addGuide: true } : {}), ...(overCap ? { overCap: true } : {}) }), headers: { "content-type": "application/json" } }));
   return { status: r.status, body: await r.json() };
 };
 type InboxRow = { externalRef: string; guideId: string | null; needsGuide: { guideId: string; pax: number }[] | null };
@@ -131,6 +132,47 @@ describe("a new booking on a tour two guides share", () => {
     expect(a.detail).toMatchObject({ guideId: B, pax: 3, guidePaxBefore: 3 });
     // The inbox now names the guide.
     expect((await inboxRows()).find((x) => x.externalRef === "GYGLATE2")).toMatchObject({ guideId: B, needsGuide: null });
+  });
+
+  // Owner, 25 Dec 2026: the office may give a guide more than 12 on purpose. Never automatic.
+  it("over the seat cap when the operator confirms it: on the sheet, counted, audited — and stays there", async () => {
+    await split(null);
+    await importIt(booking("GYGBIG7", 7));
+    expect((await give(["GYGBIG7"], A)).body.error).toBe("over-cap");
+    const r = await give(["GYGBIG7"], A, false, true);
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ ok: true, guideId: A, pax: 13, onSheet: true });
+    expect(await paxOf(A)).toBe(13);
+    const a = await prisma.auditLog.findFirstOrThrow({ where: { action: "bookings.placed" } });
+    expect(a.detail).toMatchObject({ guideId: A, pax: 7, guidePaxBefore: 6, overCap: true, cap: 12 });
+    await reconcileAssignedBookings(true);
+    expect(await rowsOf(A)).toEqual(expect.arrayContaining(["GYGSPLITA6", "GYGBIG7"]));
+    expect(await paxOf(A)).toBe(13);
+    // The next booking is still not placed over the cap by itself.
+    await importIt(booking("GYGNEXT1", 1));
+    expect((await live("GYGNEXT1")).assignedGuideId).toBeNull();
+  });
+
+  it("แยกไกด์ over the seat cap: refused as before, done when the operator confirms it", async () => {
+    await split(null);
+    await importIt(booking("GYGBIG7", 7));
+    expect((await give(["GYGBIG7"], B)).status).toBe(200); // B: 3 + 7
+    const sep = async (overCap: boolean) => {
+      const r = await separate(new NextRequest("http://test.local/api/bookings/separate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ guideId: B, date: DATE, slotIdx: 2, refs: ["GYGBIG7"], toGuideId: A, isPrivate: false, ...(overCap ? { overCap: true } : {}) }) }));
+      return { status: r.status, body: await r.json() };
+    };
+    const no = await sep(false);
+    expect(no.status).toBe(409);
+    expect(no.body.reasons).toEqual(["13 guests is over 12 for one guide"]);
+    expect(await rowsOf(B)).toContain("GYGBIG7");
+    const yes = await sep(true);
+    expect(yes.status).toBe(200);
+    expect(await rowsOf(A)).toEqual(expect.arrayContaining(["GYGSPLITA6", "GYGBIG7"]));
+    expect(await rowsOf(B)).toEqual(["GYGSPLITB3"]);
+    expect(await paxOf(A)).toBe(13);
+    expect(await paxOf(B)).toBe(3);
+    const a = await prisma.auditLog.findFirstOrThrow({ where: { action: "bookings.separated" } });
+    expect(a.detail).toMatchObject({ guideId: B, toGuideId: A, overCap: true, cap: 12, toGuidePax: 13 });
   });
 
   it("refuses: over the seat cap, a guide not on the tour, a booking already placed, a guide calling", async () => {

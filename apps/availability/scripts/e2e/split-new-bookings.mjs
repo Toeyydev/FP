@@ -44,6 +44,7 @@ function browserPath() {
 const TODAY = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 const TOMORROW = new Date(Date.now() + 31 * 3600 * 1000).toISOString().slice(0, 10);
 const DAY3 = new Date(Date.now() + 55 * 3600 * 1000).toISOString().slice(0, 10);
+const DAY4 = new Date(Date.now() + 79 * 3600 * 1000).toISOString().slice(0, 10);
 async function seed() {
   const tables = ["AuditLog", "Notification", "Booking", "Assignment", "Checkin", "JobSheet", "RefreshToken", "User", "Tour"];
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`);
@@ -74,6 +75,16 @@ async function seed() {
       bookings: [{ name: b.customerName, bookingNo: ref, bookedPax: 11, actualPax: null, tickets: "", status: "" }] } });
   }
   await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: DAY3, slotIdx: 2, pax: 2, customerName: "Guest E2E-ADD", externalRef: "E2E-ADD-2", status: "PENDING" } });
+  // One day on (owner, 25 Dec 2026): the office may still give a full guide the party, on purpose.
+  // The day after that: Fon and Mai both at 11 of 12, and a party of 2 nobody can take — a third
+  // guide has to be added (owner, 8 Dec 2026: up to 5 guides on one tour).
+  for (const [g, ref] of [["G-981", "E2E-OVR-1"], ["G-982", "E2E-OVR-2"]]) {
+    await prisma.assignment.create({ data: { guideId: g, date: DAY4, slotIdx: 2, tourId: "T-900", pax: 11 } });
+    const b = await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: DAY4, slotIdx: 2, pax: 11, customerName: `Guest ${ref}`, externalRef: ref, status: "OFFERED", assignedGuideId: g } });
+    await prisma.jobSheet.create({ data: { ref: `FOLK-TEST-OVR-${g}`, guideId: g, date: DAY4, slotIdx: 2, tourId: "T-900", status: "Confirmed", expenses: [],
+      bookings: [{ name: b.customerName, bookingNo: ref, bookedPax: 11, actualPax: null, tickets: "", status: "" }] } });
+  }
+  await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: DAY4, slotIdx: 2, pax: 2, customerName: "Guest E2E-OVER", externalRef: "E2E-OVER-2", status: "PENDING" } });
   return { op };
 }
 
@@ -143,7 +154,7 @@ try {
     check(`${width}px: the waiting booking's card says it needs a guide — never "Assigned to" the first guide`, /Needs a guide — 2 guides on this tour/i.test(card) && !/Assigned to/.test(card) && /E2E-NEW-2/.test(card), card.replace(/\s+/g, " ").slice(0, 300));
     check(`${width}px: Give to offers both guides with their pax`, buttons.length === 2 && buttons.some((b) => /^G-981\|G-981 Fon Example · 3\/12\|false$/.test(b)) && buttons.some((b) => /^G-982\|G-982 Mai Example · 6\/12\|false$/.test(b)), JSON.stringify(buttons));
     const full = await buttonsOf("E2E-ADD-2");
-    check(`${width}px: both guides at 11/12 — Give to is off for a party of 2`, full.length === 2 && full.every((b) => /11\/12\|true$/.test(b)), JSON.stringify(full));
+    check(`${width}px: both guides at 11/12 — Give to stays on for a party of 2 (over 12 is the office's call)`, full.length === 2 && full.every((b) => /11\/12\|false$/.test(b)), JSON.stringify(full));
     check(`${width}px: the full tour offers + Add a guide`, /\+ Add a guide/.test(await cardOf("E2E-ADD-2")) && (await page.evaluate(() => [...document.querySelectorAll(".js-needs-guide")].find((x) => x.closest(".op-toolbar").innerText.includes("E2E-ADD-2"))?.querySelector(".js-add-guide option[value='G-983']") != null)));
     check(`${width}px: no sideways scroll (Bookings)`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(await page.evaluate(() => document.documentElement.scrollWidth)));
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `needs-guide-${width}.png`), fullPage: true });
@@ -172,8 +183,22 @@ try {
       check("audited as the operator", (await prisma.auditLog.count({ where: { action: "bookings.placed", actorId: data.op.id } })) === 1);
       if (SHOTS) await page.screenshot({ path: join(SHOTS, `needs-guide-given.png`), fullPage: true });
 
+      // Over 12 on purpose: Fon is at 11, the office gives her the party of 2 after a confirm.
+      const asked = [];
+      page.on("dialog", (d) => { asked.push(d.message()); d.accept(); });
+      await Promise.all([
+        page.waitForResponse((r) => r.url().includes("/api/bookings/place"), { timeout: 20000 }),
+        page.evaluate(() => [...document.querySelectorAll(".js-needs-guide")].find((x) => x.closest(".op-toolbar").innerText.includes("E2E-OVER-2")).querySelector('.js-give-to[data-guide="G-981"]').click()),
+      ]);
+      await page.waitForFunction(() => /Given to G-981/.test(document.body.innerText), { timeout: 20000 }).catch(() => {});
+      const ob = await prisma.booking.findFirstOrThrow({ where: { externalRef: "E2E-OVER-2" } });
+      const fon4 = await prisma.assignment.findFirstOrThrow({ where: { guideId: "G-981", date: DAY4, slotIdx: 2 } });
+      const fon4Sheet = await prisma.jobSheet.findUniqueOrThrow({ where: { guideId_date_slotIdx: { guideId: "G-981", date: DAY4, slotIdx: 2 } } });
+      check("over 12: the office is asked once, naming 13 pax", asked.length === 1 && /13 pax/.test(asked[0]) && /12/.test(asked[0]), JSON.stringify(asked));
+      check("over 12: the party is Fon's, on her job sheet, her pax 11 → 13", ob.assignedGuideId === "G-981" && fon4.pax === 13 && (fon4Sheet.bookings ?? []).some((r) => r.bookingNo === "E2E-OVER-2"), JSON.stringify({ tag: ob.assignedGuideId, pax: fon4.pax }));
+      check("over 12: audited with the cap", (await prisma.auditLog.count({ where: { action: "bookings.placed", detail: { path: ["overCap"], equals: true } } })) === 1);
+
       // Add Dao as a third guide on the full tour, with the party of 2.
-      page.on("dialog", (d) => d.accept());
       await page.evaluate(() => {
         const sel = [...document.querySelectorAll(".js-needs-guide")].find((x) => x.closest(".op-toolbar").innerText.includes("E2E-ADD-2")).querySelector(".js-add-guide");
         const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set;

@@ -57,10 +57,12 @@ export default function SeparateGuideDialog({ guideId, guideName, date, slotIdx,
   const none = leaving.length === rows.length;
 
   async function submit() {
+    // Over the seat cap is the office's call (owner, 25 Dec 2026) — asked once, then sent as such.
+    if (over && !confirm(`${toName} จะดูแล ${pax + (target?.pax ?? 0)} pax — เกิน ${PAX_PER_GUIDE} คนต่อไกด์\n\nยืนยันย้ายลูกค้าไปให้ ${toName}?`)) return;
     setBusy(true); setProblems([]);
     try {
       const r = await fetch("/api/bookings/separate", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ guideId, date, slotIdx, refs: leaving.map((x) => x.bookingNo), toGuideId: to, isPrivate }) });
+        body: JSON.stringify({ guideId, date, slotIdx, refs: leaving.map((x) => x.bookingNo), toGuideId: to, isPrivate, ...(over ? { overCap: true } : {}) }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { setProblems(Array.isArray(d.reasons) ? d.reasons : [`ยังไม่ได้แยก (${r.status}) โหลดหน้าใหม่แล้วลองอีกครั้ง`]); return; }
       setDone({ toGuideId: d.toGuideId, toGuideName: d.toGuideName, ref: d.ref, pax: d.pax, expensesKept: d.expensesKept ?? [] });
@@ -118,7 +120,7 @@ export default function SeparateGuideDialog({ guideId, guideName, date, slotIdx,
         <div className="mfoot">
           {done ? <button className="btn primary" onClick={finish}>เสร็จ</button> : <>
             <button className="btn" onClick={onClose} disabled={busy}>ยกเลิก</button>
-            <button className="btn primary js-separate-submit" onClick={submit} disabled={busy || !leaving.length || none || !to || over}>{busy ? "กำลังแยก…" : "แยกไกด์"}</button>
+            <button className="btn primary js-separate-submit" onClick={submit} disabled={busy || !leaving.length || none || !to}>{busy ? "กำลังแยก…" : "แยกไกด์"}</button>
           </>}
         </div>
       </div>

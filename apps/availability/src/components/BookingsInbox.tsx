@@ -166,10 +166,12 @@ export default function BookingsInbox() {
   // still refuses a clash, leave, a blocked day or a slot someone already has.
   // A tour several guides share: give its waiting bookings to one of them (owner, 22 Nov 2026).
   const [placing, setPlacing] = useState("");
-  async function placeGroup(items: Booking[], guideId: string, name: string, addGuide = false) {
+  async function placeGroup(items: Booking[], guideId: string, name: string, addGuide = false, overTo = 0) {
+    // Over the seat cap is the office's call (owner, 25 Dec 2026) — asked once, then sent as such.
+    if (overTo && !confirm(`${guideId} ${name} จะดูแล ${overTo} pax — เกิน ${CAP} คนต่อไกด์\n\nยืนยันให้ลูกค้ากลุ่มนี้กับ ${name}?`)) return;
     if (addGuide && !confirm(`Add ${guideId} ${name} to this tour as one more guide, with ${items.reduce((s, b) => s + (b.pax ?? 0), 0)} pax?\n\nNo offer to accept — use this when the guide has agreed. They get the tour in their schedule and are told.`)) return;
     setPlacing(guideId);
-    const r = await fetch("/api/bookings/place", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bookingIds: items.map((b) => b.id), guideId, ...(addGuide ? { addGuide: true } : {}) }) });
+    const r = await fetch("/api/bookings/place", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bookingIds: items.map((b) => b.id), guideId, ...(addGuide ? { addGuide: true } : {}), ...(overTo ? { overCap: true } : {}) }) });
     const d = await r.json().catch(() => ({}));
     setPlacing("");
     if (!r.ok) { setMsg(`Not given: ${d.detail ?? `error ${r.status}`}`); return; }
@@ -503,12 +505,13 @@ export default function BookingsInbox() {
                                 <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>Give to:</span>
                                 {shareGuides.map((g) => {
                                   const kind = !!g.isPrivate || !!waiting[0].isPrivate;
-                                  const over = kind || g.pax + waitingPax > CAP;
+                                  const full = !kind && g.pax + waitingPax > CAP; // over the cap: allowed, after a confirm
+                                  const over = kind || full;
                                   return (
-                                    <button key={g.guideId} className="btn sm js-give-to" data-guide={g.guideId} disabled={over || !!placing}
-                                      title={g.isPrivate ? "Private tour — locked, no other booking can join" : kind ? "A private booking needs its own guide — add a guide" : over ? `${g.guideId} has ${g.pax} — with ${waitingPax} more that is over ${CAP}` : `Give ${waitingPax} pax to ${g.guideId} (${g.pax} → ${g.pax + waitingPax})`}
+                                    <button key={g.guideId} className="btn sm js-give-to" data-guide={g.guideId} disabled={kind || !!placing}
+                                      title={g.isPrivate ? "Private tour — locked, no other booking can join" : kind ? "A private booking needs its own guide — add a guide" : over ? `${g.guideId} has ${g.pax} — with ${waitingPax} more that is over ${CAP}. Click to give anyway` : `Give ${waitingPax} pax to ${g.guideId} (${g.pax} → ${g.pax + waitingPax})`}
                                       style={over ? { color: "var(--danger, #b3402f)", borderColor: "var(--danger, #b3402f)" } : undefined}
-                                      onClick={() => placeGroup(waiting, g.guideId, g.guide)}>
+                                      onClick={() => placeGroup(waiting, g.guideId, g.guide, false, full ? g.pax + waitingPax : 0)}>
                                       {placing === g.guideId ? "Giving…" : <>{g.guideId} {g.guide} · {g.isPrivate ? "ส่วนตัว ล็อกแล้ว" : `${g.pax}/${CAP}`}</>}
                                     </button>
                                   );

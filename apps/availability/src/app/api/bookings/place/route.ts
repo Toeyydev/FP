@@ -32,11 +32,14 @@ export async function POST(req: NextRequest) {
   // addGuide: the guide is not on the tour yet — put them on it as one more guide (at most
   // MAX_GUIDES_PER_TOUR), then give them these bookings. For when every guide already on the
   // tour would go over the seat cap (1 Jan 2027: two guides at 11/12, a party of 2 waiting).
-  const parsed = z.object({ bookingIds: z.array(z.string().min(1)).min(1).max(50), guideId: z.string().min(1), addGuide: z.boolean().optional() }).safeParse(await req.json().catch(() => null));
+  const parsed = z.object({ bookingIds: z.array(z.string().min(1)).min(1).max(50), guideId: z.string().min(1), addGuide: z.boolean().optional(), overCap: z.boolean().optional() }).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
   const ids = [...new Set(parsed.data.bookingIds)];
   const { guideId } = parsed.data;
   const addGuide = parsed.data.addGuide === true;
+  // The operator confirmed a group over the seat cap (owner, 25 Dec 2026: "แม้ว่าจะเต็ม 12 แล้ว").
+  // Only a person chooses this — a booking is never placed over the cap automatically.
+  const overCap = parsed.data.overCap === true;
 
   const bookings = await prisma.booking.findMany({ where: { id: { in: ids } }, select: { id: true, date: true, slotIdx: true, tourId: true, status: true, assignedGuideId: true, isPrivate: true, pax: true, externalRef: true, confirmationCode: true } });
   if (bookings.length !== ids.length) return NextResponse.json({ error: "not-found", detail: "A booking is no longer there — reload Bookings." }, { status: 404 });
@@ -58,7 +61,7 @@ export async function POST(req: NextRequest) {
   if (addGuide && !onTour) {
     const reasons = await directAssignBlockers({ guideId, date, slotIdx, tourId }, { joining: true });
     if (reasons.length) return NextResponse.json({ error: "not-assignable", reasons, detail: reasons.join(" · ") }, { status: 409 });
-    if (adding > PAX_PER_GUIDE) return NextResponse.json({ error: "over-cap", detail: `${adding} guests is over ${PAX_PER_GUIDE} for one guide — Split.` }, { status: 400 });
+    if (adding > PAX_PER_GUIDE && !overCap) return NextResponse.json({ error: "over-cap", detail: `${adding} guests is over ${PAX_PER_GUIDE} for one guide — Split.` }, { status: 400 });
   }
   let held = (await prisma.booking.aggregate({ where: { date, slotIdx, tourId, assignedGuideId: guideId, status: { in: LIVE } }, _sum: { pax: true } }))._sum.pax ?? 0;
   // A private tour is alone on its job (lib/private-tour).
@@ -75,7 +78,7 @@ export async function POST(req: NextRequest) {
     const locked = joinRefusal(all.filter((b) => owners.get(b.id) === guideId), bookings);
     if (locked) return NextResponse.json({ error: "private-mix", detail: locked }, { status: 409 });
   }
-  if (held + adding > PAX_PER_GUIDE) {
+  if (held + adding > PAX_PER_GUIDE && !overCap) {
     return NextResponse.json({ error: "over-cap", detail: `${guideId} would have ${held + adding} guests — over ${PAX_PER_GUIDE}. Give them to another guide, or Split.` }, { status: 400 });
   }
 
@@ -101,7 +104,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "assign-failed", detail: `Could not put ${guideId} on the tour — nothing changed. ${(e as Error).message ?? ""}`.trim() }, { status: 500 });
     }
   }
-  await audit({ actorId: session!.user!.id ?? null, actorRole: role, action: "bookings.placed", entityType: "Booking", detail: { date, slotIdx, tourId, guideId, bookings: refs, pax: adding, guidePaxBefore: held, ...(addGuide && !onTour ? { guideAdded: true } : {}) } });
+  await audit({ actorId: session!.user!.id ?? null, actorRole: role, action: "bookings.placed", entityType: "Booking", detail: { date, slotIdx, tourId, guideId, bookings: refs, pax: adding, guidePaxBefore: held, ...(addGuide && !onTour ? { guideAdded: true } : {}), ...(held + adding > PAX_PER_GUIDE ? { overCap: true, cap: PAX_PER_GUIDE } : {}) } });
 
   await reconcileDeparture({ date, slotIdx }, { source: "manual-sync", reason: `operator gave ${refs.join(", ")} to ${guideId}` });
   try { await pushTourToCalendars(guideId, date, slotIdx); } catch { /* the calendar never blocks this */ }
