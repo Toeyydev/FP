@@ -210,7 +210,7 @@ export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], al
     // an OFFERED booking that no job holds.
     const unowned = (why: string, guides: string[]) => { if (released || assigns.length) toReview(why, guides); };
     if (!b.tourId) { unowned("the booking has no tour mapped yet", []); continue; }
-    const cands = assigns.filter((a) => a.tourId === b.tourId).map((a) => a.guideId);
+    const running = assigns.filter((a) => a.tourId === b.tourId).map((a) => a.guideId);
     // A private tour is locked (owner, 24 Dec 2026): no other booking joins it, whether it
     // arrives untagged or comes back tagged to that guide, and a private booking joins nobody.
     // A guest already on the job is a decision somebody made; this is only about new ones. The
@@ -221,6 +221,13 @@ export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], al
       toReview(b.isPrivate ? `it is a private tour and ${g} already has other guests at this time — give it its own guide` : `${g} runs a private tour at this time, which is locked — give this booking another guide`, []);
       return true;
     };
+    // A join-in booking has no choice to make among guides whose job is a private tour: those
+    // are locked, so they are not candidates. Two guides, one of them private, leaves one
+    // join-in guide — the booking is theirs at once, not left waiting in the inbox (25 Dec 2026:
+    // a booking made 1h40 before the tour sat there until after it started). When every guide
+    // is private the list is kept, so the booking is reviewed with the locked reason.
+    const joinIn = b.isPrivate ? running : running.filter((g) => !live.some((x) => x.id !== b.id && x.isPrivate && (x.assignedGuideId === g || holdersOf(x).includes(g))));
+    const cands = !b.assignedGuideId && joinIn.length ? joinIn : running;
     if (b.assignedGuideId) {
       if (cands.includes(b.assignedGuideId)) { if (!locked(b.assignedGuideId)) plan.owner.set(b.id, b.assignedGuideId); }
       else toReview(`it is tagged to ${b.assignedGuideId}, who is not running this tour at this time`, [...cands, b.assignedGuideId]);
@@ -228,7 +235,8 @@ export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], al
     }
     if (!cands.length) { if (released) toReview(`its tour is now ${b.tourId} and nobody runs that tour at this time`, []); continue; }
     if (cands.length > 1) { toReview(`${cands.length} guides run this departure and the booking is tagged to none of them`, cands); continue; }
-    const otherTags = live.filter((x) => x.tourId === b.tourId && x.assignedGuideId && x.assignedGuideId !== cands[0]);
+    // A private guide's own guests are tagged to them: that is not a split to settle.
+    const otherTags = live.filter((x) => x.tourId === b.tourId && x.assignedGuideId && x.assignedGuideId !== cands[0] && !(running.includes(x.assignedGuideId) && !cands.includes(x.assignedGuideId)));
     if (otherTags.length) { toReview("the departure is split between guides and this booking is tagged to none of them", [cands[0], ...otherTags.map((x) => x.assignedGuideId!)]); continue; }
     if (locked(cands[0])) continue;
     if (b.status === "PENDING") { newcomers.push({ b, g: cands[0] }); continue; }
