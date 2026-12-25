@@ -197,18 +197,19 @@ describe("6 — the guide's last message is the committed count, even after a st
 });
 
 describe("7/9 — accounting history recorded during the reconciliation stops it", () => {
-  for (const kind of ["payment", "advance"] as const) {
+  for (const kind of ["payment", "settled advance"] as const) {
     it(`a ${kind} recorded between the first check and the write: the job is not changed at all`, async () => {
       await assign(A, 6);
-      const aaa = await mk(`AAA7${kind}`, 4), bbb = await mk(`BBB7${kind}`, 2);
+      const tag = kind === "payment" ? "PAY" : "ADV";
+      const aaa = await mk(`AAA7${tag}`, 4), bbb = await mk(`BBB7${tag}`, 2);
       await sheet(A, [aaa, bbb]);
       const before = JSON.stringify((await sheetOf(A)).bookings);
-      const late = await mk(`LATE7${kind}`, 2, { status: "PENDING" });
+      const late = await mk(`LATE7${tag}`, 2, { status: "PENDING" });
       const r = await run(late.id, { beforeWrite: async (attempt) => {
         if (attempt !== 1) return;
         // Neither row has a link to the job sheet, so the sheet lock does not hold it back.
         if (kind === "payment") await prisma.tourPayment.create({ data: { guideId: A, date: DATE, slotIdx: 0, tourId: "T-900", status: "PAID", paidAt: new Date() } });
-        else await prisma.guideAdvance.create({ data: { advanceNo: "FOLK-ADV-209901-001", guideId: A, date: DATE, slotIdx: 0, jobNo: "FOLK-R2", amount: 500, amountSatang: 50000, paidAt: new Date(), advanceDate: DATE, accountingPeriod: DATE.slice(0, 7), createdById: ops.id } });
+        else await prisma.guideAdvance.create({ data: { advanceNo: "FOLK-ADV-209901-001", guideId: A, date: DATE, slotIdx: 0, jobNo: "FOLK-R2", amount: 500, amountSatang: 50000, settledSatang: 20000, paidAt: new Date(), advanceDate: DATE, accountingPeriod: DATE.slice(0, 7), createdById: ops.id } });
       } });
       expect(r.kind).toBe("blocked");
       expect(JSON.stringify((await sheetOf(A)).bookings)).toBe(before);
@@ -217,6 +218,24 @@ describe("7/9 — accounting history recorded during the reconciliation stops it
       expect(await issues("BOOKING_RECONCILIATION_BLOCKED")).toHaveLength(1);
     });
   }
+});
+
+describe("7b — money sent ahead does not keep a late guest off the job sheet", () => {
+  // 23 Dec 2026: a ticket advance went out the day before; 4 guests booked in the night,
+  // toured, and were never on the job sheet because the advance counted as a reason to stop.
+  it("an advance not yet settled: the late booking joins the job sheet and the pax is recounted", async () => {
+    await assign(A, 6);
+    const aaa = await mk("AAA7OPEN", 4), bbb = await mk("BBB7OPEN", 2);
+    await sheet(A, [aaa, bbb]);
+    await prisma.guideAdvance.create({ data: { advanceNo: "FOLK-ADV-209901-002", guideId: A, date: DATE, slotIdx: 0, jobNo: "FOLK-R2", amount: 500, amountSatang: 50000, paidAt: new Date(), advanceDate: DATE, accountingPeriod: DATE.slice(0, 7), createdById: ops.id } });
+    const late = await mk("LATE7OPEN", 2, { status: "PENDING" });
+    const r = await run(late.id);
+    expect(r.kind).not.toBe("blocked");
+    expect(await guestsOn(A)).toBe(8);
+    expect(await paxOf(A)).toBe(8);
+    expect(await statusOf(late.id)).not.toBe("PENDING");
+    expect(await issues("BOOKING_RECONCILIATION_BLOCKED")).toHaveLength(0);
+  });
 });
 
 describe("8 — reconciliation vs certificate creation", () => {

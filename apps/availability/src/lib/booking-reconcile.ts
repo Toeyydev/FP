@@ -888,7 +888,10 @@ async function jobBlockers(db: Tx, sheet: { id: string; peakDocumentNo: string |
     if (sheet.peakDocumentNo) out.push(`the job is in PEAK (${sheet.peakDocumentNo})`);
   }
   // A failure to check is a reason to stop, not a green light.
-  const history = await financialHistoryBlockers(db as unknown as Db, [key]).catch(() => ["the payment history could not be checked"]);
+  // An advance sent ahead and not yet settled does not stop a booking change: a guest who
+  // books after the ticket money went out still belongs on the job sheet (23 Dec 2026: 4
+  // guests toured and were never on the sheet). A settled advance or a return still stops it.
+  const history = await financialHistoryBlockers(db as unknown as Db, [key], { openAdvanceOk: true }).catch(() => ["the payment history could not be checked"]);
   out.push(...history);
   return [...new Set(out)];
 }
