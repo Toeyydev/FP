@@ -63,14 +63,15 @@ export async function fillTourDurationsFromBokun(force = false): Promise<{ tourI
       await audit({ action: "tour.duration_from_bokun", entityType: "Tour", entityId: t.id, detail: { minutes, bookings: list.sort((a, b) => b.n - a.n), lookbackDays: LOOKBACK_DAYS } });
     }
   } catch { /* the tour keeps its fallback; the next run tries again */ }
-  // The guides' calendar events were made with the old end time: refresh the upcoming ones.
-  // Best-effort and outside the fill — a calendar problem never undoes a duration.
+  // The guides' calendar events were made with the old end time. This sweep also runs in the
+  // background worker, which has no Google connection: pushing from there marked 20 events
+  // FAILED (26 Dec 2026) and left them to the retry backoff. So the events are only marked
+  // PENDING here, and the web process's five-minute calendar beat (lib/sync-loop
+  // retryTourCalendarEvents), which has the connection, sends them. Never undoes a duration.
   if (filled.length) {
     try {
       const today = new Date(now + 7 * 3600_000).toISOString().slice(0, 10);
-      const jobs = await prisma.assignment.findMany({ where: { tourId: { in: filled.map((f) => f.tourId) }, date: { gte: today } }, select: { guideId: true, date: true, slotIdx: true }, orderBy: { date: "asc" }, take: 80 });
-      const { pushTourToCalendars } = await import("@/lib/tour-calendar-sync");
-      for (const j of jobs) { try { await pushTourToCalendars(j.guideId, j.date, j.slotIdx); } catch { /* next sync */ } }
+      await prisma.tourCalendarEvent.updateMany({ where: { tourId: { in: filled.map((f) => f.tourId) }, date: { gte: today }, state: "ACTIVE", createdInGoogle: true }, data: { syncStatus: "PENDING", nextAttemptAt: null } });
     } catch { /* the events catch up at their next change */ }
   }
   return filled;

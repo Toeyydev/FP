@@ -32,6 +32,11 @@ describe("tour durations from Bókun", () => {
     await book("T-952", 1, 30, 4);
     await book("T-953", 3, 0, 1); // too few to trust
     await book("T-954", 4, 0, 5); // the office already set 200
+    const ev = (id: string, tourId: string, date: string, createdInGoogle = true) => prisma.tourCalendarEvent.create({ data: { id, date, slotIdx: 0, tourId, attendeeGuideId: `G-${id}`, googleEventId: `g${id.replace(/-/g, "")}`, calendarId: "primary", state: "ACTIVE", syncStatus: "OK", createdInGoogle } });
+    await ev("tce-up-951", "T-951", "2099-03-01");
+    await ev("tce-past-951", "T-951", "2000-01-01");
+    await ev("tce-up-953", "T-953", "2099-03-01");
+    await ev("tce-new-951", "T-951", "2099-03-02", false); // not in Google yet: its own first push sends it
     const filled = await fillTourDurationsFromBokun(true);
     expect(filled.map((f) => `${f.tourId}:${f.minutes}`).sort()).toEqual(["T-951:240", "T-952:90"]);
     expect(await dur("T-951")).toBe(240);
@@ -40,6 +45,10 @@ describe("tour durations from Bókun", () => {
     expect(await dur("T-954")).toBe(200);
     const a = await prisma.auditLog.findMany({ where: { action: "tour.duration_from_bokun" } });
     expect(a).toHaveLength(2);
+    // Upcoming events of a filled tour are handed to the calendar beat, never pushed from here.
+    expect(cal.pushTourToCalendars).not.toHaveBeenCalled();
+    const evs = Object.fromEntries((await prisma.tourCalendarEvent.findMany()).map((e) => [e.id, e.syncStatus]));
+    expect(evs).toEqual({ "tce-up-951": "PENDING", "tce-past-951": "OK", "tce-up-953": "OK", "tce-new-951": "OK" });
     expect(await fillTourDurationsFromBokun(true)).toEqual([]);
     expect(await prisma.auditLog.count({ where: { action: "tour.duration_from_bokun" } })).toBe(2);
   });
