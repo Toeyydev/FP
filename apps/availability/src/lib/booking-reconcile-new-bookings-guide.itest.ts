@@ -65,6 +65,37 @@ beforeEach(async () => {
 });
 
 describe("a new booking on a tour two guides share", () => {
+  // Owner, 25 Dec 2026: two guides at 08:30, one of them on a private tour. A join-in
+  // booking made 1h40 before the tour had only one guide it could go to, and waited anyway.
+  it("goes straight to the only join-in guide when the other guide runs a private tour", async () => {
+    await split(null);
+    await prisma.booking.updateMany({ where: { externalRef: "GYGSPLITA6" }, data: { isPrivate: true } });
+    await importIt(booking("GYGLATE2", 2));
+    expect(await rowsOf(B)).toEqual(expect.arrayContaining(["GYGSPLITB3", "GYGLATE2"]));
+    expect(await rowsOf(A)).toEqual(["GYGSPLITA6"]);
+    expect(await paxOf(B)).toBe(5);
+    expect(await paxOf(A)).toBe(6);
+  });
+
+  it("still waits when two join-in guides remain beside the private one", async () => {
+    await split(null);
+    await importIt(booking("GYGPRIVC2", 2));
+    await prisma.booking.updateMany({ where: { externalRef: "GYGPRIVC2" }, data: { isPrivate: true, assignedGuideId: C, status: "OFFERED" } });
+    await prisma.assignment.create({ data: { guideId: C, date: DATE, slotIdx: 2, tourId: "T-900", pax: 2 } });
+    await prisma.jobSheet.create({ data: { ref: `FOLK-TEST-SPLIT-${C}`, guideId: C, date: DATE, slotIdx: 2, tourId: "T-900", status: "Confirmed", bookings: [toSheetBooking(await live("GYGPRIVC2"))] as never, expenses: [] as never } });
+    await importIt(booking("GYGLATE2", 2));
+    expect((await live("GYGLATE2")).assignedGuideId).toBeNull();
+    for (const g of [A, B, C]) expect(await rowsOf(g)).not.toContain("GYGLATE2");
+  });
+
+  it("a private booking arriving late joins nobody", async () => {
+    await split(null);
+    await prisma.booking.updateMany({ where: { externalRef: "GYGSPLITA6" }, data: { isPrivate: true } });
+    await importIt({ ...booking("GYGLATEP2", 2), rateTitle: "Private only your group" });
+    expect((await live("GYGLATEP2")).isPrivate).toBe(true);
+    for (const g of [A, B]) expect(await rowsOf(g)).not.toContain("GYGLATEP2");
+  });
+
   it("waits for an operator — even for a guide once named under the old 'New bookings go to'", async () => {
     await split(B);
     await importIt(booking("GYGLATE2", 2));
