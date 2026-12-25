@@ -82,6 +82,8 @@ export type SeparateFacts = {
   /** Guests staying with this guide, and moving to the other one — with who is there already. */
   staying: { isPrivate: boolean }[]; joining: { isPrivate: boolean }[]; there: { isPrivate: boolean }[];
   joiningPax: number; maxPax: number;
+  /** The operator chose to go over the seat cap (owner, 25 Dec 2026): the cap is then not a reason. */
+  overCap?: boolean;
   from: { name: string; approved: boolean; paid: boolean; peakDocumentNo: string | null };
   /** The other guide's job at this time, when they already have one. */
   to: { name: string; approved: boolean; paid: boolean; peakDocumentNo: string | null } | null;
@@ -98,7 +100,7 @@ export function separateBlockers(f: SeparateFacts): string[] {
   if (f.refs.length && !f.staying.length) r.push(`${f.from.name} would have no guests left — change the guide instead (Return to operator)`);
   const locked = joinRefusal(f.there, f.joining);
   if (locked) r.push(locked);
-  if (f.joiningPax > f.maxPax) r.push(`${f.joiningPax} guests is over ${f.maxPax} for one guide`);
+  if (f.joiningPax > f.maxPax && !f.overCap) r.push(`${f.joiningPax} guests is over ${f.maxPax} for one guide`);
   for (const j of [f.from, f.to]) {
     if (!j) continue;
     if (j.approved) r.push(`${j.name}'s job sheet is approved — unapprove it first`);

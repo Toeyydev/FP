@@ -36,6 +36,8 @@ const bodyZ = z.object({
   refs: z.array(z.string().min(1).max(80)).min(1).max(40),
   toGuideId: z.string().min(1),
   isPrivate: z.boolean(),
+  // The operator confirmed a group over the seat cap (owner, 25 Dec 2026). Never the default.
+  overCap: z.boolean().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -75,12 +77,13 @@ export async function POST(req: NextRequest) {
   const owners = currentOwners(live, assigns, sheets);
   const there = toJob ? live.filter((b) => owners.get(b.id) === toGuideId) : [];
   const staying = live.filter((b) => owners.get(b.id) === guideId && !chosen.includes(b));
+  const toPaxAfter = [...there, ...chosen].reduce((s, b) => s + (b.pax ?? 0), 0);
   const reasons = separateBlockers({
     refs, unmatched: found.filter((f) => !f.booking).map((f) => f.ref),
     notTheirs: found.filter((f) => f.booking && owners.get(f.booking.id) !== guideId).map((f) => f.ref),
     started: tourStartMs(date, slotIdx) <= Date.now(), sameGuide: toGuideId === guideId,
     staying, there, joining: chosen.map(() => ({ isPrivate })),
-    joiningPax: [...there, ...chosen].reduce((s, b) => s + (b.pax ?? 0), 0), maxPax: PAX_PER_GUIDE,
+    joiningPax: toPaxAfter, maxPax: PAX_PER_GUIDE, overCap: parsed.data.overCap === true,
     from, to: toJob ? to : null,
   });
   if (handover) reasons.push(handover);
@@ -146,7 +149,7 @@ export async function POST(req: NextRequest) {
   if (toSheet && carried.some((r, i) => r !== toRows[i])) await prisma.jobSheet.updateMany({ where: { id: toSheet.id, updatedAt: toSheet.updatedAt }, data: { bookings: carried as unknown as Prisma.InputJsonValue } });
 
   await audit({ actorId: session!.user!.id ?? null, actorRole: role, action: "bookings.separated", entityType: "JobSheet", entityId: from.sheet?.id ?? `${guideId}|${date}|${slotIdx}`,
-    detail: { guideId, toGuideId, ...at, tourId, refs, pax, isPrivate, guideAdded: !toJob, expensesKept: expenses.kept } });
+    detail: { guideId, toGuideId, ...at, tourId, refs, pax, isPrivate, guideAdded: !toJob, expensesKept: expenses.kept, ...(toPaxAfter > PAX_PER_GUIDE ? { overCap: true, cap: PAX_PER_GUIDE, toGuidePax: toPaxAfter } : {}) } });
   forgetCached(DASHBOARD_CACHE_KEY);
 
   // The first guide hears once: from the sync when it announced a new count, else from here.
