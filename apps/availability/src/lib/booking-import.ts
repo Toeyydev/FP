@@ -167,6 +167,17 @@ async function autoLockPrivate(id: string, via: ReconcileSource): Promise<void> 
     detail: { ref: bookingRef(b.externalRef, b.confirmationCode) || null, rateTitle: b.rateTitle, productName: b.productName, via } });
 }
 
+/** Upcoming bookings already in FolkOPS whose Rate says Private and which nothing has
+ *  written since (a website booking is not re-read by the sync): locked by the sweep, the
+ *  same rule and audit as on arrival. 27 Dec 2026 08:30: a "Private only your group" booking
+ *  that arrived two days before the lock existed still showed as a join-in job. Never throws. */
+async function lockPrivateAlreadyHere(today: string): Promise<void> {
+  try {
+    const open = await prisma.booking.findMany({ where: { date: { gte: today }, isPrivate: false, status: { in: [...SHEET_BOOKING_STATUSES] }, OR: [{ rateTitle: { contains: "private", mode: "insensitive" } }, { productName: { contains: "private", mode: "insensitive" } }, { rateTitle: { contains: "ส่วนตัว" } }, { productName: { contains: "ส่วนตัว" } }] }, select: { id: true } });
+    for (const b of open) { try { await autoLockPrivate(b.id, "sweep"); } catch { /* an operator can still tick it */ } }
+  } catch { /* the sweep goes on */ }
+}
+
 /** Every write in importParsed ends here: the booking's change is carried to the job(s) —
  *  now, or (a batch import passing `collect`) once per departure when the batch is done. */
 async function reconcileAfterImport(id: string, via: ReconcileSource, before?: { date: string | null; slotIdx: number | null } | null, collect?: DirtyBookings): Promise<void> {
@@ -214,6 +225,7 @@ export async function reconcileAssignedBookings(force = false): Promise<number> 
   if (!force && now - lastReconcileAt < RECONCILE_MIN_GAP_MS) return 0;
   lastReconcileAt = now;
   const today = ymd(todayD());
+  await lockPrivateAlreadyHere(today);
   const [assigns, bks, sheets] = await Promise.all([
     prisma.assignment.findMany({ where: { date: { gte: today } }, select: { id: true, guideId: true, tourId: true, date: true, slotIdx: true, pax: true, googleEventId: true, opsGoogleEventId: true } }),
     prisma.booking.findMany({ where: { date: { gte: today }, slotIdx: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES, "CANCELLED"] } }, select: { id: true, status: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, pax: true, date: true, slotIdx: true }, orderBy: { createdAt: "asc" } }),

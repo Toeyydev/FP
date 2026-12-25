@@ -14,7 +14,7 @@ vi.mock("@/lib/tour-calendar-sync", async (orig) => ({ ...(await orig<typeof imp
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireTestDatabase, resetDatabase, seedGuide } from "@/test/db";
-import { importParsed } from "@/lib/booking-import";
+import { importParsed, reconcileAssignedBookings } from "@/lib/booking-import";
 import { productKey, type ParsedBooking } from "@/lib/bookings";
 import { POST as bookingsPost } from "@/app/api/bookings/route";
 
@@ -57,6 +57,26 @@ describe("a booking that says Private is locked on arrival", () => {
     expect((await bk("LATER1")).isPrivate).toBe(false);
     await importIt(parsed("LATER1", "Private Tour – Your Group Only"));
     expect((await bk("LATER1")).isPrivate).toBe(true);
+  });
+  // A booking that arrived before the lock existed and that no sync writes again (a website
+  // booking): the regular sweep locks it. A join-in booking and an unticked one are left.
+  it("a booking already here is locked by the sweep, a join-in one and an unticked one are not", async () => {
+    await importIt(parsed("OLD1", "Private only your group no entrance tickets"));
+    await importIt(parsed("OLDJOIN1", "Tour with a private guide"));
+    await importIt(parsed("OLDUNTICK1", "Private only your group no entrance tickets"));
+    await prisma.booking.updateMany({ where: { externalRef: "OLD1" }, data: { isPrivate: false } });
+    await prisma.auditLog.deleteMany({ where: { action: "booking.private_auto_locked" } });
+    const u = await bk("OLDUNTICK1");
+    await bookingsPost(new NextRequest("http://test.local/api/bookings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "update", id: u.id, isPrivate: false }) }));
+    await reconcileAssignedBookings(true);
+    expect((await bk("OLD1")).isPrivate).toBe(true);
+    expect((await bk("OLDJOIN1")).isPrivate).toBe(false);
+    expect((await bk("OLDUNTICK1")).isPrivate).toBe(false);
+    const a = await prisma.auditLog.findMany({ where: { action: "booking.private_auto_locked" } });
+    expect(a).toHaveLength(1);
+    expect(a[0].detail).toMatchObject({ via: "sweep" });
+    await reconcileAssignedBookings(true);
+    expect(await prisma.auditLog.count({ where: { action: "booking.private_auto_locked" } })).toBe(1);
   });
   it("an operator's untick sticks: the next import does not lock it again", async () => {
     await importIt(parsed("UNTICK1", "Private only your group no entrance tickets"));
