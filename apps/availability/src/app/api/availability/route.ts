@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { SLOT_COUNT, LEGACY_SLOT_COUNT, fullSlots } from "@/lib/slots";
+import { isSlotArray, fullSlots } from "@/lib/slots";
 import { dayOf } from "@/lib/dates";
 import { setGuideAvailability } from "@/lib/guide-availability";
 
@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
 // A guide sets the full slot array for one of their own days.
 const putSchema = z.object({
   date: z.string().regex(dateRe),
-  slots: z.array(z.boolean()).refine((s) => s.length === SLOT_COUNT || s.length === LEGACY_SLOT_COUNT),
+  slots: z.array(z.boolean()).refine(isSlotArray),
 });
 
 export async function PUT(req: NextRequest) {

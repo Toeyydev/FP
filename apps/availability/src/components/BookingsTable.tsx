@@ -110,7 +110,7 @@ export default function BookingsTable({ onOpen, initialMonth = "", onRecordPast,
   function exportCsv() {
     const cell = (v: unknown) => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const head = ["Booking #", "Date", "Time", "Tour", "Guest", "Pax", "Source", "Status", "Guide"];
-    const lines = [head.join(",")].concat(shown.map((b) => [bookingRef(b.externalRef, b.confirmationCode), b.date || "", b.startTime || (b.slotIdx != null ? SLOTS[b.slotIdx]?.start ?? "" : ""), b.tourId ? tourName(b.tourId) : (b.productName || ""), b.customerName || "", b.pax ?? "", b.source, b.status, b.guide || ""].map(cell).join(",")));
+    const lines = [head.join(",")].concat(shown.map((b) => [bookingRef(b.externalRef, b.confirmationCode), b.date || "", (b.slotIdx != null ? SLOTS[b.slotIdx]?.start : null) ?? b.startTime ?? "", b.tourId ? tourName(b.tourId) : (b.productName || ""), b.customerName || "", b.pax ?? "", b.source, b.status, b.guide || ""].map(cell).join(",")));
     const blob = new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a"); a.href = url; a.download = "folkpaths-bookings.csv"; a.click();
@@ -192,7 +192,7 @@ export default function BookingsTable({ onOpen, initialMonth = "", onRecordPast,
               <tr key={b.id} onClick={() => onOpen?.(b.id)} style={{ cursor: onOpen ? "pointer" : "default" }} className={sel.has(b.id) ? "sel" : ""}>
                 <td onClick={(e) => e.stopPropagation()} style={{ textAlign: "center" }}><input type="checkbox" checked={sel.has(b.id)} onChange={() => toggle(b.id)} /></td>
                 <td style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{bookingRef(b.externalRef, b.confirmationCode) || "—"}</td>
-                <td style={{ whiteSpace: "nowrap" }}>{b.date ?? "—"}{(b.startTime || (b.slotIdx != null ? SLOTS[b.slotIdx]?.start : "")) ? <span style={{ color: "var(--ink-soft)" }}> · {b.startTime || SLOTS[b.slotIdx!]?.start}</span> : ""}</td>
+                <td style={{ whiteSpace: "nowrap" }}>{b.date ?? "—"}{((b.slotIdx != null ? SLOTS[b.slotIdx]?.start : null) ?? b.startTime) ? <span style={{ color: "var(--ink-soft)" }}> · {(b.slotIdx != null ? SLOTS[b.slotIdx]?.start : null) ?? b.startTime}</span> : ""}</td>
                 <td>{b.tourId ? tourName(b.tourId) : <span style={{ color: "var(--danger)" }} title="No tour connected — open the booking to choose its tour">⚠ No tour{b.productName ? ` (${b.productName})` : ""}</span>}</td>
                 <td>{b.customerName ?? "—"}</td>
                 <td>{b.pax ?? "—"}</td>

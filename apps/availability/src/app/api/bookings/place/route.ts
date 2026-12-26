@@ -59,7 +59,10 @@ export async function POST(req: NextRequest) {
 
   const adding = bookings.reduce((s, b) => s + (b.pax ?? 0), 0);
   if (addGuide && !onTour) {
-    const reasons = await directAssignBlockers({ guideId, date, slotIdx, tourId }, { joining: true });
+    // Private and join-in guests at one time are two tours: the first guide of either is added here.
+    const kinds = await prisma.booking.findMany({ where: { date, slotIdx, status: { in: LIVE }, id: { notIn: ids } }, select: { isPrivate: true } });
+    const ownTour = bookings.every((b) => b.isPrivate) || kinds.some((b) => b.isPrivate);
+    const reasons = await directAssignBlockers({ guideId, date, slotIdx, tourId }, { joining: true, ownTour });
     if (reasons.length) return NextResponse.json({ error: "not-assignable", reasons, detail: reasons.join(" · ") }, { status: 409 });
     if (adding > PAX_PER_GUIDE && !overCap) return NextResponse.json({ error: "over-cap", detail: `${adding} guests is over ${PAX_PER_GUIDE} for one guide — Split.` }, { status: 400 });
   }

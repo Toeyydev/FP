@@ -1,0 +1,103 @@
+import { vi, describe, it, expect, beforeAll, beforeEach } from "vitest";
+
+// The private combined tour has its own code per round (owner, 26 Dec 2026): T-010 08:30,
+// T-011 10:30, T-012 12:30, T-013 14:30. A private party and the join-in group at one time are
+// then two tours, each with its own guide. Real database, real routes; every message channel
+// mocked. All data invented — this repo is public.
+const authMock = vi.hoisted(() => ({ auth: vi.fn() }));
+vi.mock("@/auth", () => authMock);
+vi.mock("@/lib/push", async (orig) => ({ ...(await orig<typeof import("@/lib/push")>()), sendPushToUser: vi.fn(async () => 0) }));
+vi.mock("@/lib/line", async (orig) => ({ ...(await orig<typeof import("@/lib/line")>()), lineEnabled: false }));
+vi.mock("@/lib/email", async (orig) => ({ ...(await orig<typeof import("@/lib/email")>()), sendEmail: vi.fn(async () => true) }));
+vi.mock("@/lib/tour-calendar-sync", async (orig) => ({ ...(await orig<typeof import("@/lib/tour-calendar-sync")>()), removeTourEvents: vi.fn(async () => {}), pushTourToCalendars: vi.fn(async () => {}) }));
+
+import { NextRequest } from "next/server";
+import { prisma } from "@/lib/db";
+import { requireTestDatabase, resetDatabase, seedGuide } from "@/test/db";
+import { GET, POST } from "@/app/api/bookings/route";
+import { POST as PLACE } from "@/app/api/bookings/place/route";
+import { SLOT_TIMES } from "@/lib/slots";
+import { importParsed, reconcileAssignedBookings } from "@/lib/booking-import";
+import { productKey } from "@/lib/bookings";
+
+const DATE = new Date(Date.now() + 6 * 86400_000 + 7 * 3600_000).toISOString().slice(0, 10);
+const at = (t: string) => SLOT_TIMES.indexOf(t);
+const NAME = "Example : Grand Palace , Wat Pho & Wat Arun";
+const req = (url: string, body: unknown) => new NextRequest(url, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+const update = async (body: Record<string, unknown>) => { const r = await POST(req("http://test.local/api/bookings", { action: "update", ...body })); return { status: r.status, body: await r.json() }; };
+const place = async (id: string, guideId: string) => { const r = await PLACE(req("http://test.local/api/bookings/place", { bookingIds: [id], guideId, addGuide: true })); return { status: r.status, body: await r.json() }; };
+const inbox = async () => (await (await GET(new NextRequest("http://test.local/api/bookings"))).json()).bookings as { externalRef: string; guideId: string | null; needsGuide: unknown[] | null }[];
+const arrive = (ref: string, t: string, isPrivate: boolean, pax = 2) => importParsed(
+  { externalId: `EX-${ref}`, externalRef: ref, confirmationCode: `CODE-${ref}`, customerName: `Guest ${ref}`, date: DATE, pax, productName: NAME, rateTitle: isPrivate ? "Private only your group - excluded entrance tickets" : "Standard rate", startTime: t, slotIdx: at(t) },
+  { source: "GetYourGuide", cancelled: false, via: "webhook" });
+const row = (ref: string) => prisma.booking.findFirstOrThrow({ where: { externalRef: ref } });
+const jobs = async () => (await prisma.assignment.findMany({ where: { date: DATE }, orderBy: { guideId: "asc" } })).map((a) => [a.guideId, a.tourId, SLOT_TIMES[a.slotIdx]]);
+const sheetRefs = async (guideId: string) => ((await prisma.jobSheet.findFirstOrThrow({ where: { guideId, date: DATE } })).bookings as { bookingNo: string }[]).map((b) => b.bookingNo);
+
+beforeAll(requireTestDatabase);
+beforeEach(async () => {
+  vi.clearAllMocks();
+  await resetDatabase();
+  await seedGuide("G-961", { displayName: "Nok Example" });
+  await seedGuide("G-962", { displayName: "Lek Example" });
+  for (const id of ["T-001", "T-002", "T-005", "T-010", "T-011", "T-012", "T-013"]) await prisma.tour.create({ data: { id, name: `Example ${id}`, time: "", durationMin: 240 } });
+  await prisma.productMap.deleteMany({});
+  await prisma.productMap.create({ data: { productKey: productKey(NAME), productName: NAME, tourId: "T-001" } });
+  const op = await prisma.user.create({ data: { email: "op@example.test", displayName: "Op Example", role: "OPERATOR", state: "ACTIVE" } });
+  authMock.auth.mockResolvedValue({ user: { id: op.id, role: "OPERATOR" } });
+});
+
+describe("the code follows the round", () => {
+  it("each private round arrives with its own code, and a sync keeps it", async () => {
+    for (const [t, id] of [["08:30", "T-010"], ["10:30", "T-011"], ["12:30", "T-012"], ["14:30", "T-013"]]) {
+      await arrive(`EX${t}`, t, true); await arrive(`EX${t}`, t, true);
+      expect(await row(`EX${t}`)).toMatchObject({ tourId: id, isPrivate: true, startTime: t });
+    }
+    await arrive("EXJOIN", "08:30", false);
+    expect((await row("EXJOIN")).tourId).toBe("T-001");
+  });
+  it("a waiting one filed before the codes existed gets its code from the sweep; a guide's job keeps its own", async () => {
+    const base = { source: "GetYourGuide", date: DATE, slotIdx: at("10:30"), tourId: "T-001", pax: 2, isPrivate: true };
+    await prisma.booking.create({ data: { ...base, externalRef: "EXWAIT", status: "PENDING" } });
+    await prisma.assignment.create({ data: { guideId: "G-961", date: DATE, slotIdx: at("12:30"), tourId: "T-001", pax: 2 } });
+    await prisma.booking.create({ data: { ...base, slotIdx: at("12:30"), externalRef: "EXHELD", status: "OFFERED", assignedGuideId: "G-961" } });
+    await reconcileAssignedBookings(true);
+    expect((await row("EXWAIT")).tourId).toBe("T-011");
+    expect(await row("EXHELD")).toMatchObject({ tourId: "T-001", assignedGuideId: "G-961" });
+  });
+  it("an operator's edits: another round, and no longer private; the product stays mapped to the join-in tour", async () => {
+    await arrive("EXEDIT", "10:30", true);
+    const b = await row("EXEDIT");
+    expect((await update({ id: b.id, tourId: "T-011", slotIdx: at("12:30"), isPrivate: true })).status).toBe(200);
+    expect(await row("EXEDIT")).toMatchObject({ tourId: "T-012", startTime: "12:30" });
+    await update({ id: b.id, tourId: "T-012", isPrivate: false });
+    expect((await row("EXEDIT")).tourId).toBe("T-002");
+    expect((await prisma.productMap.findFirstOrThrow({ where: { productKey: productKey(NAME) } })).tourId).not.toMatch(/T-01[0-3]/);
+  });
+  it("the hidden second copy of a live booking cannot be brought back", async () => {
+    const mk = (status: "PENDING" | "IGNORED") => prisma.booking.create({ data: { source: "GetYourGuide", externalRef: "EXTWIN", date: DATE, slotIdx: at("13:30"), tourId: "T-002", pax: 4, status } });
+    await mk("PENDING"); const hidden = await mk("IGNORED");
+    expect(await update({ id: hidden.id, status: "PENDING", slotIdx: at("12:30") })).toMatchObject({ status: 409, body: { error: "copy-of-live" } });
+    expect(await prisma.booking.findUniqueOrThrow({ where: { id: hidden.id } })).toMatchObject({ status: "IGNORED", slotIdx: at("13:30") });
+  });
+});
+
+describe("private and join-in at 08:30", () => {
+  for (const first of ["private", "join-in"]) it(`${first} given a guide first: two jobs, two guides, each with their own guests`, async () => {
+    await arrive("EXPRIV", "08:30", true); await arrive("EXJOIN", "08:30", false);
+    expect((await inbox()).map((b) => b.needsGuide)).toEqual([[], []]);
+    const order = first === "private" ? [["EXPRIV", "G-961"], ["EXJOIN", "G-962"]] : [["EXJOIN", "G-962"], ["EXPRIV", "G-961"]];
+    for (const [ref, g] of order) { const r = await place((await row(ref)).id, g); expect(r.status, JSON.stringify(r.body)).toBe(200); }
+    expect(await jobs()).toEqual([["G-961", "T-010", "08:30"], ["G-962", "T-001", "08:30"]]);
+    expect([await sheetRefs("G-961"), await sheetRefs("G-962")]).toEqual([["EXPRIV"], ["EXJOIN"]]);
+    await reconcileAssignedBookings(true);
+    expect([await sheetRefs("G-961"), await sheetRefs("G-962")]).toEqual([["EXPRIV"], ["EXJOIN"]]);
+  });
+  it("a join-in booking arriving later goes to the join-in guide, never the private one", async () => {
+    await arrive("EXPRIV", "08:30", true); await arrive("EXJOIN", "08:30", false);
+    await place((await row("EXPRIV")).id, "G-961"); await place((await row("EXJOIN")).id, "G-962");
+    await arrive("EXLATE", "08:30", false, 3);
+    expect(await sheetRefs("G-961")).toEqual(["EXPRIV"]);
+    expect((await sheetRefs("G-962")).sort()).toEqual(["EXJOIN", "EXLATE"]);
+  });
+});

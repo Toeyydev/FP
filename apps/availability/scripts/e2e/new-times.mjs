@@ -1,4 +1,4 @@
-// The departure times in a real browser (26 Dec 2026: 07:00, 09:30, 10:30, 12:30 added at the END
+// The departure times in a real browser (26 Dec 2026: 07:00, 09:30, 10:30, 12:30, 14:30 added at the END
 // of lib/slots): every list shows them in the order of the day, a guide can take a whole day
 // off, and a private 12:30 tour stands at 12:30. Run after `next build`:
 //   node scripts/e2e/new-times.mjs
@@ -42,6 +42,7 @@ function browserPath() {
 const BKK = (ms) => new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10);
 const TODAY = BKK(Date.now());
 const TOMORROW = BKK(Date.now() + 24 * 3600 * 1000);
+const DAY3 = BKK(Date.now() + 48 * 3600 * 1000);
 async function seed() {
   const tables = ["AuditLog", "Notification", "Availability", "Booking", "Assignment", "Checkin", "JobSheet", "RefreshToken", "User", "Tour"];
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`);
@@ -57,6 +58,11 @@ async function seed() {
   await prisma.assignment.create({ data: { guideId: "G-995", date: TODAY, slotIdx: 0, tourId: "T-900", pax: 2 } });
   await prisma.booking.create({ data: { source: "manual", tourId: "T-901", date: TODAY, slotIdx: 11, startTime: "12:30", pax: 4, customerName: "Guest A", externalRef: "E2E-NT-1", status: "ASSIGNED", isPrivate: true } });
   await prisma.booking.create({ data: { source: "manual", tourId: "T-900", date: TOMORROW, slotIdx: 9, startTime: "09:30", pax: 3, customerName: "Guest B", externalRef: "E2E-NT-2", status: "PENDING" } });
+  // 08:30 the day after: a private party and a join-in group, nobody assigned.
+  await prisma.tour.create({ data: { id: "T-001", name: "Example Three Temples", time: "08:30", durationMin: 240 } });
+  await prisma.tour.create({ data: { id: "T-010", name: "Private · Example Three Temples", time: "08:30", durationMin: 240 } });
+  for (const [ref, tourId, isPrivate] of [["E2E-NT-PRIV", "T-010", true], ["E2E-NT-JOIN", "T-001", false]])
+    await prisma.booking.create({ data: { source: "GetYourGuide", tourId, date: DAY3, slotIdx: 0, startTime: "08:30", pax: 2, customerName: `Guest ${ref}`, externalRef: ref, status: "PENDING", isPrivate } });
   return { op, guide };
 }
 
@@ -97,7 +103,7 @@ const data = await seed();
 const server = await startServer();
 const browser = await puppeteer.launch({ executablePath: browserPath(), headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
 try {
-  const DAY = ["07:00", "08:30", "09:30", "10:00", "10:30", "12:30", "13:30", "14:00", "15:00", "16:30", "17:30", "18:30"];
+  const DAY = ["07:00", "08:30", "09:30", "10:00", "10:30", "12:30", "13:30", "14:00", "14:30", "15:00", "16:30", "17:30", "18:30"];
   const open = async (email, path, width, height = 844) => {
     const ctx = await browser.createBrowserContext(); const page = await ctx.newPage();
     await page.setViewport({ width, height });
@@ -118,7 +124,7 @@ try {
     const row = await page.$$eval("table.grid tbody tr", (rs) => rs.map((r) => [r.cells[0].textContent, [...r.cells].slice(1).map((c) => c.className.split(" ")[1])]));
     const of = (g) => row.find((r) => r[0].includes(g))?.[1] ?? [];
     check(`board ${width}: the jobs stand at 08:30 and 12:30`, DAY.filter((_, i) => of("G-995")[i] === "assigned").join() === "08:30,12:30", of("G-995").join());
-    check(`board ${width}: a day off saved before the times existed is still a whole day off`, of("G-996").length === 12 && of("G-996").every((c) => c === "busy"), of("G-996").join());
+    check(`board ${width}: a day off saved before the times existed is still a whole day off`, of("G-996").length === 13 && of("G-996").every((c) => c === "busy"), of("G-996").join());
     check(`board ${width}: no sideways page scroll, no error`, (await wide(page)) && !errors.length, errors.join(" | "));
     await shot(page, `board-${width}`); await close();
   }
@@ -138,6 +144,17 @@ try {
     const opts = await page.$$eval("select", (ss) => ss.map((s) => [...s.options].map((o) => o.textContent.trim())).filter((o) => o.includes("12:30")));
     check("bookings: the time pickers list the day in order", opts.length > 0 && opts.every((o) => o.filter((t) => /^\d\d:\d\d$/.test(t)).join() === DAY.join()), `${opts.length} pickers`);
     check("bookings: no sideways scroll, no error", (await wide(page)) && !errors.length, errors.join(" | ")); await shot(page, "bookings-390"); await close();
+  }
+  for (const width of [390, 1280]) {
+    const { page, errors, close } = await open(data.op.email, "/bookings", width);
+    const label = new Date(`${DAY3}T00:00:00Z`).getUTCDate();
+    await page.waitForFunction(() => document.querySelectorAll("button b").length > 0, { timeout: 15000 });
+    await page.evaluate((day) => [...document.querySelectorAll("button")].filter((b) => new RegExp(`^\\S*\\s*\\w{3} ${day} `).test(b.innerText)).forEach((b) => b.click()), label);
+    await page.waitForFunction(() => document.body.innerText.includes("E2E-NT-PRIV"), { timeout: 10000 }).catch(() => {});
+    const cards = await page.$$eval(".op-toolbar", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")).filter((t) => /E2E-NT-(PRIV|JOIN)/.test(t)));
+    check(`bookings ${width}: private and join-in at 08:30 are two cards, each asking for its own guide`, cards.length === 2 && cards.some((c) => /Private · Example/.test(c) && !/JOIN/.test(c)) && cards.every((c) => /Needs a guide/i.test(c) && /Add a guide/.test(c)), cards.map((c) => c.slice(0, 160)).join(" || "));
+    check(`bookings ${width}: no sideways scroll, no error (two cards)`, (await wide(page)) && !errors.length, errors.join(" | "));
+    await shot(page, `two-cards-${width}`); await close();
   }
   {
     const { page, errors, close } = await open(data.guide.email, "/?view=week", 390);

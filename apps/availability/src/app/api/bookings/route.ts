@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { SLOT_COUNT, SLOT_TIMES, inTimeOrder } from "@/lib/slots";
-import { productKey, isChannelProductName, slotAwareTourId, kinJobTourId } from "@/lib/bookings";
+import { productKey, isChannelProductName, slotAwareTourId, kinJobTourId, tourForKind, isPrivateTourId } from "@/lib/bookings";
 import { todayD, ymd } from "@/lib/dates";
 import { reconcileAssignedBookings, autoAttachLate, autoSyncBokun, followGuideTour } from "@/lib/booking-import";
 import { groupFullAt, reconcileBookingChange, reconcileWithdrawn, type Withdrawn } from "@/lib/booking-reconcile";
@@ -171,6 +171,12 @@ export async function GET(req: NextRequest) {
     const needsGuide = !mine && (onTour.length > 1 || apart || isFull)
       ? onTour.map((a) => ({ guideId: a.guideId, guide: aName.get(a.guideId) ?? a.guideId, pax: isFull ? Math.max(a.pax ?? 0, heldPax.get(`${a.date}|${a.slotIdx}|${a.guideId}`) ?? 0) : heldPax.get(`${a.date}|${a.slotIdx}|${a.guideId}`) ?? a.pax ?? 0, isPrivate: runsPrivate(a.guideId) }))
       : null;
+    // Private and join-in at one time are two tours with two guides. While nobody runs this
+    // booking's own tour, it gets its own guide here (api/bookings/place, addGuide): an offer is
+    // for a whole time and would be refused.
+    const otherKind = !mine && !needsGuide && !onTour.length && !!b.tourId && b.date != null && b.slotIdx != null && b.status === "PENDING"
+      && (at.some((a) => b.isPrivate || isPrivateTourId(a.tourId)) || bookings.some((x) => x.id !== b.id && x.date === b.date && x.slotIdx === b.slotIdx && x.tourId !== b.tourId && x.isPrivate !== b.isPrivate));
+    if (otherKind) return { guideId: null, guide: null, needsGuide: [], groupFull: false, otherTourGuide: null };
     const other = mine || needsGuide ? undefined : at[0];
     return {
       guideId: mine?.guideId ?? null, guide: mine ? (aName.get(mine.guideId) ?? mine.guideId) : null,
@@ -238,6 +244,13 @@ export async function POST(req: NextRequest) {
     }).safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
     const { id, ...rest } = parsed.data;
+    const was = await prisma.booking.findUnique({ where: { id }, select: { status: true, assignedGuideId: true, isPrivate: true, tourId: true, slotIdx: true, externalRef: true } });
+    // Bókun sends one booking twice and FolkOPS hides the second copy (IGNORED). Bringing the
+    // hidden one back beside the live one counted the guests twice (27 Dec 2026).
+    if (was?.status === "IGNORED" && rest.status && ["PENDING", "OFFERED", "ASSIGNED"].includes(rest.status) && was.externalRef) {
+      const live = await prisma.booking.findFirst({ where: { id: { not: id }, externalRef: was.externalRef, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } }, select: { id: true } });
+      if (live) return NextResponse.json({ error: "copy-of-live" }, { status: 409 });
+    }
     // Moving a booking's date or slot is a REBOOKING the operator made outside the
     // channel — a guest switching tour date, say. Pin it, or the 30-minute OTA sync
     // overwrites the move on its next pass and drags the guest back to Bokun's date.
@@ -253,9 +266,15 @@ export async function POST(req: NextRequest) {
     const slotTour = before && rest.tourId === undefined
       ? await followGuideTour(rest.slotIdx == null || rest.slotIdx === before.slotIdx ? before.tourId : slotAwareTourId(before.tourId, rest.slotIdx), rest.date ?? before.date, rest.slotIdx ?? before.slotIdx)
       : null;
+    // Private or join-in decides the combined tour's code (lib/bookings tourForKind) — while the
+    // booking waits for a guide, or when it moves to another time; a guide's job keeps its code.
+    const slotNow = rest.slotIdx ?? was?.slotIdx ?? null;
+    const refile = !!was && ((was.status === "PENDING" && !was.assignedGuideId) || slotNow !== was.slotIdx);
+    const tourNow = rest.tourId ?? (slotTour || was?.tourId) ?? null;
+    const kindTour = refile ? tourForKind(tourNow, slotNow, rest.isPrivate ?? was!.isPrivate) : tourNow;
     const b = await prisma.booking.update({
       where: { id },
-      data: moved ? { ...rest, datePinned: true, ...(slotTour && slotTour !== before?.tourId ? { tourId: slotTour } : {}) } : rest,
+      data: { ...rest, ...(moved ? { datePinned: true } : {}), ...(rest.slotIdx != null ? { startTime: SLOT_TIMES[rest.slotIdx] } : {}), ...(kindTour && kindTour !== was?.tourId ? { tourId: kindTour } : {}) },
     });
     if (wasPrivate !== undefined && rest.isPrivate !== undefined && wasPrivate !== rest.isPrivate) {
       await audit({ actorId, actorRole, action: rest.isPrivate ? "booking.private_locked" : "booking.private_unlocked", entityType: "Booking", entityId: b.id,
@@ -266,7 +285,8 @@ export async function POST(req: NextRequest) {
     // from a bare channel name (e.g. "GetYourGuide") — that would overwrite the
     // channel default and re-file every booking of that channel onto one tour. For
     // those, we just set this single booking's tour.
-    if (rest.tourId && b.productName && !isChannelProductName(b.productName)) {
+    // Nor from a private booking: its product also sells the join-in tour.
+    if (rest.tourId && !b.isPrivate && !isPrivateTourId(rest.tourId) && b.productName && !isChannelProductName(b.productName)) {
       const key = productKey(b.productName);
       await prisma.productMap.upsert({
         where: { productKey: key },

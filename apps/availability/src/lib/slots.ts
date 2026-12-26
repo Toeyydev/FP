@@ -8,11 +8,15 @@ export type Slot = { idx: number; start: string; end: string; label: string };
 // screen use SLOTS_BY_TIME and rows sort with bySlot: position is not time order.
 export const SLOT_TIMES = ["08:30", "10:00", "13:30", "14:00", "15:00", "16:30", "17:30", "18:30",
   // Bókun's times for the private tours, 26 Dec 2026. Without them a 12:30 booking was filed at 13:30.
-  "07:00", "09:30", "10:30", "12:30"];
+  "07:00", "09:30", "10:30", "12:30",
+  // The fourth private round (owner, 26 Dec 2026: 08:30, 10:30, 12:30, 14:30).
+  "14:30"];
 
 /** How many times there were before 26 Dec 2026: the length of every availability saved until
  *  then, and of every one FolkOPS Mobile still sends. */
 export const LEGACY_SLOT_COUNT = 8;
+/** A guide's day as sent by a page or app that may be older than the newest times. */
+export const isSlotArray = (s: boolean[]): boolean => s.length >= LEGACY_SLOT_COUNT && s.length <= SLOT_TIMES.length;
 
 export const SLOTS: Slot[] = SLOT_TIMES.map((t, idx) => ({ idx, start: t, end: t, label: t }));
 

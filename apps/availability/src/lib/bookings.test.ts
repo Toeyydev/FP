@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { productKey, normTime, timeToSlot, parseBokun, detectChannel, isCancellation, isChannelProductName, slotAwareTourId, channelOnlyEveningTourId, sameTour, tourFromDuplicate, kinJobTourId } from "@/lib/bookings";
+import { productKey, normTime, timeToSlot, parseBokun, detectChannel, isCancellation, isChannelProductName, slotAwareTourId, channelOnlyEveningTourId, sameTour, tourFromDuplicate, kinJobTourId, tourForKind } from "@/lib/bookings";
 import { isEveningSlot, SLOT_TIMES } from "@/lib/slots";
 
 describe("channel-only bookings — don't default evening tours to Grand Palace", () => {
@@ -380,5 +380,24 @@ describe("the times Bókun added for the private tours (26 Dec 2026)", () => {
     expect(slotAwareTourId("T-001", slot("14:00"), NAME)).toBe("T-002");
     expect(slotAwareTourId("T-001", slot("14:00"), "GetYourGuide")).toBe("T-005");
     expect(slotAwareTourId("T-005", slot("14:00"), "Example Wat Phra Kaew and the Grand Palace")).toBe("T-005");
+  });
+});
+
+describe("tourForKind — the private combined tour has one code per round", () => {
+  const at = (t: string) => SLOT_TIMES.indexOf(t);
+  it("a private booking takes the code of its round", () => {
+    expect(["08:30", "10:30", "12:30", "14:30"].map((t) => tourForKind("T-001", at(t), true))).toEqual(["T-010", "T-011", "T-012", "T-013"]);
+    expect(tourForKind("T-011", at("12:30"), true)).toBe("T-012");
+  });
+  it("at another time it keeps the join-in code, and a join-in booking never has a private one", () => {
+    expect(tourForKind("T-002", at("14:00"), true)).toBe("T-002");
+    expect(tourForKind("T-011", at("09:30"), true)).toBe("T-001");
+    expect(tourForKind("T-001", at("08:30"), false)).toBe("T-001");
+    expect(tourForKind("T-012", at("12:30"), false)).toBe("T-002");
+  });
+  it("no other tour is touched", () => {
+    expect(tourForKind("T-005", at("14:30"), true)).toBe("T-005");
+    expect(tourForKind("T-009", at("18:30"), true)).toBe("T-009");
+    expect(tourForKind(null, at("08:30"), true)).toBeNull();
   });
 });

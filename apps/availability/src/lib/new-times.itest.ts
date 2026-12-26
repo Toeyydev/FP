@@ -23,7 +23,7 @@ beforeAll(requireTestDatabase);
 beforeEach(async () => {
   await resetDatabase();
   await seedGuide("G-951");
-  for (const id of ["T-001", "T-002", "T-005"]) await prisma.tour.create({ data: { id, name: `Example ${id}`, time: "08:30", durationMin: 240 } });
+  for (const id of ["T-001", "T-002", "T-005", "T-010", "T-011", "T-012", "T-013"]) await prisma.tour.create({ data: { id, name: `Example ${id}`, time: "08:30", durationMin: 240 } });
   await prisma.productMap.deleteMany({});
   await prisma.productMap.create({ data: { productKey: productKey(NAME), productName: NAME, tourId: "T-001" } });
 });
@@ -38,7 +38,7 @@ describe("a booking filed at the nearest old time", () => {
     await sync("13:30");
     expect(await row()).toEqual(["13:30", "13:30", "T-002", true]);
     await sync("12:30");
-    expect(await row()).toEqual(["12:30", "12:30", "T-002", true]);
+    expect(await row()).toEqual(["12:30", "12:30", "T-012", true]);
   });
   it("keeps the place an operator pinned it to", async () => {
     await sync("13:30");
