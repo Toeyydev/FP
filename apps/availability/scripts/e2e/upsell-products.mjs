@@ -238,7 +238,7 @@ try {
   await goto(page, "/admin/upsell-products/RTE-WPWA");
   const tr = await text(page);
   const tours = await page.$$eval('input[name="tours"]', (xs) => xs.map((x) => [x.value, x.checked, x.closest("label")?.textContent?.trim()]));
-  check("Route Extension lists all nine tours, by id · time · full name, none ticked", tours.length === 9 && tours.every(([, on]) => !on)
+  check("Route Extension lists every tour, by id · time · full name, none ticked", tours.length === (await prisma.tour.count()) && tours.length >= 13 && tours.every(([, on]) => !on)
     && tours.some(([id, , label]) => id === "T-005" && label === "T-005 · 14:00 · Wat Phrakaew & Grand Palace"), JSON.stringify(tours.slice(0, 3)));
   check("Activate is off until a tour is chosen, and the page says why", await page.$eval("button.up-active", (b) => b.disabled && b.getAttribute("aria-describedby") === "act-why")
     && tr.includes("Choose at least one eligible source tour and save before you can activate."));
