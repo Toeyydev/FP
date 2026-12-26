@@ -54,7 +54,9 @@ if (bokunChannel) {
   const loader = document.createElement('script');
   loader.async = true;
   loader.src = `https://widgets.bokun.io/assets/javascripts/apps/build/BokunWidgetsLoader.js?bookingChannelUUID=${bokunChannel}`;
-  document.head.append(loader);
+  // Only on the real domain: the Bokun widget script freezes pages on preview addresses,
+  // where the buttons open the hosted checkout instead.
+  if (/(^|\.)folkpaths\.com$/.test(location.hostname)) document.head.append(loader);
 }
 
 document.querySelectorAll('[data-bokun-link]').forEach((link) => {
