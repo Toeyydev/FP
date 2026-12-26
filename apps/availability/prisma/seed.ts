@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
+import { PRIVATE_TOURS } from "../src/lib/bookings";
 import { seedUpsellProducts } from "../src/lib/upsell/catalog";
 
 const prisma = new PrismaClient();
@@ -24,6 +25,16 @@ async function main() {
     await prisma.tour.upsert({ where: { id }, create: { id, name, time }, update: { name, time } });
   }
 
+  // The private combined tour, one code per round (lib/bookings tourForKind). Created once with the
+  // combined tour's meeting point and details; an operator's edits on the Tours page are kept.
+  const base = await prisma.tour.findUnique({ where: { id: "T-001" } });
+  for (const [id, time] of PRIVATE_TOURS) {
+    await prisma.tour.upsert({ where: { id }, update: {}, create: {
+      id, name: "Private · Wat Phra Kaew & Grand Palace, Wat Pho & Wat Arun", time, durationMin: base?.durationMin ?? 240,
+      meetingPoint: base?.meetingPoint ?? null, itinerary: base?.itinerary ?? null, bring: base?.bring ?? null,
+    } });
+  }
+
   // Bootstrap admin (active). The seed runs on every deploy (preDeployCommand), so the
   // update MUST NOT reset the password — otherwise a deploy silently reverts an admin
   // password changed in the app back to ADMIN_PASSWORD. Set the hash only on first
@@ -44,7 +55,7 @@ async function main() {
   // No guide records are pre-seeded. Each guide self-registers (free-flow sign-up
   // → operator approval mints a new G-xxx) and fills in their own details. This
   // seed never deletes or alters guides that already exist in the database.
-  console.log(`\nEnsured admin + ${TOURS.length} tours. No guides pre-seeded — guides self sign-up.`);
+  console.log(`\nEnsured admin + ${TOURS.length + PRIVATE_TOURS.length} tours. No guides pre-seeded — guides self sign-up.`);
   console.log(`ADMIN login:  ${adminEmail}  (password = ADMIN_PASSWORD env)\n`);
 }
 

@@ -7,7 +7,7 @@ const times = (idxs: number[]) => idxs.map((i) => SLOT_TIMES[i]).sort();
 describe("the departure times", () => {
   it("never move: every table stores a time by its position", () => {
     expect(SLOT_TIMES.slice(0, 8)).toEqual(["08:30", "10:00", "13:30", "14:00", "15:00", "16:30", "17:30", "18:30"]);
-    expect(SLOT_TIMES.slice(8)).toEqual(["07:00", "09:30", "10:30", "12:30"]);
+    expect(SLOT_TIMES.slice(8)).toEqual(["07:00", "09:30", "10:30", "12:30", "14:30"]);
   });
   it("are listed and sorted in the order of the day", () => {
     const day = SLOTS_BY_TIME.map((s) => s.start);
@@ -25,7 +25,7 @@ describe("one guide, two tours on one day", () => {
     expect(slotsClash(at("16:30"), at("17:30"))).toBe(false);
   });
   it("an added time clashes with whatever its tour overlaps", () => {
-    expect(times(clashingSlotIdxs(at("12:30")))).toEqual(["07:00", "09:30", "10:00", "10:30", "12:30", "13:30", "14:00", "15:00"]);
+    expect(times(clashingSlotIdxs(at("12:30")))).toEqual(["07:00", "09:30", "10:00", "10:30", "12:30", "13:30", "14:00", "14:30", "15:00"]);
     expect(slotsClash(at("08:30"), at("09:30"))).toBe(true);
     expect(slotsClash(at("08:30"), at("12:30"))).toBe(false);
     expect(slotsClash(at("09:30"), at("13:30"))).toBe(false);

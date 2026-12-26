@@ -15,7 +15,9 @@ import { MAX_GUIDES_PER_TOUR } from "@/lib/capacity";
 export type DirectAssignInput = { guideId: string; date: string; slotIdx: number; tourId: string; pax?: number | null; note?: string | null };
 type Actor = { id: string | null; role: string | null };
 /** joining: one more guide on a tour that already has guides (api/bookings/place, add a guide). */
-type DirectAssignOpts = { joining?: boolean };
+/** ownTour: beside other guides at this time, on a tour nobody runs yet — a private party, or the
+ *  join-in group beside one (lib/bookings tourForKind). */
+type DirectAssignOpts = { joining?: boolean; ownTour?: boolean };
 
 const todayBkk = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 
@@ -40,7 +42,7 @@ export async function directAssignBlockers(i: DirectAssignInput, opts: DirectAss
   if (!opts.joining && crowdsPrivate(await prisma.booking.findMany({ where: { date: i.date, slotIdx: i.slotIdx, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } }, select: { isPrivate: true } }))) r.push(`${MIXED_REASON} (Split across guides)`);
   if (opts.joining) {
     const onTour = staffed.filter((a) => a.tourId === i.tourId).length;
-    if (onTour === 0) r.push("No guide runs this tour yet — assign one from the tour card");
+    if (onTour === 0 && !opts.ownTour) r.push("No guide runs this tour yet — assign one from the tour card");
     if (onTour >= MAX_GUIDES_PER_TOUR) r.push(`This tour already has ${onTour} guides — ${MAX_GUIDES_PER_TOUR} is the most one tour takes`);
   }
   return r;

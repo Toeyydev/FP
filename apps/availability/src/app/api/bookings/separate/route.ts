@@ -1,3 +1,4 @@
+import { tourForKind } from "@/lib/bookings";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type { Prisma } from "@prisma/client";
@@ -89,7 +90,10 @@ export async function POST(req: NextRequest) {
   if (handover) reasons.push(handover);
   // The guests' own tour when they all have one (a private product); else this job's tour.
   const tours = [...new Set(chosen.map((b) => b.tourId))];
-  const tourId = tours.length === 1 && tours[0] ? tours[0] : fromJob.tourId;
+  const theirs = tours.length === 1 && tours[0] ? tours[0] : fromJob.tourId;
+  // A new private job takes the private tour's code (lib/bookings tourForKind).
+  const filed = tourForKind(theirs, slotIdx, isPrivate) ?? theirs;
+  const tourId = toJob && toJob.tourId === theirs ? theirs : filed;
   if (!toJob && toGuideId !== guideId) reasons.push(...(await directAssignBlockers({ guideId: toGuideId, ...at, tourId: fromJob.tourId }, { joining: true })));
   else if (toJob && toJob.tourId !== tourId) reasons.push(`${to.name} runs another tour at this time`);
   if (reasons.length) return refuse(reasons);
@@ -105,7 +109,7 @@ export async function POST(req: NextRequest) {
   try {
     await prisma.$transaction(async (tx) => {
       await pinSlotOwners(tx, date, slotIdx);
-      const hit = await tx.booking.updateMany({ where: { id: { in: ids }, assignedGuideId: guideId, ...at, status: { in: [...SHEET_BOOKING_STATUSES] } }, data: { assignedGuideId: toGuideId, status: "OFFERED", isPrivate } });
+      const hit = await tx.booking.updateMany({ where: { id: { in: ids }, assignedGuideId: guideId, ...at, status: { in: [...SHEET_BOOKING_STATUSES] } }, data: { assignedGuideId: toGuideId, status: "OFFERED", isPrivate, ...(tourId !== theirs ? { tourId } : {}) } });
       if (hit.count !== ids.length) throw new Changed();
       if (from.sheet) {
         const w = await tx.jobSheet.updateMany({
@@ -127,7 +131,7 @@ export async function POST(req: NextRequest) {
       await directAssign({ guideId: toGuideId, ...at, tourId, pax, note: `${isPrivate ? "Private · " : ""}${refs.join(", ")}`.slice(0, 280) }, { id: session!.user!.id ?? null, role: role ?? null }, { joining: true });
     } catch (e) {
       await prisma.$transaction(async (tx) => {
-        for (const b of chosen) await tx.booking.update({ where: { id: b.id }, data: { assignedGuideId: guideId, status: b.status, isPrivate: b.isPrivate } });
+        for (const b of chosen) await tx.booking.update({ where: { id: b.id }, data: { assignedGuideId: guideId, status: b.status, isPrivate: b.isPrivate, tourId: b.tourId } });
         if (from.sheet) await tx.jobSheet.update({ where: { id: from.sheet.id }, data: { bookings: from.sheet.bookings as Prisma.InputJsonValue, expenses: from.sheet.expenses as Prisma.InputJsonValue, operatorNote: from.sheet.operatorNote } });
         await tx.assignment.deleteMany({ where: { guideId: toGuideId, ...at } });
       });

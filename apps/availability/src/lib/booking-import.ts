@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking } from "@/lib/bookings";
+import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourForKind, isPrivateTourId, PRIVATE_TOURS, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking } from "@/lib/bookings";
 import { isEveningSlot } from "@/lib/slots";
 import { sendPushToUser } from "@/lib/push";
 import { linePush, linePushFlex, lineEnabled } from "@/lib/line";
@@ -160,12 +160,30 @@ export type DirtyBookings = Map<string, Departure[]>;
  * locks again one an operator unlocked (booking.private_unlocked).
  */
 async function autoLockPrivate(id: string, via: ReconcileSource): Promise<void> {
-  const b = await prisma.booking.findUnique({ where: { id }, select: { isPrivate: true, status: true, rateTitle: true, productName: true, externalRef: true, confirmationCode: true } });
+  const b = await prisma.booking.findUnique({ where: { id }, select: { isPrivate: true, status: true, rateTitle: true, productName: true, externalRef: true, confirmationCode: true, tourId: true, slotIdx: true, assignedGuideId: true } });
   if (!b || b.isPrivate || !SHEET_BOOKING_STATUSES.includes(b.status) || !privateFromListing(b.rateTitle, b.productName)) return;
   if (await prisma.auditLog.findFirst({ where: { action: "booking.private_unlocked", entityId: id }, select: { id: true } })) return;
-  const hit = await prisma.booking.updateMany({ where: { id, isPrivate: false }, data: { isPrivate: true } });
+  const hit = await prisma.booking.updateMany({ where: { id, isPrivate: false }, data: { isPrivate: true, ...(waitingForGuide(b) ? { tourId: tourForKind(b.tourId, b.slotIdx, true) } : {}) } });
   if (hit.count) await audit({ action: "booking.private_auto_locked", entityType: "Booking", entityId: id,
     detail: { ref: bookingRef(b.externalRef, b.confirmationCode) || null, rateTitle: b.rateTitle, productName: b.productName, via } });
+}
+
+const waitingForGuide = (b: { status: string; assignedGuideId: string | null }) => b.status === "PENDING" && !b.assignedGuideId;
+
+/** Waiting private bookings still filed under the join-in tour's code: given the private code of
+ *  their round. Only while nobody has them — a guide's job keeps the code it was made with. */
+async function filePrivateTours(today: string): Promise<void> {
+  try {
+    const waiting = await prisma.booking.findMany({ where: { date: { gte: today }, isPrivate: true, status: "PENDING", assignedGuideId: null, tourId: { in: ["T-001", "T-002"] } }, select: { id: true, tourId: true, slotIdx: true, date: true, externalRef: true, confirmationCode: true } });
+    if (!waiting.length) return;
+    const known = new Set((await prisma.tour.findMany({ where: { id: { in: PRIVATE_TOURS.map(([id]) => id) } }, select: { id: true } })).map((t) => t.id));
+    for (const b of waiting) {
+      const to = tourForKind(b.tourId, b.slotIdx, true);
+      if (!isPrivateTourId(to) || !known.has(to!)) continue;
+      const hit = await prisma.booking.updateMany({ where: { id: b.id, status: "PENDING", assignedGuideId: null, tourId: b.tourId, slotIdx: b.slotIdx }, data: { tourId: to } });
+      if (hit.count) await audit({ action: "booking.tour_refiled", entityType: "Booking", entityId: b.id, detail: { bookingRef: bookingRef(b.externalRef, b.confirmationCode) || null, date: b.date, slotIdx: b.slotIdx, from: b.tourId, to, reason: "a private booking takes the private tour's code" } });
+    }
+  } catch { /* the sweep goes on */ }
 }
 
 /** Upcoming bookings already in FolkOPS whose Rate says Private and which nothing has
@@ -227,6 +245,7 @@ export async function reconcileAssignedBookings(force = false): Promise<number> 
   lastReconcileAt = now;
   const today = ymd(todayD());
   await lockPrivateAlreadyHere(today);
+  await filePrivateTours(today);
   await fillTourDurationsFromBokun();
   const [assigns, bks, sheets] = await Promise.all([
     prisma.assignment.findMany({ where: { date: { gte: today } }, select: { id: true, guideId: true, tourId: true, date: true, slotIdx: true, pax: true, googleEventId: true, opsGoogleEventId: true } }),
@@ -540,11 +559,20 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
   // date/slot/time and the tour, so the channel's original departure can't drag it back —
   // the tour too, since a move may put the guests on another guide's tour (รวมรอบ).
   // Non-pinned (the default) behaves exactly as before.
-  const slotFields = (pinned: boolean) =>
-    pinned ? {} : { tourId: tourId ?? undefined, date: p.date ?? undefined, startTime: p.startTime ?? undefined, slotIdx: p.slotIdx ?? undefined };
+  // A private booking takes the private tour's code of its round (lib/bookings tourForKind). One
+  // already given to a guide keeps the tour of that job while its departure stays the same.
+  type Held = { datePinned: boolean; isPrivate: boolean; status: string; tourId: string | null; assignedGuideId: string | null; date: string | null; slotIdx: number | null };
+  const filedTour = (ex: Held | null): string | null => {
+    const isPrivate = ex ? ex.isPrivate : privateFromListing(p.rateTitle, p.productName);
+    const placed = !!ex && (ex.status !== "PENDING" || !!ex.assignedGuideId) && ex.date === (p.date ?? ex.date) && ex.slotIdx === (p.slotIdx ?? ex.slotIdx);
+    if (placed && ex.isPrivate && ex.tourId) return ex.tourId;
+    return tourForKind(tourId, p.slotIdx, isPrivate);
+  };
+  const slotFields = (ex: Held | null) =>
+    ex?.datePinned ? {} : { tourId: filedTour(ex) ?? undefined, date: p.date ?? undefined, startTime: p.startTime ?? undefined, slotIdx: p.slotIdx ?? undefined };
 
   if (p.externalId) {
-    const existing = await prisma.booking.findUnique({ where: { source_externalId: { source, externalId: p.externalId } }, select: { id: true, status: true, datePinned: true, date: true, slotIdx: true, confirmationCode: true } });
+    const existing = await prisma.booking.findUnique({ where: { source_externalId: { source, externalId: p.externalId } }, select: { id: true, status: true, datePinned: true, isPrivate: true, tourId: true, assignedGuideId: true, date: true, slotIdx: true, confirmationCode: true } });
     // One Bókun booking id can carry two products: a date change in Bókun cancels the old
     // product and books a new one under the same booking, and both arrive under this id
     // (27 Oct 2026). Which product the record now holds decides what each event may do.
@@ -565,11 +593,11 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
     // booking and code; merging the two would let the old booking's cancellation cancel
     // the confirmed new one (or leave the new one cancelled), whichever event came first.
     if (!existing && p.externalRef) {
-      const sameRef = await prisma.booking.findMany({ where: { externalRef: p.externalRef }, select: { id: true, status: true, datePinned: true, externalId: true, confirmationCode: true, date: true, slotIdx: true } });
+      const sameRef = await prisma.booking.findMany({ where: { externalRef: p.externalRef }, select: { id: true, status: true, datePinned: true, isPrivate: true, tourId: true, assignedGuideId: true, externalId: true, confirmationCode: true, date: true, slotIdx: true } });
       const byRef = sameRef.find((b) => (!b.externalId || b.externalId === p.externalId) && (!b.confirmationCode || b.confirmationCode === p.confirmationCode));
       if (byRef) {
         if (await ignoreStaleLive(byRef, cancelled, via)) return "skipped";
-        const updated = await prisma.booking.update({ where: { id: byRef.id }, data: { confirmationCode: p.confirmationCode ?? undefined, productName: p.productName ?? undefined, rateTitle: p.rateTitle ?? undefined, ...slotFields(byRef.datePinned), pax: p.pax ?? undefined, customerName: p.customerName ?? undefined, phone: p.phoneHidden ? null : (p.phone ?? undefined), status: cancelled ? "CANCELLED" : undefined, cancelledAtSource, raw } });
+        const updated = await prisma.booking.update({ where: { id: byRef.id }, data: { confirmationCode: p.confirmationCode ?? undefined, productName: p.productName ?? undefined, rateTitle: p.rateTitle ?? undefined, ...slotFields(byRef), pax: p.pax ?? undefined, customerName: p.customerName ?? undefined, phone: p.phoneHidden ? null : (p.phone ?? undefined), status: cancelled ? "CANCELLED" : undefined, cancelledAtSource, raw } });
         if (cancelled && byRef.status !== "CANCELLED") await onBookingCancelled(updated);
         await reconcileAfterImport(updated.id, via, byRef, collect);
         return "updated";
@@ -591,13 +619,13 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
       where: { source_externalId: { source, externalId: p.externalId } },
       create: {
         source, externalId: p.externalId, confirmationCode: p.confirmationCode ?? null, externalRef: p.externalRef ?? null,
-        productName: p.productName ?? null, rateTitle: p.rateTitle ?? null, tourId, date: p.date ?? null, startTime: p.startTime ?? null,
+        productName: p.productName ?? null, rateTitle: p.rateTitle ?? null, tourId: filedTour(null), date: p.date ?? null, startTime: p.startTime ?? null,
         slotIdx: p.slotIdx ?? null, pax: p.pax ?? null, customerName: p.customerName ?? null, phone: p.phone ?? null,
         status: cancelled ? "CANCELLED" : "PENDING", cancelledAtSource, raw,
       },
       update: {
         confirmationCode: p.confirmationCode ?? undefined, externalRef: p.externalRef ?? undefined, productName: p.productName ?? undefined, rateTitle: p.rateTitle ?? undefined,
-        ...slotFields(existing?.datePinned ?? false),
+        ...slotFields(existing),
         pax: p.pax ?? undefined, customerName: p.customerName ?? undefined, phone: p.phoneHidden ? null : (p.phone ?? undefined), status: cancelled ? "CANCELLED" : replacement ? "PENDING" : undefined, ...(replacement ? { cancelledAtSource: null } : { cancelledAtSource }), raw,
       },
     });
@@ -622,7 +650,7 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
   // No externalId: dedupe on confirmationCode / externalRef so re-import is safe.
   const ref = p.confirmationCode || p.externalRef;
   if (ref) {
-    const select = { id: true, status: true, datePinned: true, confirmationCode: true, date: true, slotIdx: true } as const;
+    const select = { id: true, status: true, datePinned: true, isPrivate: true, tourId: true, assignedGuideId: true, confirmationCode: true, date: true, slotIdx: true } as const;
     const byCode = await prisma.booking.findFirst({ where: { confirmationCode: ref }, select });
     const dup = byCode ?? await prisma.booking.findFirst({ where: { externalRef: ref }, select });
     // A match on the ref alone does not prove it is the same booking: an OTA ref is shared by
@@ -635,7 +663,7 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
     }
     if (dup && (await ignoreStaleLive(dup, cancelled, via))) return "skipped";
     if (dup) {
-      const updated = await prisma.booking.update({ where: { id: dup.id }, data: { ...slotFields(dup.datePinned), pax: p.pax ?? undefined, customerName: p.customerName ?? undefined, phone: p.phoneHidden ? null : (p.phone ?? undefined), productName: p.productName ?? undefined, rateTitle: p.rateTitle ?? undefined, status: cancelled ? "CANCELLED" : undefined, cancelledAtSource } });
+      const updated = await prisma.booking.update({ where: { id: dup.id }, data: { ...slotFields(dup), pax: p.pax ?? undefined, customerName: p.customerName ?? undefined, phone: p.phoneHidden ? null : (p.phone ?? undefined), productName: p.productName ?? undefined, rateTitle: p.rateTitle ?? undefined, status: cancelled ? "CANCELLED" : undefined, cancelledAtSource } });
       const copies = cancelled ? (await cancelOtherCopies(p, dup.id, cancelledAtSource, via)).cancelledNow : [];
       // Tell the guide/ops once per slot, after every copy is cancelled, so the recount is right.
       await announceCancelled([...(dup.status !== "CANCELLED" && cancelled ? [updated] : []), ...copies]);

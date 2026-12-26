@@ -84,9 +84,25 @@ const SLOT_1400 = SLOT_TIMES.indexOf("14:00");
 // palace-only tour. So at 14:00 a product whose own name lists all three temples stays the
 // combined tour; without such a name 14:00 is still the palace-only one.
 const COMBINED_BY_SLOT: Record<number, string> = Object.fromEntries(
-  ([["08:30", "T-001"], ["09:30", "T-001"], ["10:30", "T-001"], ["12:30", "T-002"], ["13:30", "T-002"]] as const).map(([t, id]) => [SLOT_TIMES.indexOf(t), id]),
+  ([["08:30", "T-001"], ["09:30", "T-001"], ["10:30", "T-001"], ["12:30", "T-002"], ["13:30", "T-002"], ["14:30", "T-002"]] as const).map(([t, id]) => [SLOT_TIMES.indexOf(t), id]),
 );
 const COMBINED_1400 = "T-002";
+//
+// The private combined tour has its own codes, one per round (owner, 26 Dec 2026): T-010 08:30,
+// T-011 10:30, T-012 12:30, T-013 14:30 (prisma/seed.ts). Which bookings are private is
+// Booking.isPrivate; the code follows it (tourForKind). At a time that is not a private round
+// the booking keeps the join-in code and is still locked as private.
+export const PRIVATE_TOURS = [["T-010", "08:30"], ["T-011", "10:30"], ["T-012", "12:30"], ["T-013", "14:30"]] as const;
+const PRIVATE_BY_SLOT: Record<number, string> = Object.fromEntries(PRIVATE_TOURS.map(([id, t]) => [SLOT_TIMES.indexOf(t), id]));
+const PRIVATE_TOUR_IDS = new Set<string>(PRIVATE_TOURS.map(([id]) => id));
+export const isPrivateTourId = (id: string | null | undefined): boolean => !!id && PRIVATE_TOUR_IDS.has(id);
+const combinedAt = (slotIdx: number | null | undefined): string => (slotIdx != null && COMBINED_BY_SLOT[slotIdx]) || (slotIdx != null && slotIdx === SLOT_1400 ? COMBINED_1400 : "T-001");
+/** The combined tour's code for a private or a join-in booking at this time. Other tours as they are. */
+export function tourForKind(tourId: string | null, slotIdx: number | null | undefined, isPrivate: boolean): string | null {
+  if (!tourId || !(PRIVATE_TOUR_IDS.has(tourId) || COMBINED_PALACE_TOUR_IDS.has(tourId))) return tourId;
+  const own = isPrivate && slotIdx != null ? PRIVATE_BY_SLOT[slotIdx] : undefined;
+  return own ?? (PRIVATE_TOUR_IDS.has(tourId) ? combinedAt(slotIdx) : tourId);
+}
 /** Does the product's own name list the palace, Wat Pho and Wat Arun? */
 export const namesCombinedTour = (name: string | null | undefined): boolean =>
   !!name && /grand\s+palace|phra\s*kaew/i.test(name) && /wat\s+pho/i.test(name) && /wat\s+arun/i.test(name);
@@ -115,7 +131,7 @@ export function slotAwareTourId(tourId: string | null | undefined, slotIdx: numb
 // 15:00 "Wat Pho & Wat Arun … No Tickets" booking took T-001 from its twin and its job showed
 // "Grand Palace" (GYG, 19 Nov 2026). There the staying copy keeps no tour, and the unmapped-
 // product alert asks an operator to map its real name.
-const PALACE_SLOTS = new Set(["08:30", "09:30", "10:30", "12:30", "13:30", "14:00"].map((t) => SLOT_TIMES.indexOf(t)));
+const PALACE_SLOTS = new Set(["08:30", "09:30", "10:30", "12:30", "13:30", "14:00", "14:30"].map((t) => SLOT_TIMES.indexOf(t)));
 export function tourFromDuplicate(
   hidden: { tourId?: string | null; productName?: string | null },
   kept: { tourId?: string | null; productName?: string | null },

@@ -3,7 +3,8 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { AuthHeader } from "@/components/AuthHeader";
 import { OperatorNav } from "@/components/OperatorNav";
-import { SLOTS, SLOTS_BY_TIME } from "@/lib/slots";
+import { SLOTS, SLOTS_BY_TIME, bySlot } from "@/lib/slots";
+import { isPrivateTourId } from "@/lib/bookings";
 import { isOnline } from "@/lib/presence";
 import { DOW, MON, parseYMD } from "@/lib/dates";
 import BookingsTable from "@/components/BookingsTable";
@@ -217,6 +218,7 @@ export default function BookingsInbox() {
     // Say why. A failed save used to leave the dialog open with nothing on screen.
     const e = (r.data as { error?: string })?.error;
     setDetailErr(e === "bad-body" ? "Not saved — a field is too long or not valid. Check the values and try again."
+      : e === "copy-of-live" ? "Not saved — this is a hidden copy of a booking that is already live. Edit the live one."
       : e === "forbidden" ? "Not saved — your account can't edit bookings."
       : "Not saved — the server refused the change. Try again; if it keeps failing, tell the system designer.");
   }
@@ -264,15 +266,16 @@ export default function BookingsInbox() {
   const ready = bookings.filter((b) => b.status !== "OFFERED" && b.tourId && b.slotIdx != null && b.date);
 
   // Group ready bookings by date + slot ONLY — everything at the same time slot is
-  // ONE job for one guide (regardless of tour/channel).
+  // ONE job for one guide (regardless of tour/channel) — except the private tour, which has its
+  // own code and its own guide (lib/bookings PRIVATE_TOURS): a card of its own.
   const groups: Record<string, Booking[]> = {};
-  for (const b of ready) { const k = `${b.date}|${b.slotIdx}`; (groups[k] ??= []).push(b); }
+  for (const b of ready) { const k = `${b.date}|${b.slotIdx}${isPrivateTourId(b.tourId) ? "|private" : ""}`; (groups[k] ??= []).push(b); }
 
   // Modern inbox: group the slot-jobs by DATE so the operator sees one collapsible
   // row per tour-day (only days that actually have tours appear).
   const byDate: Record<string, [string, Booking[]][]> = {};
   for (const [key, items] of Object.entries(groups)) { const d = items[0].date!; (byDate[d] ??= []).push([key, items]); }
-  for (const d of Object.keys(byDate)) byDate[d].sort(([, a], [, b]) => (a[0].slotIdx ?? 0) - (b[0].slotIdx ?? 0));
+  for (const d of Object.keys(byDate)) byDate[d].sort(([, a], [, b]) => bySlot(a[0].slotIdx ?? 0, b[0].slotIdx ?? 0));
   const readyDates = Object.keys(byDate).sort();
   // Month summaries so the inbox can break a long list into "June 2026" sections.
   const monthSummary: Record<string, { tours: number; pax: number }> = {};
@@ -471,14 +474,14 @@ export default function BookingsInbox() {
                   {open && (
                     <div style={{ padding: 12, display: "grid", gap: 10, background: "#fafbfa" }}>
                       {dayGroups.map(([key, items]) => {
-                        const slotIdx = items[0].slotIdx!; const tourId = groupTourId(items);
+                        const slotIdx = items[0].slotIdx!; const tourId = groupTourId(items); const slotKey = `${date}|${slotIdx}`;
                         const slot = SLOTS[slotIdx];
                         const pax = items.reduce((s, b) => s + (b.pax ?? 0), 0);
                         const assignedGuide = items.find((b) => b.guideId)?.guideId ?? null;
                         const assignedName = items.find((b) => b.guide)?.guide ?? null;
                         const otherTour = assignedGuide ? null : items.find((b) => b.otherTourGuide)?.otherTourGuide ?? null;
                         // A private booking is given out alone; joint guests together.
-                        const allWaiting = items.filter((b) => b.needsGuide?.length);
+                        const allWaiting = items.filter((b) => b.needsGuide);
                         const waiting = allWaiting[0]?.isPrivate ? [allWaiting[0]] : allWaiting.filter((b) => !b.isPrivate);
                         const mixed = items.length > 1 && items.some((b) => b.isPrivate);
                         const shareGuides = waiting[0]?.needsGuide ?? null;
@@ -501,8 +504,8 @@ export default function BookingsInbox() {
                             </div>
                             {shareGuides ? (
                               <div className="js-needs-guide" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
-                                <span className="badge" title={waiting[0].groupFull ? `These guests would take the group over ${CAP} — add another guide` : "Several guides run this tour and none has these bookings yet — give them to one to balance the groups"} style={{ background: "#fdf3e7", color: "#b45309", fontSize: 12, fontWeight: 700, whiteSpace: "normal" }}>⚠ {waiting[0].groupFull ? `กลุ่มเต็ม · Group full (max ${CAP}) — ` : ""}Needs a guide{waiting[0].isPrivate ? " (ส่วนตัว)" : ""} — {shareGuides.length} guide{shareGuides.length === 1 ? "" : "s"} on this tour</span>
-                                <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>Give to:</span>
+                                <span className="badge" title={waiting[0].groupFull ? `These guests would take the group over ${CAP} — add another guide` : "Several guides run this tour and none has these bookings yet — give them to one to balance the groups"} style={{ background: "#fdf3e7", color: "#b45309", fontSize: 12, fontWeight: 700, whiteSpace: "normal" }}>⚠ {waiting[0].groupFull ? `กลุ่มเต็ม · Group full (max ${CAP}) — ` : ""}Needs a guide{waiting[0].isPrivate ? " (ส่วนตัว)" : ""}{shareGuides.length ? ` — ${shareGuides.length} guide${shareGuides.length === 1 ? "" : "s"} on this tour` : ""}</span>
+                                {shareGuides.length > 0 && <span style={{ fontSize: 12, color: "var(--ink-soft)" }}>Give to:</span>}
                                 {shareGuides.map((g) => {
                                   const kind = !!g.isPrivate || !!waiting[0].isPrivate;
                                   const full = !kind && g.pax + waitingPax > CAP; // over the cap: allowed, after a confirm
@@ -519,7 +522,7 @@ export default function BookingsInbox() {
                                 {shareGuides.length < MAX_GUIDES_PER_TOUR && (() => {
                                   const k = waiting[0].id; const pick = addPick[k] ?? "";
                                   const on = new Set(shareGuides.map((g) => g.guideId));
-                                  const free = (g: { guideId: string }) => !availMap[key] || availMap[key].includes(g.guideId);
+                                  const free = (g: { guideId: string }) => !availMap[slotKey] || availMap[slotKey].includes(g.guideId);
                                   const list = guides.filter((g) => !g.external && !on.has(g.guideId));
                                   const name = guides.find((g) => g.guideId === pick)?.displayName ?? pick;
                                   return (
@@ -549,7 +552,7 @@ export default function BookingsInbox() {
                                   {/* Every guide can be named: free ones first, the rest marked, so a
                                       guide agreed by phone is never missing from the list. */}
                                   {(() => {
-                                    const free = (g: { guideId: string }) => !availMap[key] || availMap[key].includes(g.guideId);
+                                    const free = (g: { guideId: string }) => !availMap[slotKey] || availMap[slotKey].includes(g.guideId);
                                     const list = guides.filter((g) => !g.external);
                                     return [...list.filter(free), ...list.filter((g) => !free(g))].map((g) => <option key={g.guideId} value={g.guideId}>{g.online ? "🟢" : "⚪"} {g.guideId} · {g.displayName}{free(g) ? "" : " — not marked free"}</option>);
                                   })()}
