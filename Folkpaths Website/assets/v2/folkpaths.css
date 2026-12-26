@@ -1150,15 +1150,15 @@ body[data-consent-open="true"] #folk-new .messaging{display:none}
 #folk-new .fp-copy>*,#folk-new .fp-intro>*{margin:0}
 #folk-new .fp-intro{display:grid;gap:14px;justify-items:start}
 #folk-new .fp-eyebrow{color:var(--clay);font-weight:700;font-size:13px}
-#folk-new .fp-intro h2{font-family:FolkLora,Georgia,serif;font-size:36px;line-height:1.15;font-weight:500}
-#folk-new .fp-intro h2 em{color:var(--clay)}
+#folk-new .fp-intro :is(h1,h2){font-family:FolkLora,Georgia,serif;font-size:36px;line-height:1.15;font-weight:500}
+#folk-new .fp-intro :is(h1,h2) em{color:var(--clay)}
 #folk-new .fp-intro p{line-height:1.6;font-size:15px}
 #folk-new .fp-copy ul{list-style:none;padding:0}
 #folk-new .fp-copy li{border-top:1px solid #e3cf8c;padding:10px 0;font-size:13px;line-height:1.5}
 #folk-new .fp-copy li b{display:block;font-size:14px}
 #folk-new .fp-actions a{display:inline-block;background:var(--clay);color:#fff;border-radius:99px;padding:14px 24px;font-weight:700;text-decoration:none}
 @media(max-width:800px){#folk-new .fp-partner{padding:16px 16px 48px}#folk-new .fp-card{padding:12px;grid-template-columns:minmax(0,1fr);gap:0}
-#folk-new .fp-copy{padding:22px 10px 8px}#folk-new .fp-intro h2{font-size:30px}}
+#folk-new .fp-copy{padding:22px 10px 8px}#folk-new .fp-intro :is(h1,h2){font-size:30px}}
 
 /* rating badges, partnership anchor, footer address */
 #folk-new .fp-scores{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:0 0 22px}
@@ -1180,3 +1180,13 @@ body[data-consent-open="true"] #folk-new .messaging{display:none}
 #folk-new .fp-review-start>.start{flex:1 1 420px}
 @media(min-width:901px){#folk-new .fp-review-start>.fp-scores{flex:0 0 392px;margin:0}#folk-new .fp-review-start .fp-scores p{width:100%}}
 @media(min-width:901px) and (max-width:1240px){#folk-new .fp-headline .fp-scores p{width:100%}#folk-new .fp-headline .fp-scores{flex:0 0 auto;max-width:400px}#folk-new .fp-headline{column-gap:18px}}
+
+/* partnerships page */
+#folk-new [data-page=partnerships] .fp-partner{padding-top:40px;padding-bottom:40px}
+#folk-new .fp-partner-more{padding-bottom:80px}
+#folk-new .fp-partner-more h2{font-family:FolkLora,Georgia,serif;font-weight:500;font-size:30px;margin:0 0 16px}
+#folk-new .fp-partner-tours{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px}
+#folk-new .fp-partner-tours a{display:block;border-top:1px solid #e3cf8c;padding:14px 0;text-decoration:none;color:inherit}
+#folk-new .fp-partner-tours b{display:block;font-size:15px}
+#folk-new .fp-partner-tours span{font-size:13px;opacity:.75}
+@media(max-width:800px){#folk-new .fp-partner-tours{grid-template-columns:minmax(0,1fr)}}
