@@ -105,8 +105,6 @@ const contentGroupFor = (path) => {
 };
 const contentGroup = contentGroupFor(window.location.pathname);
 window.dataLayer.push({ content_group: contentGroup, page_type: contentGroup });
-// Also set it on the Google tag, so page_view and automatic events carry it too.
-window.gtag?.('set', { content_group: contentGroup });
 
 // Staff devices: open any page once with ?internal=1 to mark this browser, so GA4's
 // "Internal Traffic" filter leaves it out even when the IP address changes.
