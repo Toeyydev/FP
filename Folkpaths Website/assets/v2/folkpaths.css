@@ -1181,22 +1181,26 @@ body[data-consent-open="true"] #folk-new .messaging{display:none}
 @media(min-width:901px){#folk-new .fp-review-start>.fp-scores{flex:0 0 392px;margin:0}#folk-new .fp-review-start .fp-scores p{width:100%}}
 @media(min-width:901px) and (max-width:1240px){#folk-new .fp-headline .fp-scores p{width:100%}#folk-new .fp-headline .fp-scores{flex:0 0 auto;max-width:400px}#folk-new .fp-headline{column-gap:18px}}
 
-/* partnerships page: content sits directly on the page */
+/* partnerships page: content sits directly on the page; 3:2 frame so portrait photos keep every head */
 #folk-new [data-page=partnerships] .fp-partner{max-width:1256px;padding-top:56px;padding-bottom:88px}
-#folk-new [data-page=partnerships] .fp-card{background:none;border-radius:0;padding:0;display:flex;flex-direction:column;gap:40px;align-items:stretch}
+#folk-new [data-page=partnerships] .fp-card{background:none;border-radius:0;padding:0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center}
 #folk-new [data-page=partnerships] .fp-copy{display:contents}
-#folk-new [data-page=partnerships] .fp-intro{order:1;max-width:720px;gap:18px}
-#folk-new [data-page=partnerships] .fp-intro h1{font-size:52px}
-#folk-new [data-page=partnerships] .fp-intro p{font-size:18px}
-#folk-new [data-page=partnerships] .fp-slider{order:2;aspect-ratio:2.1;flex:none;width:100%}
-#folk-new [data-page=partnerships] .fp-card ul{order:3;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}
+#folk-new [data-page=partnerships] .fp-intro{grid-area:1/1;gap:18px}
+#folk-new [data-page=partnerships] .fp-intro h1{font-size:48px}
+#folk-new [data-page=partnerships] .fp-intro p{font-size:17px}
+#folk-new [data-page=partnerships] .fp-slider{grid-area:1/2;aspect-ratio:3/2;width:100%}
+#folk-new [data-page=partnerships] .fp-card ul{grid-area:2/1/3/3;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}
 #folk-new [data-page=partnerships] .fp-card li{border-top:2px solid #e3cf8c;padding:18px 0 0;font-size:15px;line-height:1.6}
 #folk-new [data-page=partnerships] .fp-card li b{font-family:FolkLora,Georgia,serif;font-weight:500;font-size:20px;margin-bottom:6px}
-@media(max-width:800px){
+#folk-new [data-page=partnerships] .fp-card .pic:nth-child(2) img{object-position:50% 96%}
+#folk-new [data-page=partnerships] .fp-card .pic:nth-child(3) img{object-position:50% 84%}
+#folk-new [data-page=partnerships] .fp-card .pic:nth-child(4) img{object-position:50% 64%}
+@media(max-width:900px){
 #folk-new [data-page=partnerships] .fp-partner{padding:28px 20px 48px}
-#folk-new [data-page=partnerships] .fp-card{gap:28px}
+#folk-new [data-page=partnerships] .fp-card{grid-template-columns:minmax(0,1fr);gap:28px}
+#folk-new [data-page=partnerships] .fp-intro{grid-area:auto}
+#folk-new [data-page=partnerships] .fp-slider{grid-area:auto}
+#folk-new [data-page=partnerships] .fp-card ul{grid-area:auto;grid-template-columns:minmax(0,1fr);gap:18px}
 #folk-new [data-page=partnerships] .fp-intro h1{font-size:36px}
 #folk-new [data-page=partnerships] .fp-intro p{font-size:16px}
-#folk-new [data-page=partnerships] .fp-slider{aspect-ratio:1.4}
-#folk-new [data-page=partnerships] .fp-card ul{grid-template-columns:minmax(0,1fr);gap:18px}
 }
