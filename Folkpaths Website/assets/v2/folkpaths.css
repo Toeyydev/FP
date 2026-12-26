@@ -1204,3 +1204,10 @@ body[data-consent-open="true"] #folk-new .messaging{display:none}
 #folk-new [data-page=partnerships] .fp-intro h1{font-size:36px}
 #folk-new [data-page=partnerships] .fp-intro p{font-size:16px}
 }
+
+#folk-new .fp-ask{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:22px;background:var(--spice);color:#fff;border-radius:var(--radius);padding:clamp(22px,3.3cqw,40px);margin-bottom:28px}
+#folk-new .fp-ask h2{color:#fff;margin:6px 0 8px}
+#folk-new .fp-ask p{margin:0;color:#fff}
+#folk-new .fp-ask-stars{font-size:30px;letter-spacing:6px;color:var(--butter);line-height:1}
+#folk-new .fp-ask a.action{background:var(--butter);color:#4a140b;font-size:1.1rem;padding:16px 28px}
+@media(max-width:640px){#folk-new .fp-ask a.action{width:100%;justify-content:center;text-align:center}}
