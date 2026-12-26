@@ -350,6 +350,16 @@ document.addEventListener('click',e=>{
  heroPaused=!heroPaused;b.textContent=heroPaused?'▶':'❚❚';b.setAttribute('aria-label',(heroPaused?'Play':'Pause')+' slideshow')
 })
 if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>{if(!heroPaused&&!document.hidden)showSlide(heroIndex+1)},4500)
+if(!matchMedia('(prefers-reduced-motion: reduce)').matches)setInterval(()=>{
+ const group=site.querySelector('[data-cycle=review]')
+ if(!group||document.hidden||group.matches(':focus-within')||(matchMedia('(hover: hover)').matches&&group.matches(':hover')))return
+ const cards=group.querySelector('.sample-cards')
+ cards.style.minHeight=Math.max(parseFloat(cards.style.minHeight)||0,cards.offsetHeight)+'px'
+ cards.setAttribute('aria-live','off')
+ s.review=(s.review+1)%reviews.length
+ cards.innerHTML=reviewSelection()
+ cards.animate?.([{opacity:0,transform:'translateX(24px)'},{opacity:1,transform:'none'}],{duration:450,easing:'ease'})
+},5000)
 const partnerSection='<section id="partnerships" class="fp-partner"><div class="fp-card"><div class="fp-slider"><div class="fp-track"><span class="pic"><img data-wm src="/assets/v2/partner-palace-group.jpg" alt="A tour group outside the Grand Palace walls" loading="lazy"></span><span class="pic"><img data-wm class="temple" src="/assets/v2/partner-temple-group.jpg" alt="A large tour group on the temple steps at the Grand Palace" loading="lazy"></span><span class="pic"><img data-wm class="temple" src="/assets/v2/partner-ayutthaya-group.jpg" alt="A tour group among the temple ruins in Ayutthaya" loading="lazy"></span><span class="pic"><img data-wm class="cruise" src="/assets/v2/partner-cruise-coach.jpg" alt="Guests boarding a tour coach beside a cruise ship" loading="lazy"></span><span class="pic" aria-hidden="true"><img data-wm src="/assets/v2/partner-palace-group.jpg" alt="" loading="lazy"></span></div><div class="fp-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div><div class="fp-copy"><div class="fp-intro"><p class="fp-eyebrow">For Travel Businesses</p><h2>We’re Open to <em>Partnerships</em></h2><p>Looking for a local partner in Bangkok? We work with travel businesses that want guided experiences led by licensed local guides, from small private walks to larger groups.</p><div class="fp-actions"><a href="mailto:admin@folkpaths.com?subject=Partnership%20Enquiry">Partner With Us →</a></div></div><ul><li><b>Travel Agencies &amp; DMCs</b> Guided temple, culture and food tours for your clients</li><li><b>Hotels &amp; Concierge Teams</b> Easy-to-recommend walks for your guests</li><li><b>Groups &amp; Special Requests</b> Itineraries shaped around size, interests and schedule</li></ul></div></div></section>'
 function home(){
  const [first,last]=heroCopy,sub=heroText()
