@@ -606,7 +606,7 @@ body{min-width:0}
 .byline span{display:block}
 .byline span:first-child{color:var(--ink);font-weight:700}
 .post-hero{margin:1.75rem 0 2rem}
-.post-hero img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:1rem}
+.post-hero img{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;border-radius:1rem}
 .post .copy{font-size:1.125rem;line-height:1.75}
 .post .copy h2{font-size:clamp(1.8rem,3vw,2.3rem);margin:2.2rem 0 .75rem}
 .takeaways-row{display:none}
@@ -1212,3 +1212,6 @@ body[data-consent-open="true"] #folk-new .messaging{display:none}
 #folk-new .fp-ask p{margin:0;color:#2b231f}
 #folk-new .fp-ask a.action{background:var(--spice);color:#fff;font-size:1.1rem;padding:16px 28px}
 @media(max-width:640px){#folk-new .fp-ask a.action{width:100%;justify-content:center;text-align:center}}
+/* post photos: never cut the top (temple spires) when a card crops them */
+#folk-new img[src*="/assets/v2/blog/"]{object-position:50% 0}
+#folk-new .cats img{object-position:50% 0}
