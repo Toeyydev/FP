@@ -64,7 +64,7 @@ const line=(title,body,open=false)=>'<details '+(open?'open':'')+'><summary>'+ti
 const bulletList=arr=>'<ol class="path">'+arr.map(item=>'<li>'+item+'</li>').join('')+'</ol>'
 const wrap=(s,cls='')=>'<div class="wrap '+cls+'">'+s+'</div>'
 const roles=[['tours','Tours'],['private-tours','Private Tours'],['reviews','Reviews'],['blog','Blog'],['about','About'],['faq','FAQ']]
-nav.innerHTML=roles.map(([r,n])=>go(r,n,'')).join('')
+nav.innerHTML=roles.map(([r,n])=>go(r,n,'')).join('')+'<a href="/#partnerships" data-section="partnerships">Partnerships</a>'
 const initial=()=>({route:'home',cat:-1,query:'',list:false,filter:0,interest:0,cats:0,review:0})
 let s=initial()
 const snapshot=window.openai?.widgetState?.privateContent?.preview
@@ -148,9 +148,25 @@ function reviewBox(index,source=false){
  return '<article class="review" aria-label="Review '+(index+1)+' of '+reviews.length+'"><div class="origin"><span class="stars" aria-label="'+stars+' out of 5 stars">'+'★'.repeat(Number(stars))+'</span>'+via+'</div><p>'+body+'</p><small>'+guest+'</small></article>'
 }
 const reviewSelection=()=>[0,1,2].map(n=>reviewBox((n+s.review)%reviews.length)).join('')
+const ratingBadges='<div class="fp-scores"><a class="fp-score" data-score="getyourguide" href="https://www.getyourguide.com/folkpaths-coltd-s691771/" target="_blank" rel="noopener noreferrer"><img class="fp-score-getyourguide" src="/assets/review-logo-getyourguide.svg" alt="GetYourGuide"><span><b><i aria-hidden="true">★</i> <span data-score-value>4.8</span>/5</b><small><span data-score-count>632</span> reviews</small></span></a><a class="fp-score" data-score="viator" href="https://www.viator.com/tours/Bangkok/Bangkok-Grand-Palace-Wat-Pho-and-Wat-Arun-Guided-Tour/d343-5628911P1" target="_blank" rel="noopener noreferrer"><img class="fp-score-viator" src="/assets/review-logo-viator.svg" alt="Viator"><span><b><i aria-hidden="true">★</i> <span data-score-value>4.9</span>/5</b><small><span data-score-count>40</span> reviews</small></span></a><p>Ratings last updated <time data-score-date datetime="2026-12-26">26 Dec 2026</time></p></div>'
+let ratingData
+function showRatings(){
+ if(!ratingData)return
+ const days=[]
+ document.querySelectorAll('[data-score]').forEach(el=>{
+  const d=ratingData[el.dataset.score]
+  if(!d||!(d.value>=1&&d.value<=5)||!(d.count>0))return
+  el.querySelector('[data-score-value]').textContent=d.value.toFixed(1)
+  el.querySelector('[data-score-count]').textContent=d.count.toLocaleString('en-US')
+  days.push(d.updated)
+ })
+ const day=days.sort()[0]
+ if(day)document.querySelectorAll('[data-score-date]').forEach(t=>{t.dateTime=day;t.textContent=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(day))})
+}
+fetch('/data/ratings.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(d=>{ratingData=d;showRatings()}).catch(()=>{})
 function reviewBand(){
  return '<section class="photo-band" data-cycle="review" aria-roledescription="carousel" aria-label="What Travelers Say">'+wrap(
- heading('What Travelers Say',arrows('guest review'))+'<div class="sample-cards" aria-live="polite" aria-atomic="true">'+reviewSelection()+'</div><div class="review-end"><small>Summaries from GetYourGuide and Viator</small>'+go('reviews','Read All Reviews'+icon())+'</div>','guest-band')+'</section>'
+ heading('What Travelers Say',arrows('guest review'))+ratingBadges+'<div class="sample-cards" aria-live="polite" aria-atomic="true">'+reviewSelection()+'</div><div class="review-end"><small>Summaries from GetYourGuide and Viator</small>'+go('reviews','Read All Reviews'+icon())+'</div>','guest-band')+'</section>'
 }
 function cycle(group,step,absolute){
  const k=group.dataset.cycle
@@ -212,7 +228,7 @@ footer.innerHTML=wrap(
  '<a href="mailto:admin@folkpaths.com"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>admin@folkpaths.com</a>'+
  '<a href="tel:+66638581555"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 4-1 2 6-3 2c2 4 4 6 7 7l2-3 6 2-1 4c-1 4-10 0-14-4S0 5 4 3z"/></svg>+66 63 858 1555</a>'+
  '<div class="foot-social">'+socialLinks(false)+'</div></address></div>'+
- '<div class="foot-meta"><span>Folkpaths Co., Ltd. <span class="meta-dot" aria-hidden="true"> · </span> <span class="tax-id">Tax ID 0135567000358</span></span>'+go('terms','Terms & Conditions','')+go('privacy','Privacy & Cookie Notice','')+'<a href="mailto:admin@folkpaths.com?subject=Partnership%20Enquiry">Partner With Us</a>'+btn('data-cookie','Cookie Settings')+'</div>','foot-grid')
+ '<div class="foot-meta"><span>Folkpaths Co., Ltd. <span class="meta-dot" aria-hidden="true"> · </span> <span class="tax-id">Tax ID 0135567000358</span><span class="fp-address">513 Moo 2, Khlong Yai Subdistrict, Khlong Yai District, Trat 23110, Thailand</span></span>'+go('terms','Terms & Conditions','')+go('privacy','Privacy & Cookie Notice','')+'<a href="mailto:admin@folkpaths.com?subject=Partnership%20Enquiry">Partner With Us</a>'+btn('data-cookie','Cookie Settings')+'</div>','foot-grid')
 footer.querySelector('.brand').setAttribute('aria-label','Folkpaths home')
 contact.innerHTML='<section class="message-box" id="fn-message" aria-labelledby="fn-message-title" hidden><h2 id="fn-message-title">Message Us</h2><p>Questions about a tour, a date or a private route? Pick an app.</p>'+socialLinks(true)+'</section>'+
  btn('id="fn-chat" aria-label="Chat With Us" aria-expanded="false" aria-controls="fn-message"',socialIcon('whatsapp')+'<span>Chat With Us</span>','launcher')
@@ -375,7 +391,7 @@ function privatePage(){
  return wrap('<div class="split private"><div class="intro-copy"><h1>Bangkok at<br><em>your pace.</em></h1><p>Start with a favorite route. We’ll shape it around your group, your time and the places you want to see.</p><fieldset><legend>What interests you?</legend><div class="filters">'+labels.map((l,i)=>btn('data-interest="'+i+'" aria-pressed="'+(s.interest===i)+'"',l)).join('')+'</div></fieldset><p class="hint" aria-live="polite">'+notes[s.interest]+'</p>'+out('https://wa.me/66638581555?text='+encodeURIComponent(message),'Plan on WhatsApp','action')+'</div>'+pic('teacher','A guide explaining details at Wat Pho')+'</div><div class="after"><div><h2>How it works</h2>'+bulletList(['Share your preferred date and group size.','Agree on a route and the costs with our team.','Use your personal booking link to confirm.'])+'</div></div>','pad')
 }
 function reviewsPage(){
- return wrap(start('What Travelers <em>Say</em>','Highlights from eight guest reviews on GetYourGuide and Viator. Select a source to visit the tour listing.')+'<div class="reviews">'+reviews.map((_,index)=>reviewBox(index,true)).join('')+'</div><div class="after">'+out('https://www.getyourguide.com/folkpaths-coltd-s691771/','Read on GetYourGuide')+out('https://www.tripadvisor.com/Attraction_Review-g293916-d34112128-Reviews-Folkpaths_Co_Ltd-Bangkok.html','Read on Tripadvisor')+'</div>','below')+'<div class="photo-band">'+wrap('<div><h2>Walked With Us?</h2><p>Share your experience on Trustpilot.</p></div><div class="methods">'+out('https://www.trustpilot.com/review/folkpaths.com','Review Us on Trustpilot','action')+'</div>','pad submit-review')+'</div>'
+ return wrap(start('What Travelers <em>Say</em>','Highlights from eight guest reviews on GetYourGuide and Viator. Select a source to visit the tour listing.')+ratingBadges+'<div class="reviews">'+reviews.map((_,index)=>reviewBox(index,true)).join('')+'</div><div class="after">'+out('https://www.getyourguide.com/folkpaths-coltd-s691771/','Read on GetYourGuide')+out('https://www.tripadvisor.com/Attraction_Review-g293916-d34112128-Reviews-Folkpaths_Co_Ltd-Bangkok.html','Read on Tripadvisor')+'</div>','below')+'<div class="photo-band">'+wrap('<div><h2>Walked With Us?</h2><p>Share your experience on Trustpilot.</p></div><div class="methods">'+out('https://www.trustpilot.com/review/folkpaths.com','Review Us on Trustpilot','action')+'</div>','pad submit-review')+'</div>'
 }
 function about(){
  return wrap(site.querySelector('#fn-about').innerHTML,'principles')
@@ -517,6 +533,7 @@ function display(){
  else page.innerHTML=({home,tours:showTours,reviews:reviewsPage,booking:showTours,about,faq:faqs,'private-tours':privatePage})[r]()
  updateBookLink(r)
  titles(page)
+ showRatings()
  resetChatMotion()
  if(r==='about')page.querySelectorAll('.route-stop strong').forEach(applyTitleCase)
  if(false){
@@ -548,7 +565,10 @@ site.addEventListener('click',e=>{
  if(jump){
   e.preventDefault()
   const target=document.getElementById(jump.dataset.section)
+  nav.classList.remove('open')
+  site.querySelector('[data-menu]').setAttribute('aria-expanded','false')
   if(target)target.scrollIntoView({block:'start'})
+  else location.href=jump.getAttribute('href')
   return
  }
  const button=e.target.closest('button,a[data-route]')
@@ -620,5 +640,6 @@ if(inline&&globalThis.Tweak){
  tweak.addSelect(design,'heading',{label:'ฟอนต์หัวเรื่อง',options:['Lora','DM Sans']})
  tweak.addSlider(design,'radius',{label:'มุมภาพ',min:0,max:26,unit:'px'})
 }
+if(location.hash==='#partnerships')addEventListener('load',()=>document.getElementById('partnerships')?.scrollIntoView({block:'start'}))
 window.fpReady=true;document.dispatchEvent(new Event('fp:ready'))
 })()
