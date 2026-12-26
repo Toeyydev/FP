@@ -585,6 +585,7 @@ body{min-width:0}
 .cost-table th,.cost-table td{text-align:left;padding:.65rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}
 .cost-table td:last-child,.cost-table th:last-child{text-align:right;white-space:nowrap}
 .cost-table th{font-size:.9rem;color:var(--muted)}
+.cost-table.wrap-text th:last-child,.cost-table.wrap-text td:last-child{white-space:normal;text-align:left}
 .tour-box{display:grid;grid-template-columns:9rem minmax(0,1fr);gap:1.25rem;align-items:center;border:2px solid var(--ink);border-radius:1rem;padding:1.1rem;margin:2.5rem 0;background:var(--paper);font-size:1rem;line-height:1.5}
 .tour-box img{width:100%;height:100%;min-height:8rem;object-fit:cover;border-radius:.6rem}
 .tour-box .kicker{font-size:.85rem;font-weight:800;color:var(--chili);letter-spacing:.03em}
