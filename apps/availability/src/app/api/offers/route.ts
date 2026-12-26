@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { timeRangeLabel, sweepExpiredOffers, createOffer, acceptOffer } from "@/lib/offers";
-import { SLOT_COUNT, SLOT_TIMES } from "@/lib/slots";
+import { SLOT_COUNT, SLOT_TIMES, inTimeOrder } from "@/lib/slots";
 import { MIXED_REASON, crowdsPrivate } from "@/lib/private-tour";
 import { paxIndex } from "@/lib/assigned-pax";
 
@@ -21,9 +21,9 @@ export async function GET() {
   const allOffers = await prisma.jobOffer.findMany({ where: { date: { gte: today } }, orderBy: { createdAt: "desc" }, take: 200, include: { responses: true } });
 
   // Upcoming assigned jobs (all guides), so the operator sees what's booked.
-  const assigns = await prisma.assignment.findMany({
+  const assigns = inTimeOrder(await prisma.assignment.findMany({
     where: { date: { gte: today } }, include: { tour: true }, orderBy: [{ date: "asc" }, { slotIdx: "asc" }], take: 200,
-  });
+  }));
 
   // One row per tour-slot: keep only the most recent offer, and hide offers for slots
   // already filled (those show under assignments). Stops a slot's repeated re-offers

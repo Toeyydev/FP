@@ -7,7 +7,7 @@ import { OperatorNav } from "@/components/OperatorNav";
 import { thb } from "@/lib/jobsheet";
 import { STAGE_LABEL, transferStage, VERIFICATION_SOURCE, VERIFIED_LABEL_TH } from "@/lib/payment-transfer";
 import { parseReviewEmail } from "@/lib/review-parse";
-import { SLOTS } from "@/lib/slots";
+import { SLOTS, bySlot } from "@/lib/slots";
 import { matchState, type Slip } from "@/lib/payments/slips";
 import PeakPaymentDialog, { CreatedState, type CreatedDocument } from "@/components/PeakPaymentDialog";
 import RecordPaymentDialog from "@/components/RecordPaymentDialog";
@@ -459,7 +459,7 @@ export default function Payments({ canEdit = true, isAdmin = false, role = null,
   const pendingFlat: (Job & { guideId: string; guide: string })[] = rows
     .filter((r) => !ql || `${r.guideId} ${r.guide}`.toLowerCase().includes(ql))
     .flatMap((r) => r.jobs.filter((j) => !j.paid).map((j) => ({ ...j, guideId: r.guideId, guide: r.guide })))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.slotIdx - b.slotIdx);
+    .sort((a, b) => a.date.localeCompare(b.date) || bySlot(a.slotIdx, b.slotIdx));
   const sumBy = (jobs: Job[], k: "amount" | "fee" | "expenses") => jobs.reduce((s, j) => s + (j[k] ?? 0), 0);
 
   function renderGuideRow(r: Row, jobs: Job[], mode: "unpaid" | "paid") {

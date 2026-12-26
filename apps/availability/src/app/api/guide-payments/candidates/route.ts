@@ -3,7 +3,7 @@ import { advanceGap, advanceGapMessage } from "@/lib/advances/coverage";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canViewFinance } from "@/lib/roles";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, bySlot } from "@/lib/slots";
 import { type Expense } from "@/lib/jobsheet";
 import { bangkokToday, jobFigures } from "@/lib/payments-v2/rules";
 import { loadJobFacts } from "@/lib/payments-v2/service";
@@ -82,7 +82,7 @@ export async function GET(req: NextRequest) {
   }
   rows.sort((a, b) => {
     const x = a as { guide: string; date: string; slotIdx: number }, y = b as { guide: string; date: string; slotIdx: number };
-    return x.guide.localeCompare(y.guide) || x.date.localeCompare(y.date) || x.slotIdx - y.slotIdx;
+    return x.guide.localeCompare(y.guide) || x.date.localeCompare(y.date) || bySlot(x.slotIdx, y.slotIdx);
   });
   return NextResponse.json({ period, today, rows });
 }

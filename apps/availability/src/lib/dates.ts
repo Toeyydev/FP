@@ -1,4 +1,4 @@
-import { SLOTS } from "./slots";
+import { SLOTS_BY_TIME } from "./slots";
 
 export const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export const MON = [
@@ -69,9 +69,9 @@ export function currentSlotIdx(): number {
   const { h, min } = bangkokParts();
   const mins = h * 60 + min;
   let idx = -1;
-  for (let i = 0; i < SLOTS.length; i++) {
-    const [hh, mm] = SLOTS[i].start.split(":").map(Number);
-    if (mins >= hh * 60 + mm) idx = i; else break;
+  for (const s of SLOTS_BY_TIME) {
+    const [hh, mm] = s.start.split(":").map(Number);
+    if (mins >= hh * 60 + mm) idx = s.idx; else break;
   }
   return idx;
 }

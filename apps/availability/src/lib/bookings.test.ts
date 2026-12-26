@@ -366,3 +366,19 @@ describe("kinJobTourId — a booking meets the guide's job of its tour under the
     expect(kinJobTourId("T-002", [])).toBeNull();
   });
 });
+
+describe("the times Bókun added for the private tours (26 Dec 2026)", () => {
+  const slot = (t: string) => SLOT_TIMES.indexOf(t);
+  const NAME = "Example : Grand Palace , Wat Pho & Wat Arun";
+  it("a booking keeps its real time instead of the nearest old one", () => {
+    for (const t of ["07:00", "09:30", "10:30", "12:30"]) expect(SLOT_TIMES[timeToSlot(t)!]).toBe(t);
+  });
+  it("the combined tour is the morning one until noon, then the afternoon one", () => {
+    expect(["09:30", "10:30", "12:30"].map((t) => slotAwareTourId("T-001", slot(t)))).toEqual(["T-001", "T-001", "T-002"]);
+  });
+  it("at 14:00 it stays the combined tour when the product's name lists all three temples", () => {
+    expect(slotAwareTourId("T-001", slot("14:00"), NAME)).toBe("T-002");
+    expect(slotAwareTourId("T-001", slot("14:00"), "GetYourGuide")).toBe("T-005");
+    expect(slotAwareTourId("T-005", slot("14:00"), "Example Wat Phra Kaew and the Grand Palace")).toBe("T-005");
+  });
+});

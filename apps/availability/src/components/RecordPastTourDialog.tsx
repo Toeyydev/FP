@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Note } from "@/components/PeakPaymentDialog";
-import { SLOTS } from "@/lib/slots";
+import { SLOTS, SLOTS_BY_TIME } from "@/lib/slots";
 import TourDayCalendar from "@/components/TourDayCalendar";
 
 // "Record who guided" — a day that already happened, every tour on it in one place.
@@ -310,7 +310,7 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
                     <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                       <input aria-label="Move to date" name="move-date" type="date" className="search" style={{ flex: "1 1 150px", minWidth: 0 }} value={moving.date} onChange={(e) => setMoving({ ...moving, date: e.target.value })} disabled={busy !== null} />
                       <select aria-label="Move to time" name="move-slot" className="search" style={{ flex: "1 1 110px", minWidth: 0 }} value={moving.to} onChange={(e) => setMoving({ ...moving, to: Number(e.target.value) })} disabled={busy !== null}>
-                        {SLOTS.map((x) => <option key={x.idx} value={x.idx}>{x.start}</option>)}
+                        {SLOTS_BY_TIME.map((x) => <option key={x.idx} value={x.idx}>{x.start}</option>)}
                       </select>
                       <button className="btn sm primary js-move-confirm" onClick={() => moveBookings(s)} disabled={busy !== null || !moving.date}>{busy === s.slotIdx ? "Moving…" : `Move to ${moving.date ? dLong(moving.date) : "…"} · ${SLOTS[moving.to]?.start}`}</button>
                       <button className="btn sm ghost" onClick={() => setMoving(null)} disabled={busy !== null}>Cancel</button>

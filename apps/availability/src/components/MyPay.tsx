@@ -1,5 +1,6 @@
 "use client";
 
+import { bySlot } from "@/lib/slots";
 import { useEffect, useState } from "react";
 import { AuthHeader } from "@/components/AuthHeader";
 import { GuideTabs } from "@/components/GuideTabs";
@@ -57,7 +58,7 @@ export default function MyPay() {
 
   useEffect(() => { setD(null); fetch(`/api/my-pay${all ? "?all=1" : ""}`, { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then(setD).catch(() => {}); }, [all]);
 
-  const allTours = d ? d.months.flatMap((m) => m.tours).sort((a, b) => b.date.localeCompare(a.date) || b.slotIdx - a.slotIdx) : [];
+  const allTours = d ? d.months.flatMap((m) => m.tours).sort((a, b) => b.date.localeCompare(a.date) || bySlot(b.slotIdx, a.slotIdx)) : [];
   const pending = allTours.filter((t) => !t.paid);
   const paid = allTours.filter((t) => t.paid);
   const pendingTotal = d?.pendingTotal ?? pending.reduce((s, t) => s + t.amount, 0);

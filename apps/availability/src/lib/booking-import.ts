@@ -528,7 +528,7 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
   }
   // Correct the resolved tour by departure time: the 14:00 slot is the palace-only tour,
   // not the combined day tour a channel product maps to by name. (No-op for other slots.)
-  tourId = slotAwareTourId(tourId, p.slotIdx);
+  tourId = slotAwareTourId(tourId, p.slotIdx, p.productName);
   tourId = await followGuideTour(tourId, p.date, p.slotIdx);
   const { source, cancelled } = opts;
   const raw = (opts.raw ?? undefined) as object | undefined;

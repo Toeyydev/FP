@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, inTimeOrder } from "@/lib/slots";
 import { guidesNeeded } from "@/lib/capacity";
 import { reconcileAssignedBookings, autoSyncBokun } from "@/lib/booking-import";
 import { sweepExpiredOffers } from "@/lib/offers";
@@ -89,9 +89,9 @@ async function buildDashboard() {
   };
 
   const tomorrow = bkk(1);
-  const todayTours = assigns.filter((a) => a.date === today).map(fmt);
-  const tomorrowTours = assigns.filter((a) => a.date === tomorrow).map(fmt);
-  const upcomingTours = assigns.filter((a) => a.date > tomorrow).map(fmt);
+  const todayTours = inTimeOrder(assigns.filter((a) => a.date === today)).map(fmt);
+  const tomorrowTours = inTimeOrder(assigns.filter((a) => a.date === tomorrow)).map(fmt);
+  const upcomingTours = inTimeOrder(assigns.filter((a) => a.date > tomorrow)).map(fmt);
 
   // Tour instances (date+slot+tour) from bookings, with how many guides are on
   // them vs. how many the pax needs. → unassigned (0 guides) + understaffed.

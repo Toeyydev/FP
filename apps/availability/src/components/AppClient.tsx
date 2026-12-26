@@ -12,7 +12,7 @@ import { GuideTabs } from "@/components/GuideTabs";
 import { OperatorNav } from "@/components/OperatorNav";
 import AvailabilityLegend from "@/components/AvailabilityLegend";
 import { availabilitySaveError, type AvailabilitySaveError } from "@/lib/availability-errors";
-import { SLOTS } from "@/lib/slots";
+import { SLOTS, SLOTS_BY_TIME } from "@/lib/slots";
 import { tourReminderHref } from "@/lib/tour-reminder-text";
 import { guidesNeeded, SPLIT_AT } from "@/lib/capacity";
 import { gcalUrl } from "@/lib/gcal";
@@ -870,7 +870,7 @@ export default function AppClient({
                 </div>
                 <div className="pills">
                   {blocked ? <span className="pill blocked">🚫 {t("blocked")}</span> : (<>
-                    {SLOTS.map((s) => {
+                    {SLOTS_BY_TIME.map((s) => {
                       const a = asg[s.idx];
                       if (a) return <a key={s.idx} className="pill assigned" title={t("jobSheet")} href={`/job-sheet?guideId=${guideId}&date=${ymd(d)}&slotIdx=${s.idx}`}>🔒 {a.tour} 📄</a>;
                       const busy = !!avd[s.idx]; const nm = isToday && s.idx === nowIdx ? " now" : "";
@@ -1011,7 +1011,7 @@ export default function AppClient({
       .map((g) => {
         const avd = getAvail(g.guideId, d) ?? EMPTY; const asg = getAssign(g.guideId, d);
         const busyIdxs: number[] = [];
-        for (let i = 0; i < SLOTS.length; i++) { if (asg[i]) continue; if (avd[i]) busyIdxs.push(i); }
+        for (const { idx: i } of SLOTS_BY_TIME) { if (asg[i]) continue; if (avd[i]) busyIdxs.push(i); }
         const dayOff = busyIdxs.length === SLOTS.length && Object.keys(asg).length === 0;
         return { g, busyIdxs, dayOff };
       })
@@ -1074,7 +1074,7 @@ export default function AppClient({
           {rows.length ? (
             <table className="grid">
               <thead>
-                <tr><th className="gname">Guide</th>{SLOTS.map((s) => <th key={s.idx} className={isToday && s.idx === nowIdx ? "now" : ""}>{s.start}</th>)}</tr>
+                <tr><th className="gname">Guide</th>{SLOTS_BY_TIME.map((s) => <th key={s.idx} className={isToday && s.idx === nowIdx ? "now" : ""}>{s.start}</th>)}</tr>
               </thead>
               <tbody>
                 {rows.map((g) => {
@@ -1085,7 +1085,7 @@ export default function AppClient({
                   return (
                     <tr key={g.guideId}>
                       <td className="gname"><span className="gid">{g.guideId}</span>{g.displayName}{leave && <span className="leave-badge">{t("onLeave")}</span>}</td>
-                      {SLOTS.map((s) => {
+                      {SLOTS_BY_TIME.map((s) => {
                         const a = asg[s.idx]; const nm = isToday && s.idx === nowIdx ? " now" : "";
                         if (a) { const c = conf.has(s.idx); return <td key={s.idx} className={`cell assigned${c ? " conflict" : ""}${nm}`} title={c ? t("conflictWarn") : (tourById[a.tour]?.name || a.tour)} onClick={() => { if (!blocked) openAssign(g.guideId, s.idx, ymd(d)); }}><span className="ttag">{c ? "⚠ " : ""}{a.tour}</span></td>; }
                         if (leave) return <td key={s.idx} className={`cell leave${nm}`} title={t("onLeave")} />;
@@ -1182,7 +1182,7 @@ export default function AppClient({
           <h3>{d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</h3>
           <div className="mctx">{t("dayEditHint")}</div>
           <div className="mbody"><div className="dayedit">
-            {SLOTS.map((s) => {
+            {SLOTS_BY_TIME.map((s) => {
               const a = asg[s.idx];
               if (a) return <span key={s.idx} className="pill assigned">🔒 {s.start} · {a.tour}</span>;
               return <span key={s.idx} className={`pill ${avd[s.idx] ? "busy" : ""}`} onClick={() => toggleSlot(d, s.idx)}>{s.label}</span>;
@@ -1208,7 +1208,7 @@ export default function AppClient({
             </div>
             <div><label className="fl">{t("timeSlot")}</label>
               <select value={oSlot} onChange={(e) => setOSlot(Number(e.target.value))}>
-                {SLOTS.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}
+                {SLOTS_BY_TIME.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}
               </select>
             </div>
             <div><label className="fl">{t("durationHrs")}</label>

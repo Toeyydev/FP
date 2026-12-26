@@ -12,7 +12,7 @@ export const RATE_KIND_LABEL: Record<RateKind, string> = {
 
 /** Rate titles verified (in Bókun's rate configuration) to be a guided experience without tickets. Empty until one is. */
 export const GUIDED_TITLES: readonly string[] = [];
-const NEGATED = /\b(no|not|without|excluding|excl\.?|except)\b[^.]*\btickets?\b|\btickets?\s+(are\s+)?not\s+included\b/i;
+const NEGATED = /\b(no|not|without|excluding|excluded|excludes?|excl\.?|except)\b[^.]*\btickets?\b|\btickets?\s+(are\s+)?not\s+included\b/i;
 const TICKETS_INCLUDED = /\b(with|incl(?:uding|udes|uded)?)\s+(all\s+)?(the\s+)?(entrance\s+|entry\s+|admission\s+)?tickets?\b|\btickets?\s+(are\s+)?included\b/i;
 
 /** The kind of a Rate by its title. No title, or one nothing here recognises, is UNKNOWN. */

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { authenticateMobile } from "@/lib/mobile-auth";
-import { SLOT_COUNT } from "@/lib/slots";
+import { SLOT_COUNT, LEGACY_SLOT_COUNT } from "@/lib/slots";
 import { guideMonthAvailability, setGuideAvailability } from "@/lib/guide-availability";
 
 // The times a guide has told FolkOPS they cannot work.
@@ -28,7 +28,7 @@ export async function PUT(req: Request) {
 
   const parsed = z.object({
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    slots: z.array(z.boolean()).length(SLOT_COUNT),
+    slots: z.array(z.boolean()).refine((s) => s.length === SLOT_COUNT || s.length === LEGACY_SLOT_COUNT),
   }).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
 

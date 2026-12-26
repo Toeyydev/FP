@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
   const byTour = new Map<string, string[]>();
   for (const b of candidates) {
     if (productKey(b.productName!) !== key) continue;
-    const t = slotAwareTourId(tourId, b.slotIdx)!;
+    const t = slotAwareTourId(tourId, b.slotIdx, productName)!;
     byTour.set(t, [...(byTour.get(t) ?? []), b.id]);
   }
   let backfilled = 0;

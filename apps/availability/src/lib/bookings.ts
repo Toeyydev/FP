@@ -79,7 +79,17 @@ const SLOT_1400 = SLOT_TIMES.indexOf("14:00");
 // filed under T-001 never reached the 13:30 guide's job — three bookings, 5 guests, missed it
 // (27 Oct 2026). So the combined tour, too, is filed under the id of the time it departs.
 // Guests merged in from 14:00 (รวมรอบ) are unaffected: they arrive as T-005 and become T-002.
-const COMBINED_BY_SLOT: Record<number, string> = { [SLOT_TIMES.indexOf("08:30")]: "T-001", [SLOT_TIMES.indexOf("13:30")]: "T-002" };
+//
+// Since 26 Dec 2026 Bókun sells it at 09:30, 10:30 and 12:30 too, and at 14:00 — beside the
+// palace-only tour. So at 14:00 a product whose own name lists all three temples stays the
+// combined tour; without such a name 14:00 is still the palace-only one.
+const COMBINED_BY_SLOT: Record<number, string> = Object.fromEntries(
+  ([["08:30", "T-001"], ["09:30", "T-001"], ["10:30", "T-001"], ["12:30", "T-002"], ["13:30", "T-002"]] as const).map(([t, id]) => [SLOT_TIMES.indexOf(t), id]),
+);
+const COMBINED_1400 = "T-002";
+/** Does the product's own name list the palace, Wat Pho and Wat Arun? */
+export const namesCombinedTour = (name: string | null | undefined): boolean =>
+  !!name && /grand\s+palace|phra\s*kaew/i.test(name) && /wat\s+pho/i.test(name) && /wat\s+arun/i.test(name);
 //
 // The China Town food tour is one tour run at three times, kept as one tour id per
 // departure: T-007 16:30, T-008 17:30, T-009 18:30. A product name maps to ONE of them, so
@@ -89,10 +99,10 @@ const COMBINED_BY_SLOT: Record<number, string> = { [SLOT_TIMES.indexOf("08:30")]
 // At a time no food tour runs it is left alone.
 const FOOD_TOUR_BY_SLOT: Record<number, string> = { [SLOT_TIMES.indexOf("16:30")]: "T-007", [SLOT_TIMES.indexOf("17:30")]: "T-008", [SLOT_TIMES.indexOf("18:30")]: "T-009" };
 const FOOD_TOUR_IDS = new Set(Object.values(FOOD_TOUR_BY_SLOT));
-export function slotAwareTourId(tourId: string | null | undefined, slotIdx: number | null | undefined): string | null {
+export function slotAwareTourId(tourId: string | null | undefined, slotIdx: number | null | undefined, productName?: string | null): string | null {
   if (!tourId) return tourId ?? null;
   if (FOOD_TOUR_IDS.has(tourId) && slotIdx != null && FOOD_TOUR_BY_SLOT[slotIdx]) return FOOD_TOUR_BY_SLOT[slotIdx];
-  if (SLOT_1400 >= 0 && slotIdx === SLOT_1400 && COMBINED_PALACE_TOUR_IDS.has(tourId)) return PALACE_ONLY_TOUR_ID;
+  if (SLOT_1400 >= 0 && slotIdx === SLOT_1400 && COMBINED_PALACE_TOUR_IDS.has(tourId)) return namesCombinedTour(productName) ? COMBINED_1400 : PALACE_ONLY_TOUR_ID;
   if ((tourId === PALACE_ONLY_TOUR_ID || COMBINED_PALACE_TOUR_IDS.has(tourId)) && slotIdx != null && COMBINED_BY_SLOT[slotIdx]) return COMBINED_BY_SLOT[slotIdx];
   return tourId;
 }
@@ -101,11 +111,11 @@ export function slotAwareTourId(tourId: string | null | undefined, slotIdx: numb
 // the search copy with only the channel's name — and when one copy is hidden as a duplicate,
 // the copy that stays may take the hidden copy's tour (#300). A tour that came from the
 // channel's name alone is the Grand Palace default, which is right only at the times a palace
-// tour departs (08:30, 13:30, 14:00). At any other time it is a guess, and a wrong one: a
+// tour departs (PALACE_SLOTS). At any other time it is a guess, and a wrong one: a
 // 15:00 "Wat Pho & Wat Arun … No Tickets" booking took T-001 from its twin and its job showed
 // "Grand Palace" (GYG, 19 Nov 2026). There the staying copy keeps no tour, and the unmapped-
 // product alert asks an operator to map its real name.
-const PALACE_SLOTS = new Set(["08:30", "13:30", "14:00"].map((t) => SLOT_TIMES.indexOf(t)));
+const PALACE_SLOTS = new Set(["08:30", "09:30", "10:30", "12:30", "13:30", "14:00"].map((t) => SLOT_TIMES.indexOf(t)));
 export function tourFromDuplicate(
   hidden: { tourId?: string | null; productName?: string | null },
   kept: { tourId?: string | null; productName?: string | null },

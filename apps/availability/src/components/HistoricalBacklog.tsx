@@ -1,5 +1,6 @@
 "use client";
 
+import { SLOT_TIMES } from "@/lib/slots";
 import { useCallback, useEffect, useState } from "react";
 import { loadBacklog } from "@/lib/historical-backlog-load";
 
@@ -20,7 +21,6 @@ type Data = {
   rows: Row[];
 };
 
-const SLOT_TIME: Record<number, string> = { 0: "08:30", 1: "10:00", 2: "13:30", 3: "14:00", 4: "15:00", 5: "17:30" };
 
 // Colour carries state so a queue of 53 can be scanned rather than read.
 const TONE: Record<string, string> = {
@@ -108,7 +108,7 @@ export default function HistoricalBacklog() {
               {data.rows.map((r) => (
                 <tr key={r.id}>
                   <td className="mono">{r.date}</td>
-                  <td className="mono">{SLOT_TIME[r.slotIdx] ?? `slot ${r.slotIdx}`}</td>
+                  <td className="mono">{SLOT_TIMES[r.slotIdx] ?? `slot ${r.slotIdx}`}</td>
                   <td>{r.tourName ?? <span style={{ color: "var(--ink-soft)" }}>unmapped product</span>}</td>
                   <td className="r">{r.auditSnapshot?.livePax ?? "—"}</td>
                   <td className="mono" style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>
@@ -164,7 +164,7 @@ function ReviewPanel({ row, guides, busy, onAct, onReconstruct }: {
   return (
     <div className="hb-panel">
       <div className="hb-panel-head">
-        <b className="mono">{row.date} · {SLOT_TIME[row.slotIdx] ?? `slot ${row.slotIdx}`}</b>
+        <b className="mono">{row.date} · {SLOT_TIMES[row.slotIdx] ?? `slot ${row.slotIdx}`}</b>
         <span style={{ color: "var(--ink-soft)" }}>{row.tourName ?? "unmapped product"}</span>
       </div>
 

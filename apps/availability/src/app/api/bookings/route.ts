@@ -3,7 +3,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { SLOT_COUNT, SLOT_TIMES } from "@/lib/slots";
+import { SLOT_COUNT, SLOT_TIMES, inTimeOrder } from "@/lib/slots";
 import { productKey, isChannelProductName, slotAwareTourId, kinJobTourId } from "@/lib/bookings";
 import { todayD, ymd } from "@/lib/dates";
 import { reconcileAssignedBookings, autoAttachLate, autoSyncBokun, followGuideTour } from "@/lib/booking-import";
@@ -113,7 +113,7 @@ export async function GET(req: NextRequest) {
   // incoming inbox — keep undated bookings (date == null) because those still need
   // the operator to map a date. Past bookings remain in the full ?view=all history.
   const today = ymd(todayD());
-  const [bookings, tours] = await Promise.all([
+  const [waiting, tours] = await Promise.all([
     prisma.booking.findMany({
       where: {
         status: { in: ["PENDING", "OFFERED", "ASSIGNED"] },
@@ -125,6 +125,7 @@ export async function GET(req: NextRequest) {
     }),
     prisma.tour.findMany({ orderBy: { id: "asc" } }),
   ]);
+  const bookings = inTimeOrder(waiting);
   // Attach the assigned guide (if the slot is already dispatched) so the inbox can
   // badge those groups as handled instead of offering them again.
   const aDates = [...new Set(bookings.filter((b) => b.date && b.slotIdx != null).map((b) => b.date!))];
@@ -250,7 +251,7 @@ export async function POST(req: NextRequest) {
     // A booking moved to another time takes the tour that departs then (lib/bookings
     // slotAwareTourId) — palace-only runs only at 14:00 — unless the operator chose a tour.
     const slotTour = before && rest.tourId === undefined
-      ? await followGuideTour(slotAwareTourId(before.tourId, rest.slotIdx ?? before.slotIdx), rest.date ?? before.date, rest.slotIdx ?? before.slotIdx)
+      ? await followGuideTour(rest.slotIdx == null || rest.slotIdx === before.slotIdx ? before.tourId : slotAwareTourId(before.tourId, rest.slotIdx), rest.date ?? before.date, rest.slotIdx ?? before.slotIdx)
       : null;
     const b = await prisma.booking.update({
       where: { id },

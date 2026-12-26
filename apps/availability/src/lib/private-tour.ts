@@ -44,9 +44,11 @@ export function jobTourName(name: string | null | undefined, isPrivate: boolean)
 export const privateFromListing = (rateTitle: string | null | undefined, productName: string | null | undefined): boolean =>
   looksPrivate(rateTitle, productName);
 
-/** Words in the booking that suggest a private tour. A suggestion to the operator only. */
+/** Words in the booking that suggest a private tour. "Private guide" alone does not (a join-in
+ *  listing may boast of one), but "your group only" does, whatever stands beside it: Bókun's
+ *  "Full-Day Private Guide – Your Group Only" (26 Dec 2026). */
 export const looksPrivate = (...texts: (string | null | undefined)[]): boolean =>
-  texts.some((t) => /\bprivate\b(?!\s+(?:guide|driver|car|van))|ส่วนตัว/i.test(t ?? ""));
+  texts.some((t) => /\bprivate\b(?!\s+(?:guide|driver|car|van))|\byour\s+group\s+only\b|\bonly\s+your\s+group\b|ส่วนตัว/i.test(t ?? ""));
 
 type OwnerBooking = { isPrivate?: boolean | null; id: string; tourId: string | null; assignedGuideId: string | null; externalRef: string | null; confirmationCode: string | null; status: string };
 const norm = (s?: string | null) => (s ?? "").trim().toLowerCase();

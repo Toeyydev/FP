@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AuthHeader } from "@/components/AuthHeader";
 import { OperatorNav } from "@/components/OperatorNav";
-import { SLOTS } from "@/lib/slots";
+import { SLOTS, bySlot, SLOTS_BY_TIME } from "@/lib/slots";
 
 type Row = { id: string; date: string; slotIdx: number };
 const dShort = (s: string) => new Date(`${s}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
@@ -78,7 +78,7 @@ export default function BlockSlots() {
           <div>
             <div style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-soft)", marginBottom: 6 }}>Time slots to block</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {SLOTS.map((s) => (
+              {SLOTS_BY_TIME.map((s) => (
                 <button key={s.idx} type="button" onClick={() => toggle(s.idx)}
                   className={`btn sm ${sel.has(s.idx) ? "danger" : ""}`}
                   style={sel.has(s.idx) ? { background: "var(--danger-bg)", borderColor: "var(--danger-line)", color: "var(--danger)" } : undefined}>
@@ -101,7 +101,7 @@ export default function BlockSlots() {
             <div key={date} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid var(--line)", flexWrap: "wrap" }}>
               <b style={{ minWidth: 130 }}>{dShort(date)}</b>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", flex: 1 }}>
-                {items.sort((a, b) => a.slotIdx - b.slotIdx).map((r) => (
+                {items.sort((a, b) => bySlot(a.slotIdx, b.slotIdx)).map((r) => (
                   <span key={r.id} className="badge" style={{ background: "var(--danger-bg)", borderColor: "var(--danger-line)", color: "var(--danger)", display: "inline-flex", alignItems: "center", gap: 6 }}>
                     {SLOTS[r.slotIdx]?.start}
                     <button onClick={() => unblock(r.id)} title="Unblock" style={{ border: "none", background: "none", cursor: "pointer", color: "var(--danger)", fontWeight: 700, padding: 0, lineHeight: 1 }}>×</button>

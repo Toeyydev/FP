@@ -7,6 +7,7 @@
 //
 // Pure: the route (api/assignments/past) loads the rows.
 
+import { bySlot } from "@/lib/slots";
 export type DayBooking = { id: string; slotIdx: number;
   /** Empty when no tour is connected yet (a channel sent no product name). */
   tourId: string; pax: number | null; ref: string; source: string; status: string;
@@ -90,5 +91,5 @@ export function groupByDate<T extends { date: string; slotIdx: number }>(items: 
   for (const i of items) m.set(i.date, [...(m.get(i.date) ?? []), i]);
   return [...m.entries()]
     .sort(([a], [b]) => (order === "desc" ? b.localeCompare(a) : a.localeCompare(b)))
-    .map(([date, xs]) => ({ date, items: xs.sort((a, b) => a.slotIdx - b.slotIdx) }));
+    .map(([date, xs]) => ({ date, items: xs.sort((a, b) => bySlot(a.slotIdx, b.slotIdx)) }));
 }

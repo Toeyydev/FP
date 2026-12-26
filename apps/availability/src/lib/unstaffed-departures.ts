@@ -6,7 +6,7 @@
 // live bookings on a slot with no assignment) so the month shows what is still missing.
 //
 // Pure: the route (api/payments) loads the rows.
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, bySlot } from "@/lib/slots";
 
 export type UnstaffedBooking = { date: string | null; slotIdx: number | null; tourId: string | null; pax: number | null; ref?: string | null; source?: string | null };
 export type UnstaffedDay = {
@@ -43,6 +43,6 @@ export function unstaffedDays(
     days.set(date, day);
   }
   return [...days.values()]
-    .map((d) => ({ ...d, departures: d.departures.sort((a, b) => a.slotIdx - b.slotIdx) }))
+    .map((d) => ({ ...d, departures: d.departures.sort((a, b) => bySlot(a.slotIdx, b.slotIdx)) }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }

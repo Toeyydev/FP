@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { SLOTS } from "@/lib/slots";
+import { SLOTS, SLOTS_BY_TIME } from "@/lib/slots";
 import { MOVE_REASONS, guestMoveMessage, type MoveReason } from "@/lib/departure-move";
 
 // Move departure (ย้ายรอบ): the chosen guests of this job go to another date or time in one
@@ -100,7 +100,7 @@ export default function MoveDepartureDialog({ guideId, guideName, date, slotIdx,
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <div style={{ flex: "1 1 150px" }}><label className="fl" htmlFor="move-date">New date</label><input id="move-date" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></div>
               <div style={{ flex: "1 1 110px" }}><label className="fl" htmlFor="move-slot">Time</label>
-                <select id="move-slot" value={toSlot} onChange={(e) => setToSlot(Number(e.target.value))}>{SLOTS.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}</select></div>
+                <select id="move-slot" value={toSlot} onChange={(e) => setToSlot(Number(e.target.value))}>{SLOTS_BY_TIME.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}</select></div>
             </div>
             <div>
               <label className="fl" htmlFor="move-reason">Reason · เหตุผล</label>

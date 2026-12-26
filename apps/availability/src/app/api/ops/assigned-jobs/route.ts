@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { isOps } from "@/lib/roles";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, inTimeOrder } from "@/lib/slots";
 import { groupDepartures, readRange } from "@/lib/upcoming-assigned";
 
 // GET ?from=YYYY-MM-DD&to=YYYY-MM-DD&q=<guide name or id>
@@ -49,6 +49,6 @@ export async function GET(req: NextRequest) {
   ]);
   const names = new Map(users.map((u) => [u.guideId!, u.displayName ?? ""]));
   const tourNames = new Map(tours.map((t) => [t.id, t.name]));
-  const departures = groupDepartures(rows, names, tourNames, SLOT_TIMES);
+  const departures = groupDepartures(inTimeOrder(rows), names, tourNames, SLOT_TIMES);
   return NextResponse.json({ ...range, q, departures, jobs: rows.length });
 }

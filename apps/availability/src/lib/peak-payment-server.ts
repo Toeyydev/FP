@@ -1,6 +1,7 @@
 // Server half of "Pay N jobs together": reads the jobs, enforces every guard that needs
 // the database, and supplies the side effects lib/peak-payment-document orders — for
 // stage 1 (create the PEAK expense document) and stage 2 (record its payment).
+import { bySlot } from "@/lib/slots";
 import { driveMonth } from "@/lib/drive-month";
 import { copyPaySlipToJobFolders } from "@/lib/job-folder";
 import { bankTxPrecheck, bankTxRefusal } from "@/lib/bank-transactions";
@@ -215,7 +216,7 @@ export async function otherUnpaidJobsInMonth(guideId: string, job: JobKey, today
   keys.delete(keyOf(job));
 
   const out: { date: string; slotIdx: number; ref: string | null }[] = [];
-  for (const k of [...keys.values()].sort((a, b) => a.date.localeCompare(b.date) || a.slotIdx - b.slotIdx)) {
+  for (const k of [...keys.values()].sort((a, b) => a.date.localeCompare(b.date) || bySlot(a.slotIdx, b.slotIdx))) {
     const sheet = sheets.find((s) => keyOf(s) === keyOf(k));
     const assignment = assigns.find((a) => keyOf(a) === keyOf(k));
     const created = assignment?.createdAt ?? sheet?.createdAt;
@@ -256,7 +257,7 @@ export async function pendingJobsInMonth(guideId: string, date: string, today: s
   const keys = new Map<string, JobKey>();
   for (const x of [...assigns, ...sheets]) keys.set(keyOf(x), { date: x.date, slotIdx: x.slotIdx });
   const out: PendingJob[] = [];
-  for (const k of [...keys.values()].sort((a, b) => a.date.localeCompare(b.date) || a.slotIdx - b.slotIdx)) {
+  for (const k of [...keys.values()].sort((a, b) => a.date.localeCompare(b.date) || bySlot(a.slotIdx, b.slotIdx))) {
     const sheet = sheets.find((s) => keyOf(s) === keyOf(k));
     const assignment = assigns.find((a) => keyOf(a) === keyOf(k));
     const pay = pays.find((p) => keyOf(p) === keyOf(k));

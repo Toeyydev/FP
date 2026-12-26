@@ -2,6 +2,7 @@
 // the Dashboard's Tomorrow / Next 7 days. One row per departure (date · slot · tour),
 // every guide on it listed with their own job sheet. Thai time throughout.
 
+import { bySlot } from "@/lib/slots";
 export const DEFAULT_DAYS = 30;
 export const MAX_DAYS = 366;
 
@@ -32,5 +33,5 @@ export function groupDepartures(rows: readonly AssignedRow[], names: ReadonlyMap
   }
   return [...m.values()]
     .map((d) => ({ ...d, guides: d.guides.sort((a, b) => a.guideId.localeCompare(b.guideId)) }))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.slotIdx - b.slotIdx || a.tourName.localeCompare(b.tourName));
+    .sort((a, b) => a.date.localeCompare(b.date) || bySlot(a.slotIdx, b.slotIdx) || a.tourName.localeCompare(b.tourName));
 }

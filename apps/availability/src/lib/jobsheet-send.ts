@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/db";
 import { linePush, lineEnabled } from "@/lib/line";
 import { notifyGuide } from "@/lib/booking-import";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, bySlot } from "@/lib/slots";
 import { computeTotals, thb, DEFAULT_GUIDE_FEE, type Expense, type GuideFee } from "@/lib/jobsheet";
 import { PUBLIC_BASE_URL } from "@/lib/site";
 
@@ -93,7 +93,7 @@ export async function sendPaymentNotice(
   ]);
   const sheetMap = new Map(sheets.map((s) => [`${s.date}|${s.slotIdx}`, s]));
   const tourName = (d: string, s: number) => asgs.find((a) => a.date === d && a.slotIdx === s)?.tour?.name ?? "Tour";
-  const sorted = [...jobs].sort((a, b) => a.date.localeCompare(b.date) || a.slotIdx - b.slotIdx);
+  const sorted = [...jobs].sort((a, b) => a.date.localeCompare(b.date) || bySlot(a.slotIdx, b.slotIdx));
   let total = 0;
   const rows = sorted.map((j) => {
     const sh = sheetMap.get(`${j.date}|${j.slotIdx}`);
@@ -135,7 +135,7 @@ type SheetJob = {
 // One guide's "mini job sheet" for a date as a LINE-friendly text block.
 function buildSheet(dateLabel: string, jobs: SheetJob[]) {
   const lines = jobs
-    .sort((a, b) => a.slotIdx - b.slotIdx)
+    .sort((a, b) => bySlot(a.slotIdx, b.slotIdx))
     .map((j) => {
       const time = SLOT_TIMES[j.slotIdx] ?? "";
       let s = `${time} • ${j.tourName}`;
