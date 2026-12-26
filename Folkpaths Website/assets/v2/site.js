@@ -108,6 +108,16 @@ window.dataLayer.push({ content_group: contentGroup, page_type: contentGroup });
 // Also set it on the Google tag, so page_view and automatic events carry it too.
 window.gtag?.('set', { content_group: contentGroup });
 
+// Staff devices: open any page once with ?internal=1 to mark this browser, so GA4's
+// "Internal Traffic" filter leaves it out even when the IP address changes.
+// ?internal=0 removes the mark.
+try {
+  const flag = new URLSearchParams(window.location.search).get('internal');
+  if (flag === '1') window.localStorage.setItem('folkpaths-internal', '1');
+  if (flag === '0') window.localStorage.removeItem('folkpaths-internal');
+  if (window.localStorage.getItem('folkpaths-internal') === '1') window.gtag?.('set', { traffic_type: 'internal' });
+} catch {}
+
 const consentBanner = document.querySelector('[data-consent-banner]');
 const consentKey = 'folkpaths-consent-v1';
 let tagsLoaded = false;
