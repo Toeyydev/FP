@@ -110,7 +110,7 @@ function results(){
  page.querySelector('.wrap').classList.toggle('filtered',!!filtered)
  const dest=page.querySelector('.site-results')
  if(!filtered){
-  dest.innerHTML=catBlocks()+heading('Local picks',btn('data-all','All Guides'+icon(),'textlink'))+'<div class="deck">'+[16,12,11].map(id=>story(id)).join('')+'</div>'
+  dest.innerHTML=catBlocks()+heading('Local picks',btn('data-all','All Guides'+icon(),'textlink'))+'<div class="deck">'+[1,2,3,4,5,11].map(id=>story(id)).join('')+'</div>'
  }else{
   const hits=all.filter(id=>{
    const cat=categories[getCategory(id)], text=clean([links[id][0],...posts[id],cat[0],cat[3],'bangkok กรุงเทพ'].join(' '))
