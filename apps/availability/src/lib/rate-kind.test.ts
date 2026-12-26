@@ -11,3 +11,11 @@ describe("ticketsFromRate", () => {
     for (const title of ["Standard rate", "Bangkok Grand Palace Wat Pho and Wat Arun Guided Tour", "", null, undefined]) expect(ticketsFromRate(title)).toBe("");
   });
 });
+
+describe("a title that excludes the tickets", () => {
+  it("is read as not included, however the word is written", () => {
+    expect(ticketsFromRate("Private only your group - excluded entrance tickets")).toBe("not");
+    expect(ticketsFromRate("Excludes entrance tickets")).toBe("not");
+    expect(ticketsFromRate("Private Tour – Your Group Only")).toBe("");
+  });
+});

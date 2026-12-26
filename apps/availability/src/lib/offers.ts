@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { financialHistoryBlockers } from "@/lib/payments-v2/history";
-import { SLOT_TIMES, clashingSlotIdxs } from "@/lib/slots";
+import { SLOT_TIMES, clashingSlotIdxs, busyNearIdxs, fullSlots, inTimeOrder } from "@/lib/slots";
 import { linePushButtons, linePush, lineEnabled } from "@/lib/line";
 import { sendPushToUser } from "@/lib/push";
 import { sendEmail } from "@/lib/email";
@@ -171,8 +171,8 @@ export async function availableGuides(date: string, slotIdx: number) {
   ]);
 
   // Busy for this departure: they blocked it, or a slot that overlaps it in time.
-  const near = clashingSlotIdxs(slotIdx);
-  const busy = new Set(avail.filter((a) => near.some((i) => a.slots[i] === true)).map((a) => a.guideId));
+  const near = busyNearIdxs(slotIdx);
+  const busy = new Set(avail.filter((a) => { const s = fullSlots(a.slots); return near.some((i) => s[i]); }).map((a) => a.guideId));
   const taken = new Set(assigned.map((a) => a.guideId));
   const onLeave = new Set(leaves.map((l) => l.guideId));
   return guides.filter((g) => g.guideId && !busy.has(g.guideId) && !taken.has(g.guideId) && !onLeave.has(g.guideId));
@@ -476,7 +476,7 @@ export async function guideOpenOffers(guideId: string, now: Date = new Date()): 
   });
   const tours = await prisma.tour.findMany({ where: { id: { in: offers.map((o) => o.tourId) } }, select: { id: true, name: true, meetingPoint: true } });
   const tmap = new Map(tours.map((t) => [t.id, t]));
-  return offers.map((o) => ({
+  return inTimeOrder(offers).map((o) => ({
     id: o.id, tourId: o.tourId, tourName: tmap.get(o.tourId)?.name ?? o.tourId,
     meetingPoint: tmap.get(o.tourId)?.meetingPoint ?? null,
     date: o.date, slotIdx: o.slotIdx, time: timeRangeLabel(o.slotIdx, o.durationMin),

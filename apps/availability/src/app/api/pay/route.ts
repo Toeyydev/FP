@@ -1,3 +1,4 @@
+import { inTimeOrder } from "@/lib/slots";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
@@ -46,7 +47,7 @@ export async function GET(req: NextRequest) {
   const payOf = new Map(payments.map((p) => [`${p.guideId}|${p.date}|${p.slotIdx}`, p]));
   const gName = (gid: string) => guides.find((g) => g.guideId === gid)?.displayName ?? gid;
 
-  const rows = assigns.map((a) => {
+  const rows = inTimeOrder(assigns).map((a) => {
     const k = `${a.guideId}|${a.date}|${a.slotIdx}`;
     const t = breakdownOf(sheetOf.get(k));
     return {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, inTimeOrder } from "@/lib/slots";
 import { bookingRef } from "@/lib/booking-ref";
 import { z } from "zod";
 import { pastDaySlots, suggestTourFor } from "@/lib/past-unstaffed";
@@ -43,11 +43,11 @@ export async function GET(req: NextRequest) {
     prisma.user.findMany({ where: { role: "GUIDE", state: "ACTIVE", guideId: { not: null } }, select: { guideId: true, displayName: true, external: true }, orderBy: { guideId: "asc" } }),
   ]);
   const names = new Map((await prisma.user.findMany({ where: { guideId: { in: [...new Set([...assignments, ...sheets].map((x) => x.guideId))] } }, select: { guideId: true, displayName: true } })).map((u) => [u.guideId!, u.displayName]));
-  const slots = pastDaySlots({
+  const slots = inTimeOrder(pastDaySlots({
     bookings: bookings.map((b) => ({ id: b.id, slotIdx: b.slotIdx!, tourId: b.tourId ?? "", pax: b.pax, ref: bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—", keys: [b.externalRef, b.confirmationCode].filter((x): x is string => !!x), source: b.source, status: b.status })),
     assignments,
     sheets: sheets.map((s) => ({ guideId: s.guideId, slotIdx: s.slotIdx, ref: s.ref, bookingNos: Array.isArray(s.bookings) ? (s.bookings as { bookingNo?: string }[]).map((r) => String(r?.bookingNo ?? "")) : [] })),
-  });
+  }));
   const tourName = new Map(tours.map((t) => [t.id, t.name]));
   return NextResponse.json({
     date,

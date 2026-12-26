@@ -6,7 +6,7 @@
 // nothing. Read only.
 import { prisma } from "@/lib/db";
 import { paxIndex } from "@/lib/assigned-pax";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, bySlot } from "@/lib/slots";
 
 export type TourDayEntry = { slotIdx: number; time: string; tourId: string; tourName: string; guideId: string | null; guideName: string | null; pax: number };
 export type TourDays = Record<string, TourDayEntry[]>;
@@ -47,6 +47,6 @@ export async function tourDays(month: string, db = prisma): Promise<TourDays> {
     open.set(k, e);
   }
   for (const { date, ...e } of open.values()) add(date, e);
-  for (const list of Object.values(out)) list.sort((a, b) => a.slotIdx - b.slotIdx || (a.guideName ?? "~").localeCompare(b.guideName ?? "~"));
+  for (const list of Object.values(out)) list.sort((a, b) => bySlot(a.slotIdx, b.slotIdx) || (a.guideName ?? "~").localeCompare(b.guideName ?? "~"));
   return out;
 }

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, bySlot } from "@/lib/slots";
 import { tourStartMs } from "@/lib/no-show-count";
 import { resolveDurationMin } from "@/lib/tour-duration";
 import { paymentCoverage } from "@/lib/payment-coverage";
@@ -49,7 +49,7 @@ export function pendingExpenseTours(jobs: DueTourInput[], nowMs: number): Pendin
   return jobs
     .filter((j) => !j.reported && !j.paid)
     .filter((j) => tourStartMs(j.date, j.slotIdx) + resolveDurationMin(null, { durationMin: j.durationMin }).minutes * 60_000 <= nowMs)
-    .sort((a, b) => (a.date === b.date ? b.slotIdx - a.slotIdx : a.date < b.date ? 1 : -1))
+    .sort((a, b) => (a.date === b.date ? bySlot(b.slotIdx, a.slotIdx) : a.date < b.date ? 1 : -1))
     .map((j) => ({
       date: j.date,
       slotIdx: j.slotIdx,

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canViewFinance } from "@/lib/roles";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, bySlot } from "@/lib/slots";
 import { peakConfigured, peakEnabled, peakBaseUrl } from "@/lib/peak-api";
 import { peakPayoutReady } from "@/lib/peak-payout";
 import { accountChartReady, missingRequired } from "@/lib/peak-accounts";
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest) {
       ref: sheetOf.get(k)?.ref ?? null, amount: amountOf(k), peakRef: p.peakRef ?? null,
       paidAt: p.paidAt, batchNo: p.paidBatchNo ?? null,
     };
-  }).sort((a, b) => a.date.localeCompare(b.date) || a.slotIdx - b.slotIdx);
+  }).sort((a, b) => a.date.localeCompare(b.date) || bySlot(a.slotIdx, b.slotIdx));
 
   return NextResponse.json({
     period,

@@ -1,3 +1,4 @@
+import { bySlot } from "@/lib/slots";
 import { expenseAmount, type Expense } from "@/lib/jobsheet";
 
 // The operator's queue of guide expense reports still waiting to be cross-checked.
@@ -86,7 +87,7 @@ export function buildReviewQueue(
         href: reviewHref(s.guideId, s.date, s.slotIdx),
       };
     })
-    .sort((a, b) => (a.date === b.date ? a.slotIdx - b.slotIdx : a.date < b.date ? -1 : 1));
+    .sort((a, b) => (a.date === b.date ? bySlot(a.slotIdx, b.slotIdx) : a.date < b.date ? -1 : 1));
 }
 
 /** Headline numbers for the page and the dashboard card. */
@@ -167,7 +168,7 @@ export function buildMissingQueue(
         href: reviewHref(j.guideId, j.date, j.slotIdx),
       };
     })
-    .sort((a, b) => (a.date === b.date ? a.slotIdx - b.slotIdx : a.date < b.date ? -1 : 1));
+    .sort((a, b) => (a.date === b.date ? bySlot(a.slotIdx, b.slotIdx) : a.date < b.date ? -1 : 1));
 }
 
 export function missingSummary(rows: MissingRow[]) {

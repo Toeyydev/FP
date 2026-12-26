@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { SLOT_COUNT } from "@/lib/slots";
+import { SLOT_COUNT, fullSlots, mergeSlots } from "@/lib/slots";
 import { guideProfileStatus, PROFILE_STATUS_SELECT } from "@/lib/profile";
 import { dayOf } from "@/lib/dates";
 
@@ -19,7 +19,7 @@ export async function guideMonthAvailability(guideId: string, month: string): Pr
     select: { date: true, slots: true },
   });
   const out: Record<number, boolean[]> = {};
-  for (const r of rows) out[dayOf(r.date)] = r.slots;
+  for (const r of rows) out[dayOf(r.date)] = fullSlots(r.slots);
   return out;
 }
 
@@ -43,7 +43,7 @@ export async function setGuideAvailability(o: {
   date: string;
   slots: boolean[];
 }): Promise<SetAvailabilityResult> {
-  const { guideId, date, slots } = o;
+  const { guideId, date } = o;
 
   // Account details must be complete before a guide can offer their time.
   if (o.userId) {
@@ -59,13 +59,12 @@ export async function setGuideAvailability(o: {
   // An out-of-range slotIdx is ignored rather than trusted: treating corrupt data
   // as a lock would refuse every future save for that day, with no way back.
   const locked = assigned.map((a) => a.slotIdx).filter((i) => i >= 0 && i < SLOT_COUNT);
-  if (locked.length) {
-    const current = await prisma.availability.findUnique({ where: { guideId_date: { guideId, date } }, select: { slots: true } });
-    const stored = current?.slots ?? [];
-    // No row yet means the guide has never marked this day: everything reads free.
-    const changed = locked.filter((i) => slots[i] !== (stored[i] ?? false)).sort((a, b) => a - b);
-    if (changed.length) return { ok: false, status: 409, error: "slot-assigned", slots: changed };
-  }
+  const current = await prisma.availability.findUnique({ where: { guideId_date: { guideId, date } }, select: { slots: true } });
+  // No row yet means the guide has never marked this day: everything reads free.
+  const stored = fullSlots(current?.slots);
+  const slots = mergeSlots(o.slots, current?.slots, locked);
+  const changed = locked.filter((i) => slots[i] !== stored[i]).sort((a, b) => a - b);
+  if (changed.length) return { ok: false, status: 409, error: "slot-assigned", slots: changed };
 
   await prisma.availability.upsert({
     where: { guideId_date: { guideId, date } },

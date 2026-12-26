@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { canViewFinance } from "@/lib/roles";
 import { productKey } from "@/lib/bookings";
 import { matchTourByProduct } from "@/lib/product-match";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, bySlot } from "@/lib/slots";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const bkk = (offsetDays = 0) => new Date(Date.now() + 7 * 3600 * 1000 + offsetDays * 86400 * 1000).toISOString().slice(0, 10);
@@ -86,6 +86,6 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  candidates.sort((a, b) => b.date.localeCompare(a.date) || a.slotIdx - b.slotIdx);
+  candidates.sort((a, b) => b.date.localeCompare(a.date) || bySlot(a.slotIdx, b.slotIdx));
   return NextResponse.json({ tourId: tourId || null, candidates: candidates.slice(0, 25) });
 }

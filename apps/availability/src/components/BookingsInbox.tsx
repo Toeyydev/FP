@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { AuthHeader } from "@/components/AuthHeader";
 import { OperatorNav } from "@/components/OperatorNav";
-import { SLOTS } from "@/lib/slots";
+import { SLOTS, SLOTS_BY_TIME } from "@/lib/slots";
 import { isOnline } from "@/lib/presence";
 import { DOW, MON, parseYMD } from "@/lib/dates";
 import BookingsTable from "@/components/BookingsTable";
@@ -375,7 +375,7 @@ export default function BookingsInbox() {
               </select>
               <input className="search" style={{ flex: "none", width: 140 }} type="date" title="Tour date" value={m.date} onChange={(e) => setM({ ...m, date: e.target.value })} />
               <select className="search" style={{ flex: "none", width: 90 }} value={m.slotIdx} onChange={(e) => setM({ ...m, slotIdx: Number(e.target.value) })}>
-                {SLOTS.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}
+                {SLOTS_BY_TIME.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}
               </select>
               <input className="search" style={{ flex: "none", width: 70 }} type="number" min={1} placeholder="pax" value={m.pax} onChange={(e) => setM({ ...m, pax: e.target.value })} />
               <input className="search" style={{ flex: "none", width: 130 }} placeholder="Booking #" value={m.confirmationCode} onChange={(e) => setM({ ...m, confirmationCode: e.target.value })} />
@@ -418,7 +418,7 @@ export default function BookingsInbox() {
                       <td>
                         <select className="search" defaultValue={b.slotIdx ?? ""} onChange={(e) => post({ action: "update", id: b.id, slotIdx: Number(e.target.value) }).then(load)}>
                           <option value="">{b.startTime ? `(${b.startTime})` : "— slot —"}</option>
-                          {SLOTS.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}
+                          {SLOTS_BY_TIME.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}
                         </select>
                       </td>
                       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
@@ -612,7 +612,7 @@ export default function BookingsInbox() {
                   <option value="">—</option>{tours.map((t) => <option key={t.id} value={t.id}>{t.id} · {t.name}</option>)}</select></label>
                 <label>Date<input type="date" value={str(detail.date)} onChange={(e) => setField("date", e.target.value)} /></label>
                 <label>Slot<select value={Number(detail.slotIdx ?? 0)} onChange={(e) => setField("slotIdx", Number(e.target.value))}>
-                  {SLOTS.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}</select></label>
+                  {SLOTS_BY_TIME.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}</select></label>
                 <label>Pax<input type="number" min={1} value={str(detail.pax)} onChange={(e) => setField("pax", e.target.value)} /></label>
                 <label>Booking #<input value={str(detail.confirmationCode)} onChange={(e) => setField("confirmationCode", e.target.value)} /></label>
                 <label>Guest name<input value={str(detail.customerName)} onChange={(e) => setField("customerName", e.target.value)} /></label>

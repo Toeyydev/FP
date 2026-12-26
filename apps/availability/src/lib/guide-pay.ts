@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, bySlot } from "@/lib/slots";
 import { computeTotals, reviewRewardTotal, DEFAULT_GUIDE_FEE, type Expense, type GuideFee } from "@/lib/jobsheet";
 import { guidePayoutTotal } from "@/lib/peak-sync";
 import { SUPPLEMENTAL_LABEL, type SupplementalType } from "@/lib/supplemental-payments/rules";
@@ -121,7 +121,7 @@ export async function guidePay(guideId: string, opts: { all?: boolean } = {}, no
   for (const s of sheets) addTour(s.date, s.slotIdx, s.tourId, s.ref, s.expenses, s.guideFee, s.createdAt);
 
   const months = Object.entries(monthMap).map(([period, list]) => {
-    list.sort((a, b) => b.date.localeCompare(a.date) || b.slotIdx - a.slotIdx);
+    list.sort((a, b) => b.date.localeCompare(a.date) || bySlot(b.slotIdx, a.slotIdx));
     const st = statusOfPeriod(period);
     return {
       period,

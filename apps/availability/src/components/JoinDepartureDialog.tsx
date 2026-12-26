@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { SLOTS } from "@/lib/slots";
+import { SLOTS, SLOTS_BY_TIME } from "@/lib/slots";
 import { MOVE_REASONS, guestMoveMessage, type MoveReason } from "@/lib/departure-move";
 
 // รวมรอบ from the Bookings inbox: guests nobody guides yet join a job that already runs —
@@ -86,7 +86,7 @@ export default function JoinDepartureDialog({ date, slotIdx, tourId, tourName, i
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               <div style={{ flex: "1 1 150px" }}><label className="fl" htmlFor="join-date">Date</label><input id="join-date" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} /></div>
               <div style={{ flex: "1 1 110px" }}><label className="fl" htmlFor="join-slot">Time</label>
-                <select id="join-slot" value={toSlot} onChange={(e) => setToSlot(Number(e.target.value))}>{SLOTS.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}</select></div>
+                <select id="join-slot" value={toSlot} onChange={(e) => setToSlot(Number(e.target.value))}>{SLOTS_BY_TIME.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}</select></div>
             </div>
             <div>
               <label className="fl">Join</label>

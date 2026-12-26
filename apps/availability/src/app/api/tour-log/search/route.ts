@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canViewFinance } from "@/lib/roles";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, bySlot } from "@/lib/slots";
 import { bookingRef } from "@/lib/booking-ref";
 
 export const dynamic = "force-dynamic";
@@ -135,7 +135,7 @@ export async function GET(req: NextRequest) {
 
   const hits = [...byJob.values()]
     .filter((h) => h.guests.length)
-    .sort((a, b) => b.date.localeCompare(a.date) || a.slotIdx - b.slotIdx);
+    .sort((a, b) => b.date.localeCompare(a.date) || bySlot(a.slotIdx, b.slotIdx));
 
   return NextResponse.json({ q, hits, truncated: bookings.length >= MAX || sheets.length >= MAX });
 }

@@ -4,7 +4,7 @@ import { jobStage, STAGE_INFO, stageLink, stageProgress, type ProcessLane, type 
 import { coveredByPayrollRun } from "@/lib/payment-coverage";
 import { peakJobStatus } from "@/lib/peak-job-status";
 import { guidePayoutTotal } from "@/lib/peak-sync";
-import { SLOT_TIMES, slotStartMin } from "@/lib/slots";
+import { SLOT_TIMES, slotStartMin, bySlot } from "@/lib/slots";
 
 // The facts lib/job-process needs, loaded for every job of a date range — once, in a
 // handful of queries. Read-only. "Paid" and "in PEAK" are answered exactly as Payments
@@ -118,5 +118,5 @@ export async function loadJobProcess(prisma: PrismaClient, range: { from: string
       out.push(row({ date, slotIdx, tourIds: dep.map((b) => b.tourId ?? "").filter(Boolean), guideId: null, jobNo: null, pax: dep.reduce((n, b) => n + (b.pax ?? 0), 0), bookings: dep.length }, stage));
     }
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.slotIdx - b.slotIdx || (a.guideId ?? "").localeCompare(b.guideId ?? ""));
+  return out.sort((a, b) => a.date.localeCompare(b.date) || bySlot(a.slotIdx, b.slotIdx) || (a.guideId ?? "").localeCompare(b.guideId ?? ""));
 }

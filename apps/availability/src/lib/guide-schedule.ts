@@ -1,7 +1,7 @@
 import { waitingForRoom } from "@/lib/group-room";
 import { prisma } from "@/lib/db";
 import { ticketsFromRate } from "@/lib/rate-kind";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, inTimeOrder } from "@/lib/slots";
 import { paxIndex } from "@/lib/assigned-pax";
 import { bookingRef } from "@/lib/booking-ref";
 import { defaultExpensesForTour, isApproved, isReviewExpense, type Booking as SheetBooking, type Expense } from "@/lib/jobsheet";
@@ -103,7 +103,7 @@ export async function guideSchedule(guideId: string, nowMs: number = Date.now(),
 
   // Before today, only what is still owed: a past tour already reported is done.
   // Without a lookback the list is exactly what it always was.
-  return rows.filter((a) => lookback === 0 || a.date >= today || !reported.has(`${a.date}|${a.slotIdx}`)).map((a) => {
+  return inTimeOrder(rows).filter((a) => lookback === 0 || a.date >= today || !reported.has(`${a.date}|${a.slotIdx}`)).map((a) => {
     const real = livePax.for(a.tourId, a.date, a.slotIdx, guideId);
     return {
       date: a.date, slotIdx: a.slotIdx, time: SLOT_TIMES[a.slotIdx] ?? "",

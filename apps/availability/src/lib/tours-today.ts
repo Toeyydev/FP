@@ -1,5 +1,5 @@
 import { paxIndex, type PaxBooking } from "@/lib/assigned-pax";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, bySlot } from "@/lib/slots";
 
 // Today's and tomorrow's departures, for the office's phone: who guides each one, how
 // many guests, whether the guide has checked in and how many guests have arrived.
@@ -53,5 +53,5 @@ export function buildTourCards(o: {
     if (e.pax <= 0) continue;
     cards.push({ ...e, time: SLOT_TIMES[e.slotIdx] ?? "", tourName: o.tourName(e.tourId), guideId: null, guideName: null, checkedAt: null, state: null, arrived: null, overdue: false });
   }
-  return cards.sort((a, b) => a.date.localeCompare(b.date) || a.slotIdx - b.slotIdx || a.tourName.localeCompare(b.tourName));
+  return cards.sort((a, b) => a.date.localeCompare(b.date) || bySlot(a.slotIdx, b.slotIdx) || a.tourName.localeCompare(b.tourName));
 }

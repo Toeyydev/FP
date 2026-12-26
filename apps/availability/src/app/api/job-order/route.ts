@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { isOps } from "@/lib/roles";
 import { guideJobOrder } from "@/lib/job-order";
 import { bookingRef } from "@/lib/booking-ref";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, bySlot } from "@/lib/slots";
 import type { JobOrderFacts } from "@/lib/job-order-form";
 
 const noStore = { headers: { "cache-control": "private, no-store" } };
@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
       select: { guideId: true, slotIdx: true, guide: { select: { displayName: true } }, tour: { select: { name: true } } },
       orderBy: [{ slotIdx: "asc" }, { guideId: "asc" }],
     });
-    return NextResponse.json({ jobs: rows.map((r) => ({ guideId: r.guideId, slotIdx: r.slotIdx, time: SLOT_TIMES[r.slotIdx] ?? "", tour: r.tour.name, guide: r.guide.displayName })) }, noStore);
+    return NextResponse.json({ jobs: rows.sort((a, b) => bySlot(a.slotIdx, b.slotIdx)).map((r) => ({ guideId: r.guideId, slotIdx: r.slotIdx, time: SLOT_TIMES[r.slotIdx] ?? "", tour: r.tour.name, guide: r.guide.displayName })) }, noStore);
   }
 
   const slotIdx = Number(q.get("slotIdx") ?? "-1");

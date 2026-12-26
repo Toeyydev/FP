@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
-import { SLOT_TIMES } from "@/lib/slots";
+import { SLOT_TIMES, bySlot } from "@/lib/slots";
 import { canViewFinance } from "@/lib/roles";
 import { noShowOutcome, type NoShowOutcome } from "@/lib/no-show-count";
 import { handoverLock } from "@/lib/tour-handover-server";
@@ -89,7 +89,7 @@ export async function GET(req: NextRequest) {
         noShows: (nsMap.get(`${date}|${slotIdx}`) ?? []).filter((n) => !n.g || n.g === guideId).map((n) => ({ name: n.name, ref: n.ref, pax: n.pax, noShowPax: n.noShowPax, countsInReports: n.countsInReports })),
       });
     }
-    rows.sort((a, b) => b.date.localeCompare(a.date) || a.slotIdx - b.slotIdx);
+    rows.sort((a, b) => b.date.localeCompare(a.date) || bySlot(a.slotIdx, b.slotIdx));
   }
 
   return NextResponse.json({ from, to, rows });

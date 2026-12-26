@@ -1,3 +1,4 @@
+import { bySlot } from "@/lib/slots";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
@@ -25,6 +26,6 @@ export async function GET() {
     seen.add(k);
     sheets.push({ guideId: d.guideId, date: d.date, slotIdx: d.slotIdx, ref: d.ref || `FOLK-BKK-${d.date.replace(/-/g, "")}` });
   }
-  sheets.sort((a, b) => a.date.localeCompare(b.date) || a.slotIdx - b.slotIdx);
+  sheets.sort((a, b) => a.date.localeCompare(b.date) || bySlot(a.slotIdx, b.slotIdx));
   return NextResponse.json({ count: sheets.length, sheets });
 }

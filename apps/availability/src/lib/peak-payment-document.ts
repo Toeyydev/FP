@@ -15,6 +15,7 @@
 // This file is pure: no database, no network. The routes supply the jobs and the
 // saved account chart, and the side effects arrive through CreateDocumentDeps and
 // PayDocumentDeps — which is what lets the order of operations be tested without either.
+import { bySlot } from "@/lib/slots";
 import { advanceBlock, advanceGap, advanceGapReason, type AdvanceBlock, type AdvanceGap, type JobAdvance } from "@/lib/advances/coverage";
 import { PEAK_VAT_TYPE } from "@/lib/peak-vat";
 import { paymentPayer } from "@/lib/payer-rules";
@@ -175,7 +176,7 @@ export function buildGuidePaymentDocument(input: {
   if (!input.jobs?.length) reasons.add("Select at least one job");
 
   // Stable order: the document reads job by job, in the order the tours ran.
-  const jobs = [...(input.jobs ?? [])].sort((a, b) => a.date.localeCompare(b.date) || a.slotIdx - b.slotIdx);
+  const jobs = [...(input.jobs ?? [])].sort((a, b) => a.date.localeCompare(b.date) || bySlot(a.slotIdx, b.slotIdx));
 
   const seen = new Set<string>();
   for (const j of jobs) {

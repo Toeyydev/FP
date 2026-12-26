@@ -152,7 +152,9 @@ export async function POST(req: NextRequest) {
   // every rule a direct assignment keeps (lib/manual-assign).
   // The tour at the new time is the one that departs then (palace-only runs only at 14:00).
   let assignGuide = false;
-  const destTourId = tourId ? slotAwareTourId(tourId, d.to.slotIdx) : null;
+  // Moved to another day at the same time, it stays the tour it is.
+  const tourThere = (t: string) => (d.to.slotIdx === from.slotIdx ? t : slotAwareTourId(t, d.to.slotIdx));
+  const destTourId = tourId ? tourThere(tourId) : null;
   if (d.guideId && destTourId && d.keepGuide && !join && !reasons.length) {
     const there = await prisma.assignment.findUnique({ where: { guideId_date_slotIdx: { guideId: d.guideId, ...d.to } }, select: { tourId: true } });
     if (there && there.tourId !== destTourId) reasons.push(`${d.guideId} already runs another tour at that time`);
@@ -175,7 +177,7 @@ export async function POST(req: NextRequest) {
           ...(join ? { tourId: join.tourId, assignedGuideId: join.tag ? join.guideId : null } : {
             assignedGuideId: d.keepGuide ? d.guideId ?? null : null,
             // The tour that departs at the new time (lib/bookings: palace-only runs only at 14:00).
-            ...(b.tourId && slotAwareTourId(b.tourId, d.to.slotIdx) !== b.tourId ? { tourId: slotAwareTourId(b.tourId, d.to.slotIdx) } : {}),
+            ...(b.tourId && tourThere(b.tourId) !== b.tourId ? { tourId: tourThere(b.tourId) } : {}),
           }) },
       });
     }

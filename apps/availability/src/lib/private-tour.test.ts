@@ -37,6 +37,8 @@ describe("private tours", () => {
   it("the listing (Rate or product) saying Private locks the booking; a private guide or car does not", () => {
     expect(privateFromListing("Private only your group no entrance tickets", "Example Temples")).toBe(true);
     expect(privateFromListing("Private Tour – Your Group Only", null)).toBe(true);
+    expect(privateFromListing("Full-Day Private Guide – Your Group Only", "Customized Full-Day Private Guide (8 Hours)")).toBe(true);
+    expect(privateFromListing("Private only your group - excluded entrance tickets", null)).toBe(true);
     expect(privateFromListing("Standard rate", "Example Private Walk")).toBe(true);
     expect(privateFromListing("Tour with all entrance tickets", "Temples with a private guide")).toBe(false);
     expect(privateFromListing(null, null)).toBe(false);
