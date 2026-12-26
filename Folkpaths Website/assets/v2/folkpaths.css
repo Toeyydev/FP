@@ -1181,12 +1181,22 @@ body[data-consent-open="true"] #folk-new .messaging{display:none}
 @media(min-width:901px){#folk-new .fp-review-start>.fp-scores{flex:0 0 392px;margin:0}#folk-new .fp-review-start .fp-scores p{width:100%}}
 @media(min-width:901px) and (max-width:1240px){#folk-new .fp-headline .fp-scores p{width:100%}#folk-new .fp-headline .fp-scores{flex:0 0 auto;max-width:400px}#folk-new .fp-headline{column-gap:18px}}
 
-/* partnerships page */
-#folk-new [data-page=partnerships] .fp-partner{padding-top:40px;padding-bottom:40px}
-#folk-new .fp-partner-more{padding-bottom:80px}
-#folk-new .fp-partner-more h2{font-family:FolkLora,Georgia,serif;font-weight:500;font-size:30px;margin:0 0 16px}
-#folk-new .fp-partner-tours{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 36px}
-#folk-new .fp-partner-tours a{display:block;border-top:1px solid #e3cf8c;padding:14px 0;text-decoration:none;color:inherit}
-#folk-new .fp-partner-tours b{display:block;font-size:15px}
-#folk-new .fp-partner-tours span{font-size:13px;opacity:.75}
-@media(max-width:800px){#folk-new .fp-partner-tours{grid-template-columns:minmax(0,1fr)}}
+/* partnerships page: content sits directly on the page */
+#folk-new [data-page=partnerships] .fp-partner{max-width:1256px;padding-top:56px;padding-bottom:88px}
+#folk-new [data-page=partnerships] .fp-card{background:none;border-radius:0;padding:0;display:flex;flex-direction:column;gap:40px;align-items:stretch}
+#folk-new [data-page=partnerships] .fp-copy{display:contents}
+#folk-new [data-page=partnerships] .fp-intro{order:1;max-width:720px;gap:18px}
+#folk-new [data-page=partnerships] .fp-intro h1{font-size:52px}
+#folk-new [data-page=partnerships] .fp-intro p{font-size:18px}
+#folk-new [data-page=partnerships] .fp-slider{order:2;aspect-ratio:2.1;flex:none;width:100%}
+#folk-new [data-page=partnerships] .fp-card ul{order:3;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}
+#folk-new [data-page=partnerships] .fp-card li{border-top:2px solid #e3cf8c;padding:18px 0 0;font-size:15px;line-height:1.6}
+#folk-new [data-page=partnerships] .fp-card li b{font-family:FolkLora,Georgia,serif;font-weight:500;font-size:20px;margin-bottom:6px}
+@media(max-width:800px){
+#folk-new [data-page=partnerships] .fp-partner{padding:28px 20px 48px}
+#folk-new [data-page=partnerships] .fp-card{gap:28px}
+#folk-new [data-page=partnerships] .fp-intro h1{font-size:36px}
+#folk-new [data-page=partnerships] .fp-intro p{font-size:16px}
+#folk-new [data-page=partnerships] .fp-slider{aspect-ratio:1.4}
+#folk-new [data-page=partnerships] .fp-card ul{grid-template-columns:minmax(0,1fr);gap:18px}
+}

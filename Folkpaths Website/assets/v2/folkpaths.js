@@ -404,7 +404,7 @@ function reviewsPage(){
  return wrap('<div class="fp-review-start">'+start('What Travelers <em>Say</em>','Highlights from eight guest reviews on GetYourGuide and Viator. Select a source to visit the tour listing.')+ratingBadges+'</div>'+'<div class="reviews">'+reviews.map((_,index)=>reviewBox(index,true)).join('')+'</div><div class="after">'+out('https://www.getyourguide.com/folkpaths-coltd-s691771/','Read on GetYourGuide')+out('https://www.tripadvisor.com/Attraction_Review-g293916-d34112128-Reviews-Folkpaths_Co_Ltd-Bangkok.html','Read on Tripadvisor')+'</div>','below')+'<div class="photo-band">'+wrap('<div><h2>Walked With Us?</h2><p>Share your experience on Trustpilot.</p></div><div class="methods">'+out('https://www.trustpilot.com/review/folkpaths.com','Review Us on Trustpilot','action')+'</div>','pad submit-review')+'</div>'
 }
 function partnershipsPage(){
- return partnerSection+wrap('<h2>Tours We Run</h2><ul class="fp-partner-tours">'+tours.map(t=>'<li>'+go('t-'+t[0],'<b>'+t[1]+'</b><span>'+t[3]+' · '+t[4]+'</span>','')+'</li>').join('')+'</ul>','fp-partner-more')
+ return partnerSection
 }
 function about(){
  return wrap(site.querySelector('#fn-about').innerHTML,'principles')
