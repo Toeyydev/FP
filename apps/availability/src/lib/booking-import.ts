@@ -306,6 +306,8 @@ export function sweepNeedsReconcile(
     if (plan.frozen.has(a.guideId)) continue;
     const owned = bookings.filter((b) => plan.owner.get(b.id) === a.guideId);
     if (owned.some((b) => b.status === "PENDING")) return true;
+    // On this guide's job but untagged, beside another guide's guests: the reconciliation tags it.
+    if (owned.some((b) => !b.assignedGuideId) && bookings.some((b) => b.status !== "CANCELLED" && b.assignedGuideId && b.assignedGuideId !== a.guideId)) return true;
     const rows = sheets.find((s) => s.guideId === a.guideId)?.rows;
     // The expected pax the reconciliation keeps: the sheet's guest total, or the bookings when there is no sheet.
     const target = rows ? rows.reduce((s, r) => s + (Number(r.bookedPax) || 0), 0) : owned.reduce((s, b) => s + (b.pax ?? 0), 0);

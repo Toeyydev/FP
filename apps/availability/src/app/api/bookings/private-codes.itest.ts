@@ -144,6 +144,25 @@ describe("the office sees what the guide sees", () => {
     await prisma.booking.create({ data: { source: "GetYourGuide", externalRef: "EXGONE", date: DATE, slotIdx: 0, pax: 1, status: "CANCELLED" } });
     expect(await all("q=EXGONE")).toHaveLength(1);
   });
+  // 27 Dec 2026: the last guest to join beside a private party stayed untagged until the next one
+  // arrived, so the guide had no phone number for them.
+  it("a guest who joins beside a private party is tagged to the guide at once; one left untagged before is tagged by the sweep", async () => {
+    await arrive("EXPRIV", "08:30", true);
+    expect((await place((await row("EXPRIV")).id, "G-962")).status).toBe(200);
+    await arrive("EXJOIN1", "08:30", false);
+    expect((await place((await row("EXJOIN1")).id, "G-961")).status).toBe(200);
+    await arrive("EXJOIN2", "08:30", false);
+    expect(await row("EXJOIN2")).toMatchObject({ status: "OFFERED", assignedGuideId: "G-961" });
+    expect(await sheetRefs("G-961")).toEqual(["EXJOIN1", "EXJOIN2"]);
+    await prisma.booking.updateMany({ where: { externalRef: "EXJOIN2" }, data: { assignedGuideId: null } });
+    await reconcileAssignedBookings(true);
+    expect((await row("EXJOIN2")).assignedGuideId).toBe("G-961");
+    expect((await row("EXPRIV")).assignedGuideId).toBe("G-962");
+    // Nothing left to do: the sweep does not run the departure again.
+    const at0 = (await prisma.jobSheet.findFirstOrThrow({ where: { guideId: "G-961", date: DATE } })).updatedAt;
+    await reconcileAssignedBookings(true);
+    expect((await prisma.jobSheet.findFirstOrThrow({ where: { guideId: "G-961", date: DATE } })).updatedAt).toEqual(at0);
+  });
   it("the inbox keeps today's tour after it starts while a guide has it", async () => {
     const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
     const early = at("07:00");
