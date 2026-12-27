@@ -112,6 +112,11 @@ export function tourForKind(tourId: string | null, slotIdx: number | null | unde
 /** Does the product's own name list the palace, Wat Pho and Wat Arun? */
 export const namesCombinedTour = (name: string | null | undefined): boolean =>
   !!name && /grand\s+palace|phra\s*kaew/i.test(name) && /wat\s+pho/i.test(name) && /wat\s+arun/i.test(name);
+/** The join-in code, at this time, of a product whose own name lists all three temples; null at a
+ *  time no palace tour leaves. A new private product then needs nobody to map it (27 Dec 2026:
+ *  "Private Grand Palace, Wat Pho & Wat Arun" waited on no board the night before its tour). */
+export const combinedTourByName = (name: string | null | undefined, slotIdx: number | null | undefined): string | null =>
+  slotIdx != null && PALACE_SLOTS.has(slotIdx) && namesCombinedTour(name) ? slotAwareTourId("T-001", slotIdx, name) : null;
 //
 // The China Town food tour is one tour run at three times, kept as one tour id per
 // departure: T-007 16:30, T-008 17:30, T-009 18:30. A product name maps to ONE of them, so

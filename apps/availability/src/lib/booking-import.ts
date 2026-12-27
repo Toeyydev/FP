@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { bokunNumber, hideArrivingTwin, hideWaitingTwins, numbersTwiceInADay } from "@/lib/booking-twins";
-import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourForKind, isPrivateTourId, PRIVATE_TOURS, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking, PRIVATE_ONLY_SLOTS, inPrivateOnlyRound } from "@/lib/bookings";
+import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourForKind, isPrivateTourId, PRIVATE_TOURS, combinedTourByName, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking, PRIVATE_ONLY_SLOTS, inPrivateOnlyRound } from "@/lib/bookings";
 import { isEveningSlot } from "@/lib/slots";
 import { sendPushToUser } from "@/lib/push";
 import { linePush, linePushFlex, lineEnabled } from "@/lib/line";
@@ -171,16 +171,16 @@ async function autoLockPrivate(id: string, via: ReconcileSource): Promise<void> 
 
 const waitingForGuide = (b: { status: string; assignedGuideId: string | null }) => b.status === "PENDING" && !b.assignedGuideId;
 
-/** Waiting private bookings still filed under the join-in tour's code: given the private code of
- *  their round. Only while nobody has them — a guide's job keeps the code it was made with. */
+/** Waiting private bookings still filed under the join-in tour's code, or under none though their
+ *  product names the three temples: given the private code of their round. Only while nobody has them — a guide's job keeps the code it was made with. */
 async function filePrivateTours(today: string): Promise<void> {
   try {
-    const waiting = await prisma.booking.findMany({ where: { date: { gte: today }, isPrivate: true, status: "PENDING", assignedGuideId: null, tourId: { in: ["T-001", "T-002"] } }, select: { id: true, tourId: true, slotIdx: true, date: true, externalRef: true, confirmationCode: true } });
+    const waiting = await prisma.booking.findMany({ where: { date: { gte: today }, isPrivate: true, status: "PENDING", assignedGuideId: null, OR: [{ tourId: { in: ["T-001", "T-002"] } }, { tourId: null, productName: { contains: "wat arun", mode: "insensitive" } }] }, select: { id: true, productName: true, tourId: true, slotIdx: true, date: true, externalRef: true, confirmationCode: true } });
     if (!waiting.length) return;
-    const known = new Set((await prisma.tour.findMany({ where: { id: { in: PRIVATE_TOURS.map(([id]) => id) } }, select: { id: true } })).map((t) => t.id));
+    const known = new Set((await prisma.tour.findMany({ where: { id: { in: ["T-001", "T-002", ...PRIVATE_TOURS.map(([id]) => id)] } }, select: { id: true } })).map((t) => t.id));
     for (const b of waiting) {
-      const to = tourForKind(b.tourId, b.slotIdx, true);
-      if (!isPrivateTourId(to) || !known.has(to!)) continue;
+      const to = tourForKind(b.tourId ?? combinedTourByName(b.productName, b.slotIdx), b.slotIdx, true);
+      if (!to || to === b.tourId || (b.tourId && !isPrivateTourId(to)) || !known.has(to)) continue;
       const hit = await prisma.booking.updateMany({ where: { id: b.id, status: "PENDING", assignedGuideId: null, tourId: b.tourId, slotIdx: b.slotIdx }, data: { tourId: to } });
       if (hit.count) await audit({ action: "booking.tour_refiled", entityType: "Booking", entityId: b.id, detail: { bookingRef: bookingRef(b.externalRef, b.confirmationCode) || null, date: b.date, slotIdx: b.slotIdx, from: b.tourId, to, reason: "a private booking takes the private tour's code" } });
     }
@@ -193,7 +193,7 @@ async function filePrivateTours(today: string): Promise<void> {
  *  that arrived two days before the lock existed still showed as a join-in job. Never throws. */
 async function lockPrivateAlreadyHere(today: string): Promise<void> {
   try {
-    const open = await prisma.booking.findMany({ where: { date: { gte: today }, isPrivate: false, status: { in: [...SHEET_BOOKING_STATUSES] }, OR: [{ rateTitle: { contains: "private", mode: "insensitive" } }, { productName: { contains: "private", mode: "insensitive" } }, { rateTitle: { contains: "ส่วนตัว" } }, { productName: { contains: "ส่วนตัว" } }, { slotIdx: { in: PRIVATE_ONLY_SLOTS } }] }, select: { id: true } });
+    const open = await prisma.booking.findMany({ where: { date: { gte: today }, isPrivate: false, status: { in: [...SHEET_BOOKING_STATUSES] }, OR: [{ rateTitle: { contains: "private", mode: "insensitive" } }, { rateTitle: { contains: "only for you", mode: "insensitive" } }, { productName: { contains: "private", mode: "insensitive" } }, { rateTitle: { contains: "ส่วนตัว" } }, { productName: { contains: "ส่วนตัว" } }, { slotIdx: { in: PRIVATE_ONLY_SLOTS } }] }, select: { id: true } });
     for (const b of open) { try { await autoLockPrivate(b.id, "sweep"); } catch { /* an operator can still tick it */ } }
   } catch { /* the sweep goes on */ }
 }
@@ -541,11 +541,14 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
     // ...unless the time alone says which tour it is (16:30–18:30 run only the food tour).
     if (isChannelProductName(p.productName) && isEveningSlot(p.slotIdx)) tourId = channelOnlyEveningTourId(p.slotIdx);
   }
+  // A private listing of the three temples names its own tour: no mapping to wait for.
+  const byName = !tourId && privateFromListing(p.rateTitle, p.productName) ? combinedTourByName(p.productName, p.slotIdx) : null;
+  if (byName && (await prisma.tour.findUnique({ where: { id: byName }, select: { id: true } }))) tourId = byName;
   // A product name nobody has mapped to a tour yet — usually the channel renamed a product.
   // Its bookings land on no board until someone maps it, so say so the same day, once per
   // name (notifyOps de-duplicates on the message). Not for a cancellation, and not for a
   // name that IS mapped but deliberately left without a tour (an evening channel-only slot).
-  if (p.productName && !opts.cancelled && !(await prisma.productMap.findUnique({ where: { productKey: productKey(p.productName) } }).catch(() => null))) {
+  if (p.productName && !tourId && !opts.cancelled && !(await prisma.productMap.findUnique({ where: { productKey: productKey(p.productName) } }).catch(() => null))) {
     await notifyOps(
       `New product name "${p.productName}" is not mapped to a tour — its bookings are on no board. Map it on Product map.`,
       "Unmapped product", `"${p.productName}" — map it to a tour`,

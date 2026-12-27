@@ -127,6 +127,35 @@ describe("private and join-in at 08:30", () => {
   });
 });
 
+// Owner, 27 Dec 2026: "Rate Only for you คือ Private". The product was new, so nobody had mapped it.
+describe("the Rate Only for you", () => {
+  const NEW = "Example: Private Grand Palace, Wat Pho & Wat Arun Walk";
+  const only = (ref: string, t: string, productName = NEW) => importParsed(
+    { externalId: `EX-${ref}`, externalRef: ref, confirmationCode: `CODE-${ref}`, customerName: `Guest ${ref}`, date: DATE, pax: 4, productName, rateTitle: "Only for you", startTime: t, slotIdx: at(t) },
+    { source: "GetYourGuide", cancelled: false, via: "webhook" });
+  const alerts = () => prisma.notification.count({ where: { message: { contains: "is not mapped to a tour" } } });
+  it("arrives private, with the code of its round and no mapping to wait for", async () => {
+    for (const [t, id] of [["08:30", "T-010"], ["10:30", "T-011"], ["12:30", "T-012"], ["14:30", "T-013"], ["13:30", "T-002"]]) {
+      await only(`EX${t}`, t);
+      expect(await row(`EX${t}`)).toMatchObject({ tourId: id, isPrivate: true, status: "PENDING" });
+    }
+    expect(await alerts()).toBe(0);
+  });
+  it("is private when only the channel's name came with it", async () => {
+    await prisma.productMap.create({ data: { productKey: productKey("GetYourGuide"), productName: "GetYourGuide", tourId: "T-001" } });
+    await only("EXCHANNEL", "08:30", "GetYourGuide");
+    expect(await row("EXCHANNEL")).toMatchObject({ tourId: "T-010", isPrivate: true });
+  });
+  it("one already waiting without a tour is filed by the sweep; another product still asks to be mapped", async () => {
+    await prisma.booking.create({ data: { source: "GetYourGuide", externalRef: "EXOLD", date: DATE, slotIdx: at("08:30"), pax: 4, productName: NEW, rateTitle: "Only for you", isPrivate: true, status: "PENDING" } });
+    await only("EXOTHER", "08:30", "Example Private River Walk");
+    await reconcileAssignedBookings(true);
+    expect((await row("EXOLD")).tourId).toBe("T-010");
+    expect(await row("EXOTHER")).toMatchObject({ tourId: null, isPrivate: true });
+    expect(await alerts()).toBe(1);
+  });
+});
+
 // Owner, 27 Dec 2026: the guide saw a booking the office could not find.
 describe("the office sees what the guide sees", () => {
   const all = async (qs: string) => (await (await GET(new NextRequest(`http://test.local/api/bookings?view=all&${qs}`))).json()).bookings as { status: string; slotIdx: number; guideId: string | null }[];
