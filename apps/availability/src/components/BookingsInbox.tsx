@@ -475,9 +475,9 @@ export default function BookingsInbox() {
                   </div>
                 )}
                 <div style={{ border: "1.5px solid var(--line)", borderRadius: 12, marginBottom: 10, overflow: "hidden" }}>
-                  <button onClick={() => setOpenDates((o) => ({ ...o, [date]: !open }))} style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: "12px 14px", background: open ? "#f3f6f4" : "#fff", border: "none", borderBottom: open ? "1px solid var(--line)" : "none", cursor: "pointer", font: "inherit", textAlign: "left" }}>
+                  <button onClick={() => setOpenDates((o) => ({ ...o, [date]: !open }))} style={{ width: "100%", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "12px 14px", background: open ? "#f3f6f4" : "#fff", border: "none", borderBottom: open ? "1px solid var(--line)" : "none", cursor: "pointer", font: "inherit", textAlign: "left" }}>
                     <span style={{ display: "inline-block", transform: open ? "rotate(90deg)" : "none", transition: "transform .15s", color: "var(--ink-soft)" }}>▸</span>
-                    <b style={{ flex: 1 }}>{fmtDay(date)}</b>
+                    <b style={{ flex: 1, whiteSpace: "nowrap" }}>{fmtDay(date)}</b>
                     {dayOver && <span className="badge" style={{ background: "#fbe6e2", color: "#b23b2e" }}>over {CAP}</span>}
                     {need > 0 && <span className="badge js-day-need" style={{ background: "#fdf3e7", color: "#b45309" }}>{need} need{need === 1 ? "s" : ""} a guide</span>}
                     <span className="badge">{dayGroups.length} tour{dayGroups.length > 1 ? "s" : ""}</span>
