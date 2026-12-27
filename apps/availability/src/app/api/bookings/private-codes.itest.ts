@@ -130,6 +130,14 @@ describe("private and join-in at 08:30", () => {
 // Owner, 27 Dec 2026: the guide saw a booking the office could not find.
 describe("the office sees what the guide sees", () => {
   const all = async (qs: string) => (await (await GET(new NextRequest(`http://test.local/api/bookings?view=all&${qs}`))).json()).bookings as { status: string; slotIdx: number; guideId: string | null }[];
+  it("All bookings names no guide for a booking that still waits beside another guide's job", async () => {
+    await prisma.booking.create({ data: { source: "GetYourGuide", externalRef: "EXJOIN", date: DATE, slotIdx: at("13:30"), tourId: "T-002", pax: 2, status: "OFFERED" } });
+    await prisma.assignment.create({ data: { guideId: "G-961", date: DATE, slotIdx: at("13:30"), tourId: "T-002", pax: 2 } });
+    await arrive("EXPRIV", "13:30", true);
+    expect(await row("EXPRIV")).toMatchObject({ status: "PENDING", assignedGuideId: null });
+    expect((await all("q=EXPRIV"))[0].guideId).toBeNull();
+    expect((await all("q=EXJOIN"))[0].guideId).toBe("G-961");
+  });
   it("All bookings lists a rebooked guest once: the live booking, with its guide; the old rows on request", async () => {
     const base = { source: "GetYourGuide", externalRef: "EXREBOOK", date: DATE, pax: 3 };
     await prisma.booking.create({ data: { ...base, slotIdx: at("08:30"), tourId: "T-001", status: "CANCELLED" } });
