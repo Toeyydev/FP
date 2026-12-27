@@ -1039,7 +1039,17 @@ body{min-width:0}
  #folk-new [data-page=blog] .wrap>.start{margin-inline:calc(var(--g) * -1);padding:34px var(--g) 22px;color:#fff;background:linear-gradient(#150f0966,#150f09b3),url(/assets/v2/fp-6.jpeg) center/cover}
  #folk-new [data-page=blog] .start h1{color:#fff}
  #folk-new [data-page=blog] .start h1 em{color:#ffd65c}
- #folk-new [data-page=blog] .cats,#folk-new [data-page=blog] .wrap:not(.filtered) .site-results>:is(.headline,.deck){display:none}
+ #folk-new [data-page=blog] .cats{display:none}
+ /* Local Picks come first on phones too, as compact rows */
+ #folk-new [data-page=blog] .wrap:not(.filtered) .site-results{display:flex;flex-direction:column}
+ #folk-new [data-page=blog] .wrap:not(.filtered) .site-results>.headline{order:-2;margin:12px 0 2px}
+ #folk-new [data-page=blog] .wrap:not(.filtered) .site-results>.headline h2{font-size:21px}
+ #folk-new [data-page=blog] .wrap:not(.filtered) .site-results>.deck{order:-1;display:block}
+ #folk-new [data-page=blog] .wrap:not(.filtered) .site-results>.deck .story{display:grid;grid-template-columns:68px minmax(0,1fr);gap:13px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+ #folk-new [data-page=blog] .wrap:not(.filtered) .site-results>.deck .pic{aspect-ratio:1.25}
+ #folk-new [data-page=blog] .wrap:not(.filtered) .site-results>.deck .pic::after{display:none}
+ #folk-new [data-page=blog] .wrap:not(.filtered) .site-results>.deck h3{font-size:15px;line-height:1.35;margin:0}
+ #folk-new [data-page=blog] .wrap:not(.filtered) .site-results>.deck .meta b,#folk-new [data-page=blog] .wrap:not(.filtered) .site-results>.deck .meta i{display:none}
  #folk-new .cat-blocks{display:block}
  #folk-new [data-page=blog] .site-results{padding-top:8px}
  #folk-new .cat-block{padding-top:20px}
@@ -1215,3 +1225,5 @@ body[data-consent-open="true"] #folk-new .messaging{display:none}
 /* post photos: never cut the top (temple spires) when a card crops them */
 #folk-new img[src*="/assets/v2/blog/"]{object-position:50% 0}
 #folk-new .cats img{object-position:50% 0}
+/* blog index: View All reads as a button */
+#folk-new .cat-block .textlink{border:1px solid currentColor;border-radius:999px;padding:.4rem .9rem}
