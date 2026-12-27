@@ -20,7 +20,7 @@ type Ck = { guideId: string; date: string; slotIdx: number; type: string; at: Da
 export function buildTourCards(o: {
   today: string; dates: string[]; nowMin: number;
   assignments: Assign[]; bookings: Bk[]; checkins: Ck[];
-  tourName: (id: string) => string; guideName: (gid: string) => string;
+  tourName: (id: string) => string; jobName?: (a: Assign, name: string) => string; guideName: (gid: string) => string;
 }): TourCard[] {
   const pax = paxIndex(o.bookings);
   const arrived = paxIndex(o.bookings.filter((b) => b.arrivedAt && b.date === o.today).map((b) => ({ ...b, pax: Math.max(0, (b.pax ?? 0) - (b.noShowPax ?? 0)) })));
@@ -31,7 +31,7 @@ export function buildTourCards(o: {
   const cards: TourCard[] = o.assignments.filter((a) => o.dates.includes(a.date)).map((a) => {
     const c = ck.get(`${a.guideId}|${a.date}|${a.slotIdx}`);
     return {
-      date: a.date, slotIdx: a.slotIdx, time: SLOT_TIMES[a.slotIdx] ?? "", tourId: a.tourId, tourName: o.tourName(a.tourId),
+      date: a.date, slotIdx: a.slotIdx, time: SLOT_TIMES[a.slotIdx] ?? "", tourId: a.tourId, tourName: o.jobName?.(a, o.tourName(a.tourId)) ?? o.tourName(a.tourId),
       guideId: a.guideId, guideName: o.guideName(a.guideId), pax: pax.for(a.tourId, a.date, a.slotIdx, a.guideId) ?? a.pax ?? 0,
       checkedAt: c ? c.at.toISOString() : null, state: c?.type ?? null,
       arrived: a.date === o.today ? (arrived.for(a.tourId, a.date, a.slotIdx, a.guideId) ?? 0) : null,

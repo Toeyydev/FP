@@ -11,6 +11,7 @@ import BookingsTable from "@/components/BookingsTable";
 import RecordPastTourDialog from "@/components/RecordPastTourDialog";
 import JoinDepartureDialog from "@/components/JoinDepartureDialog";
 import { bookingRef } from "@/lib/booking-ref";
+import { jobTourName } from "@/lib/private-tour";
 import { PAX_PER_GUIDE, MAX_GUIDES_PER_TOUR } from "@/lib/capacity";
 
 const CAP = PAX_PER_GUIDE; // per-guide seat cap (single source: lib/capacity)
@@ -263,13 +264,22 @@ export default function BookingsInbox() {
     return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] ?? items[0]?.tourId ?? "";
   };
   const needMap = bookings.filter((b) => b.status !== "OFFERED" && (!b.tourId || b.slotIdx == null || !b.date));
-  const ready = bookings.filter((b) => b.status !== "OFFERED" && b.tourId && b.slotIdx != null && b.date);
+  // Every upcoming tour, with a guide or not (owner, 27 Dec 2026: the office must see the guests
+  // the guide sees — a booking used to leave this list the moment a guide had it).
+  const ready = bookings.filter((b) => b.tourId && b.slotIdx != null && b.date);
+
+  // The same booking number live at another time: one guest, two guides (27 Dec 2026).
+  const twinOf = (b: Booking): string | null => {
+    const t = b.externalRef ? bookings.find((x) => x.id !== b.id && x.externalRef === b.externalRef) : undefined;
+    return t ? `${t.date !== b.date ? `${t.date} ` : ""}${t.slotIdx != null ? SLOTS[t.slotIdx]?.start ?? "" : ""}${t.guide ? ` ${t.guide}` : ""}`.trim() || "another booking" : null;
+  };
 
   // Group ready bookings by date + slot ONLY — everything at the same time slot is
   // ONE job for one guide (regardless of tour/channel) — except the private tour, which has its
-  // own code and its own guide (lib/bookings PRIVATE_TOURS): a card of its own.
+  // own code and its own guide (lib/bookings PRIVATE_TOURS): a card of its own. Guests a guide
+  // has are that guide's card; the ones nobody has yet are another.
   const groups: Record<string, Booking[]> = {};
-  for (const b of ready) { const k = `${b.date}|${b.slotIdx}${isPrivateTourId(b.tourId) ? "|private" : ""}`; (groups[k] ??= []).push(b); }
+  for (const b of ready) { const k = `${b.date}|${b.slotIdx}${b.guideId ? `|${b.guideId}` : isPrivateTourId(b.tourId) ? "|private" : ""}`; (groups[k] ??= []).push(b); }
 
   // Modern inbox: group the slot-jobs by DATE so the operator sees one collapsible
   // row per tour-day (only days that actually have tours appear).
@@ -437,7 +447,7 @@ export default function BookingsInbox() {
 
           {/* Ready — one collapsible row per tour-day (only days with tours show) */}
           <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0 8px" }}>
-            <h3 style={{ fontSize: 14, margin: 0 }}>Ready to offer</h3>
+            <h3 style={{ fontSize: 14, margin: 0 }}>Upcoming tours</h3>
             {readyMonths.length > 1 && (
               <select className="search" style={{ flex: "none", width: 160, marginLeft: "auto" }} value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} title="Filter by month">
                 <option value="">All months</option>
@@ -445,11 +455,12 @@ export default function BookingsInbox() {
               </select>
             )}
           </div>
-          {readyDates.length === 0 ? <div className="op-empty">No bookings ready. New Bokun bookings will appear here automatically.</div> : (
+          {readyDates.length === 0 ? <div className="op-empty">No upcoming bookings. New Bokun bookings will appear here automatically.</div> : (
             shownDates.map((date, di) => {
               const dayGroups = byDate[date];
               const dayPax = dayGroups.reduce((s, [, items]) => s + items.reduce((a, b) => a + (b.pax ?? 0), 0), 0);
               const dayOver = dayGroups.some(([, items]) => items.reduce((a, b) => a + (b.pax ?? 0), 0) > CAP);
+              const need = dayGroups.filter(([, items]) => !items.some((b) => b.guideId) && !items.every((b) => b.status === "OFFERED" && !b.needsGuide)).length;
               const open = openDates[date] ?? (di === 0);
               const month = date.slice(0, 7);
               const showMonth = di === 0 || shownDates[di - 1].slice(0, 7) !== month;
@@ -468,6 +479,7 @@ export default function BookingsInbox() {
                     <span style={{ display: "inline-block", transform: open ? "rotate(90deg)" : "none", transition: "transform .15s", color: "var(--ink-soft)" }}>▸</span>
                     <b style={{ flex: 1 }}>{fmtDay(date)}</b>
                     {dayOver && <span className="badge" style={{ background: "#fbe6e2", color: "#b23b2e" }}>over {CAP}</span>}
+                    {need > 0 && <span className="badge js-day-need" style={{ background: "#fdf3e7", color: "#b45309" }}>{need} need{need === 1 ? "s" : ""} a guide</span>}
                     <span className="badge">{dayGroups.length} tour{dayGroups.length > 1 ? "s" : ""}</span>
                     <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>{dayPax} pax</span>
                   </button>
@@ -485,11 +497,14 @@ export default function BookingsInbox() {
                         const waiting = allWaiting[0]?.isPrivate ? [allWaiting[0]] : allWaiting.filter((b) => !b.isPrivate);
                         const mixed = items.length > 1 && items.some((b) => b.isPrivate);
                         const shareGuides = waiting[0]?.needsGuide ?? null;
+                        // Every guest here is on an offer a guide has not answered yet.
+                        const offered = !assignedGuide && !shareGuides && items.every((b) => b.status === "OFFERED");
+                        const privateJob = items.length > 0 && items.every((b) => b.isPrivate);
                         const waitingPax = waiting.reduce((s, b) => s + (b.pax ?? 0), 0);
                         return (
                           <div key={key} className="op-toolbar" style={{ borderRadius: 10, border: "1px solid var(--line)", background: assignedGuide ? "var(--grey-bg, #f6f5f3)" : "#fff", flexWrap: "wrap", alignItems: "center" }}>
                             <div style={{ flex: 1, minWidth: 240 }}>
-                              <b>{slot?.start} · {tourName(tourId)}</b>
+                              <b>{slot?.start} · {jobTourName(tourName(tourId), privateJob)}</b>
                               <div style={{ fontSize: 12.5, color: "var(--ink-soft)", marginTop: 3 }}>
                                 {items.length} booking(s) · {pax} pax{pax > CAP ? ` ⚠️ over ${CAP} — split into separate jobs` : ""}
                               </div>
@@ -497,7 +512,8 @@ export default function BookingsInbox() {
                                 {items.map((b) => (
                                   <span key={b.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#fff", border: "1px solid var(--line,#ddd)", borderRadius: 20, padding: "2px 6px 2px 10px", fontSize: 12 }}>
                                     <button onClick={() => openDetail(b.id)} title="Details" style={{ border: "none", background: "none", cursor: "pointer", padding: 0, font: "inherit" }}>{bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—"} ×{b.pax ?? "?"}{b.isPrivate ? " · ส่วนตัว" : ""} ℹ️</button>
-                                    <button title="Delete" onClick={() => removeBooking(b.id, bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—")} style={{ border: "none", background: "#fbe6e2", color: "#b23b2e", borderRadius: "50%", width: 18, height: 18, cursor: "pointer", lineHeight: 1, fontWeight: 700 }}>×</button>
+                                    {twinOf(b) && <span className="js-twin" title="The same booking number is live at another time too — set the wrong one to IGNORED in its Details" style={{ color: "#b23b2e", fontWeight: 700 }}>⚠ ซ้ำกับ {twinOf(b)}</span>}
+                                    {!b.guideId && <button title="Delete" onClick={() => removeBooking(b.id, bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—")} style={{ border: "none", background: "#fbe6e2", color: "#b23b2e", borderRadius: "50%", width: 18, height: 18, cursor: "pointer", lineHeight: 1, fontWeight: 700 }}>×</button>}
                                   </span>
                                 ))}
                               </div>
@@ -538,6 +554,8 @@ export default function BookingsInbox() {
                               </div>
                             ) : assignedGuide ? (
                               <span className="badge active" title="This slot is already dispatched to a guide" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700 }}>✓ Assigned to <span className="gid">{assignedGuide}</span>{assignedName && assignedName !== assignedGuide ? ` · ${assignedName}` : ""}</span>
+                            ) : offered ? (
+                              <span className="badge js-offer-out" title="Sent to guides — nobody has accepted yet" style={{ fontSize: 12, fontWeight: 700 }}>📨 Offer sent — waiting for a guide</span>
                             ) : mixed ? (
                               <div className="js-private-mix" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
                                 <span className="badge" style={{ background: "#fdf3e7", color: "#b45309", fontSize: 12, fontWeight: 700, whiteSpace: "normal" }}>รอบนี้มีงานส่วนตัว ต้องแยกไกด์</span>
@@ -568,7 +586,9 @@ export default function BookingsInbox() {
                               </>
                             )}
                             <button className="btn sm" title="Export this tour's job sheet as a PDF (Save as PDF in the print dialog)" onClick={() => openJobSheetPdf(items, assignedGuide || grpGuide[key])}>📄 Job sheet PDF</button>
-                            <button className="btn sm danger" title="Delete this job and its bookings" onClick={() => deleteGroup(items)}>🗑</button>
+                            {assignedGuide
+                              ? <a className="btn sm" href={`/job-sheet?guideId=${assignedGuide}&date=${date}&slotIdx=${slotIdx}`}>Job sheet</a>
+                              : <button className="btn sm danger" title="Delete this job and its bookings" onClick={() => deleteGroup(items)}>🗑</button>}
                           </div>
                         );
                       })}

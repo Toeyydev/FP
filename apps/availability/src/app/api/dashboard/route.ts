@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
+import { jobNamer } from "@/lib/private-job";
 import { prisma } from "@/lib/db";
 import { SLOT_TIMES, inTimeOrder } from "@/lib/slots";
 import { guidesNeeded } from "@/lib/capacity";
@@ -80,12 +81,13 @@ async function buildDashboard() {
   // Recount pax from live bookings. Assignment.pax is frozen at the offer, so a
   // booking added or moved onto the departure afterwards never reached the board.
   const livePax = paxIndex(bookings);
+  const jobName = jobNamer(bookings);
   const fmt = (a: (typeof assigns)[number]) => {
     const c = ck[`${a.guideId}|${a.date}|${a.slotIdx}`];
     const state = c ? c.type : "NONE";
     const overdue = a.date === today && state === "NONE" && nowMin >= startMin(a.slotIdx);
     const x = a.date === today ? sheetX.get(`${a.guideId}|${a.slotIdx}`) : undefined;
-    return { date: a.date, slotIdx: a.slotIdx, time: SLOT_TIMES[a.slotIdx] ?? "", tour: a.tour?.name ?? a.tourId, guideId: a.guideId, guide: gName(a.guideId), pax: livePax.for(a.tourId, a.date, a.slotIdx, a.guideId) ?? a.pax, state, checkedAt: c ? c.at.toISOString() : null, overdue, report: rep[`${a.guideId}|${a.date}|${a.slotIdx}`] ?? null, ref: x?.ref ?? null, expenseReported: !!x?.guideExpensesAt, payStatus: (a.date === today ? payX.get(`${a.guideId}|${a.slotIdx}`) : undefined) ?? null };
+    return { date: a.date, slotIdx: a.slotIdx, time: SLOT_TIMES[a.slotIdx] ?? "", tour: jobName(a, a.tour?.name ?? a.tourId), guideId: a.guideId, guide: gName(a.guideId), pax: livePax.for(a.tourId, a.date, a.slotIdx, a.guideId) ?? a.pax, state, checkedAt: c ? c.at.toISOString() : null, overdue, report: rep[`${a.guideId}|${a.date}|${a.slotIdx}`] ?? null, ref: x?.ref ?? null, expenseReported: !!x?.guideExpensesAt, payStatus: (a.date === today ? payX.get(`${a.guideId}|${a.slotIdx}`) : undefined) ?? null };
   };
 
   const tomorrow = bkk(1);
