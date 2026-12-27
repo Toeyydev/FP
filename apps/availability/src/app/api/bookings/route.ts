@@ -97,9 +97,13 @@ export async function GET(req: NextRequest) {
     for (const a of assigns) { const k = `${a.date}|${a.slotIdx}`; aMap.set(k, [...(aMap.get(k) ?? []), a.guideId]); }
     // The booking's own guide; with one guide on the slot, that guide. With several and no
     // tag, nobody's yet (owner, 22 Nov 2026) — not whichever guide happened to come last.
+    // Nor while it still waits: a private booking beside a join-in guide was shown as that
+    // guide's although nobody had it (27 Dec 2026). Past days keep the one guide's name.
+    const waits = (b: { status: string; date: string | null; assignedGuideId: string | null }) =>
+      b.status === "PENDING" && !b.assignedGuideId && !!b.date && b.date >= ymd(todayD());
     const withGuide = bookings.map((b) => {
       const at = b.date && b.slotIdx != null ? aMap.get(`${b.date}|${b.slotIdx}`) ?? [] : [];
-      const gid = b.assignedGuideId && at.includes(b.assignedGuideId) ? b.assignedGuideId : at.length === 1 ? at[0] : undefined;
+      const gid = b.assignedGuideId && at.includes(b.assignedGuideId) ? b.assignedGuideId : at.length === 1 && !waits(b) ? at[0] : undefined;
       return { ...b, guideId: gid ?? null, guide: gid ? (gName.get(gid) ?? gid) : null };
     });
     return NextResponse.json({ bookings: withGuide, tours, sources: sourceRows.map((r) => r.source).filter(Boolean) });
