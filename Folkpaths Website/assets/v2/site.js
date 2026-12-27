@@ -1,9 +1,65 @@
 const TOURS = {"1136516": {"product": "temples-palace", "name": "Bangkok: Half-Day Guided: Grand Palace, Wat Pho & Wat Arun", "price": "700"}, "1187929": {"product": "chinatown-food", "name": "Bangkok Chinatown Street Food Tour at Night (10+ Tastings)", "price": "1300"}, "1222115": {"product": "wat-pho-wat-arun", "name": "Bangkok: Wat Pho & Wat Arun Guided Tour No Tickets Included", "price": "600"}, "1136605": {"product": "grand-palace", "name": "Bangkok’s Grand Palace & Wat Phra Kaew Guided Tour", "price": "550"}, "1136669": {"product": "wat-pho-evening-cats", "name": "Wat Pho Evening Visit with Temple Cats", "price": "1200"}, "1348039": {"product": "temples-chinatown", "name": "Bangkok Grand Palace, Wat Pho, Wat Arun & Chinatown Food Tour", "price": "1800"}};
+// The half-day temple tour is sold three ways, and Bókun hides the private one behind
+// a start time. Its booking buttons first open this choice, so guests see all three.
+// Prices here are a summary: Bókun holds the real ones, so change both together.
+const TEMPLE_TOUR_ID = '1136516';
+const PRIVATE_TEMPLE_TOUR_ID = '1383545';
+const BOOKING_BASE = 'https://widgets.bokun.io/online-sales/78e0ac95-4bbd-4098-b599-969fc480cb4d/experience/';
+const TEMPLE_CHOICES = [
+  { id: TEMPLE_TOUR_ID, product: 'temples-palace', title: 'Shared group', price: '\u0e3f700', unit: 'per person', value: '700',
+    text: 'Join other travelers with a licensed guide. Entrance tickets not included.' },
+  { id: TEMPLE_TOUR_ID, product: 'temples-palace-tickets', title: 'Guided tour with tickets', price: '\u0e3f2,500', unit: 'per person', value: '2500',
+    text: 'All entrance tickets included.', hint: 'After picking a time, select \u201cGuided Tour with all entrance tickets\u201d.' },
+  { id: PRIVATE_TEMPLE_TOUR_ID, product: 'temples-palace-private', title: 'Private tour', price: 'From \u0e3f4,500', unit: 'per group', value: '4500',
+    text: 'Your own guide, only for your group of up to 15. Entrance tickets not included.' }
+];
+const addTempleChoice = () => {
+  if (typeof HTMLDialogElement === 'undefined') return;
+  const style = document.createElement('style');
+  style.textContent = `
+.tour-choice{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:24px;box-sizing:border-box;border:0;border-radius:20px;background:#FFFCF2;color:#2B2622;font:400 16px/1.45 FolkDM,Arial,sans-serif;overflow:auto}
+.tour-choice::backdrop{background:rgba(43,38,34,.6)}
+.tour-choice-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.tour-choice h2{margin:0;font:400 28px/1.2 FolkLora,Georgia,serif;color:inherit;letter-spacing:0;text-transform:none}
+.tour-choice-sub{margin:6px 0 18px;color:#6A5F55;font-size:15px}
+.tour-choice-close{flex:none;width:44px;height:44px;margin:-8px -8px 0 0;border:0;border-radius:50%;background:none;color:inherit;font:400 28px/1 system-ui,sans-serif;cursor:pointer}
+.tour-choice-close:hover{background:#F6E9CC}
+.tour-choice a{display:grid;grid-template-columns:1fr auto;gap:4px 16px;align-items:start;margin-top:12px;padding:16px 18px;border:1.5px solid #E3D6BC;border-radius:14px;background:#fff;color:inherit;text-decoration:none}
+.tour-choice a:hover{border-color:#A7351E;background:#FFF7E3}
+.tour-choice a:focus-visible,.tour-choice-close:focus-visible{outline:3px solid #A7351E;outline-offset:2px}
+.tour-choice b{font-weight:600;font-size:18px}
+.tour-choice .cost{text-align:right;color:#A7351E;font-weight:600;font-size:18px;white-space:nowrap}
+.tour-choice .cost small{display:block;color:#6A5F55;font-weight:400;font-size:13px}
+.tour-choice .info{grid-column:1/-1;color:#6A5F55;font-size:15px}
+.tour-choice .info em{display:block;margin-top:4px;color:#2B2622;font-style:normal}
+@media (max-width:420px){.tour-choice{padding:20px 16px}.tour-choice h2{font-size:24px}}`;
+  document.head.append(style);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'tour-choice';
+  dialog.setAttribute('aria-labelledby', 'tour-choice-title');
+  dialog.innerHTML = `<div class="tour-choice-head"><h2 id="tour-choice-title">Choose your tour</h2><button type="button" class="tour-choice-close" aria-label="Close">&times;</button></div>
+<p class="tour-choice-sub">Grand Palace, Wat Pho &amp; Wat Arun, half day. Next, pick your date and time.</p>${TEMPLE_CHOICES.map((c) => `<a href="${BOOKING_BASE}${c.id}" target="_blank" rel="noopener noreferrer" data-tour-choice data-booking-event data-product="${c.product}" data-product-name="Half-Day Temples: ${c.title}" data-price="${c.value}" data-currency="THB"><b>${c.title}</b><span class="cost">${c.price}<small>${c.unit}</small></span><span class="info">${c.text}${c.hint ? `<em>${c.hint}</em>` : ''}</span></a>`).join('')}`;
+  document.body.append(dialog);
+  dialog.addEventListener('click', (event) => {
+    // Close before Bókun opens: its pop-up would sit underneath an open dialog.
+    if (event.target === dialog || event.target.closest('.tour-choice-close, a')) dialog.close();
+  });
+  // Capture phase, so this runs before Bókun's own click handler on the same button.
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest?.(`a[href*="/experience/${TEMPLE_TOUR_ID}"]`);
+    if (!link || link.dataset.tourChoice !== undefined || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    dialog.showModal();
+  }, true);
+};
 const startSite = () => {
+addTempleChoice();
 // Tag the rendered links the same way the previous pages did. Runs again when the
 // page re-draws itself (tour filters), so new buttons keep their price and pop-up.
 const tagLinks = () => {
   document.querySelectorAll('a[href*="widgets.bokun.io/online-sales/"]').forEach((a) => {
+    if (a.dataset.tourChoice !== undefined) return;
     const id = a.href.match(/experience\/(\d+)/)?.[1];
     const tour = TOURS[id];
     if (!tour) return;
