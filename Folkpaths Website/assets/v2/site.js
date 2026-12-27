@@ -1,18 +1,22 @@
 const TOURS = {"1136516": {"product": "temples-palace", "name": "Bangkok: Half-Day Guided: Grand Palace, Wat Pho & Wat Arun", "price": "700"}, "1187929": {"product": "chinatown-food", "name": "Bangkok Chinatown Street Food Tour at Night (10+ Tastings)", "price": "1300"}, "1222115": {"product": "wat-pho-wat-arun", "name": "Bangkok: Wat Pho & Wat Arun Guided Tour No Tickets Included", "price": "600"}, "1136605": {"product": "grand-palace", "name": "Bangkok’s Grand Palace & Wat Phra Kaew Guided Tour", "price": "550"}, "1136669": {"product": "wat-pho-evening-cats", "name": "Wat Pho Evening Visit with Temple Cats", "price": "1200"}, "1348039": {"product": "temples-chinatown", "name": "Bangkok Grand Palace, Wat Pho, Wat Arun & Chinatown Food Tour", "price": "1800"}};
 const startSite = () => {
-// Tag the rendered links the same way the previous pages did.
+// Tag the rendered links the same way the previous pages did. Runs again when the
+// page re-draws itself (tour filters), so new buttons keep their price and pop-up.
+const tagLinks = () => {
+  document.querySelectorAll('a[href*="widgets.bokun.io/online-sales/"]').forEach((a) => {
+    const id = a.href.match(/experience\/(\d+)/)?.[1];
+    const tour = TOURS[id];
+    if (!tour) return;
+    Object.assign(a.dataset, { bookingEvent: '', product: tour.product, productName: tour.name, price: tour.price, currency: 'THB' });
+  });
+  document.querySelectorAll('#fn-page a[href^="/tours/"]').forEach((a) => {
+    const product = a.getAttribute('href').split('/')[2];
+    if (product) Object.assign(a.dataset, { tourSelect: '', product });
+  });
+};
 const here = Object.values(TOURS).find((t) => location.pathname === `/tours/${t.product}/`);
 if (here) Object.assign(document.getElementById('fn-page').dataset, { tourView: '', product: here.product, productName: here.name, price: here.price, currency: 'THB' });
-document.querySelectorAll('a[href*="widgets.bokun.io/online-sales/"]').forEach((a) => {
-  const id = a.href.match(/experience\/(\d+)/)?.[1];
-  const tour = TOURS[id];
-  if (!tour) return;
-  Object.assign(a.dataset, { bookingEvent: '', product: tour.product, productName: tour.name, price: tour.price, currency: 'THB' });
-});
-document.querySelectorAll('#fn-page a[href^="/tours/"]').forEach((a) => {
-  const product = a.getAttribute('href').split('/')[2];
-  if (product) Object.assign(a.dataset, { tourSelect: '', product });
-});
+tagLinks();
 const campaignParameterNames = ['gclid', 'gbraid', 'wbraid', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
 const campaignParameters = new URLSearchParams();
 const currentParameters = new URLSearchParams(window.location.search);
@@ -30,27 +34,33 @@ const decorateCampaignLink = (link) => {
 
 // Preserve ad attribution without cookies or local storage. Campaign parameters
 // travel only with the visitor's links and remain available to Bókun checkout.
-document.querySelectorAll('a[href^="/"], a[data-booking-event]').forEach(decorateCampaignLink);
-document.querySelectorAll('[data-booking-event][data-src]').forEach((button) => {
-  if (!campaignParameters.size) return;
-  const url = new URL(button.dataset.src);
-  campaignParameters.forEach((value, name) => url.searchParams.set(name, value));
-  button.dataset.src = url.toString();
-});
+const decorateCampaignLinks = () => {
+  document.querySelectorAll('a[href^="/"], a[data-booking-event]').forEach(decorateCampaignLink);
+  document.querySelectorAll('[data-booking-event][data-src]').forEach((button) => {
+    if (!campaignParameters.size) return;
+    const url = new URL(button.dataset.src);
+    campaignParameters.forEach((value, name) => url.searchParams.set(name, value));
+    button.dataset.src = url.toString();
+  });
+};
+decorateCampaignLinks();
 
 // Bókun checkout opens in a pop-up on this page instead of sending the visitor
 // to widgets.bokun.io. Each link keeps its normal href, so if the Bókun script
 // is blocked or fails to load the button still opens the hosted checkout.
 // Runs after decorateCampaignLink so the ad parameters travel into the pop-up.
-const bokunLinks = [...document.querySelectorAll('a[data-booking-event][href*="widgets.bokun.io/online-sales/"]')];
+const bokunSelector = 'a[data-booking-event][href*="widgets.bokun.io/online-sales/"]';
+const preparePopup = (link) => {
+  if (link.classList.contains('bokunButton')) return;
+  const url = new URL(link.href);
+  url.searchParams.set('partialView', '1');
+  link.dataset.src = url.toString();
+  link.classList.add('bokunButton');
+};
+const bokunLinks = [...document.querySelectorAll(bokunSelector)];
 const bokunChannel = bokunLinks[0]?.href.match(/\/online-sales\/([0-9a-f-]{36})\//i)?.[1];
 if (bokunChannel) {
-  bokunLinks.forEach((link) => {
-    const url = new URL(link.href);
-    url.searchParams.set('partialView', '1');
-    link.dataset.src = url.toString();
-    link.classList.add('bokunButton');
-  });
+  bokunLinks.forEach(preparePopup);
   const loader = document.createElement('script');
   loader.async = true;
   loader.src = `https://widgets.bokun.io/assets/javascripts/apps/build/BokunWidgetsLoader.js?bookingChannelUUID=${bokunChannel}`;
@@ -58,6 +68,13 @@ if (bokunChannel) {
   // where the buttons open the hosted checkout instead.
   if (/(^|\.)folkpaths\.com$/.test(location.hostname)) document.head.append(loader);
 }
+
+const pageRoot = document.getElementById('fn-page');
+if (pageRoot) new MutationObserver(() => {
+  tagLinks();
+  decorateCampaignLinks();
+  if (bokunChannel) document.querySelectorAll(bokunSelector).forEach(preparePopup);
+}).observe(pageRoot, { childList: true, subtree: true });
 
 document.querySelectorAll('[data-bokun-link]').forEach((link) => {
   const configured = document.documentElement.dataset.bokunUrl;
@@ -88,6 +105,16 @@ const contentGroupFor = (path) => {
 };
 const contentGroup = contentGroupFor(window.location.pathname);
 window.dataLayer.push({ content_group: contentGroup, page_type: contentGroup });
+
+// Staff devices: open any page once with ?internal=1 to mark this browser, so GA4's
+// "Internal Traffic" filter leaves it out even when the IP address changes.
+// ?internal=0 removes the mark.
+try {
+  const flag = new URLSearchParams(window.location.search).get('internal');
+  if (flag === '1') window.localStorage.setItem('folkpaths-internal', '1');
+  if (flag === '0') window.localStorage.removeItem('folkpaths-internal');
+  if (window.localStorage.getItem('folkpaths-internal') === '1') window.gtag?.('set', { traffic_type: 'internal' });
+} catch {}
 
 const consentBanner = document.querySelector('[data-consent-banner]');
 const consentKey = 'folkpaths-consent-v1';
@@ -216,6 +243,13 @@ document.addEventListener('click', (event) => {
     }
   }
 
+  const chatLink = event.target.closest('a[href^="https://m.me/"], a[href^="https://ig.me/"]');
+  if (chatLink) trackEvent('chat_click', {
+    link_url: chatLink.href,
+    link_text: new URL(chatLink.href).hostname === 'm.me' ? 'Messenger' : 'Instagram',
+    page_path: window.location.pathname
+  });
+
   const contactLink = event.target.closest('a[href^="tel:"], a[href^="mailto:"]');
   if (contactLink) trackEvent(contactLink.href.startsWith('tel:') ? 'phone_click' : 'email_click', {
     link_url: contactLink.href,
@@ -223,7 +257,7 @@ document.addEventListener('click', (event) => {
   });
 
   const link = event.target.closest('a[href]');
-  if (!link || bookingLink || whatsappLink || contactLink) return;
+  if (!link || bookingLink || whatsappLink || chatLink || contactLink) return;
   let url;
   try { url = new URL(link.href, window.location.origin); } catch { return; }
   const host = url.hostname.replace(/^www\./, '');
