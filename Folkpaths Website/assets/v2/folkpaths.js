@@ -91,7 +91,7 @@ function story(id,row=false){
  const [title,photo]=posts[id], [r,m]=links[id]
  return go(r,guidePic(id)+'<span class="caption">'+meta(categories[getCategory(id)][0],m+' min read')+'<h3>'+title+'</h3></span>'+(row?icon() :''),row?'row-story':'story')
 }
-const catRows=[[11,1],[12,2],[16,4],[23,8]]
+const catRows=[[15,19],[12,24],[16,4],[8,5]]
 const catBlocks=()=>'<div class="cat-blocks">'+categories.map(([label,,ids],i)=>'<section class="cat-block">'+heading(label,btn('data-view="'+i+'" aria-label="View all '+label+'"','View all ('+ids.length+')'+icon(),'textlink'))+catRows[i].map(id=>story(id,true)).join('')+'</section>').join('')+'</div>'
 function blog(){
  page.innerHTML=wrap('<div class="start"><div><h1>Thailand on <em>Foot'+swash+'</em></h1></div><div class="search" role="search">'+icon('search',21)+'<input aria-label="Search all guides" type="search" maxlength="100" placeholder="Search guides, e.g. Wat Pho" autocomplete="off" enterkeyhint="search">'+btn('data-clear aria-label="Clear search"',icon('clear'))+'</div></div><div class="cats" aria-label="Browse by category" role="group">'+categories.map(([label,photo,ids],i)=>btn('data-cat="'+i+'"',image(photo)+'<b>'+label+'</b><span>'+ids.length+' guides'+icon()+'</span>','tile')).join('')+'</div><div class="site-results" aria-live="polite"></div>','below')
