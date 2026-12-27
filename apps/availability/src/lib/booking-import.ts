@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { bokunNumber, hideWaitingTwins } from "@/lib/booking-twins";
 import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourForKind, isPrivateTourId, PRIVATE_TOURS, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking, PRIVATE_ONLY_SLOTS, inPrivateOnlyRound } from "@/lib/bookings";
 import { isEveningSlot } from "@/lib/slots";
 import { sendPushToUser } from "@/lib/push";
@@ -246,6 +247,7 @@ export async function reconcileAssignedBookings(force = false): Promise<number> 
   const today = ymd(todayD());
   await lockPrivateAlreadyHere(today);
   await filePrivateTours(today);
+  try { await hideWaitingTwins(); } catch { /* the sweep goes on */ }
   await fillTourDurationsFromBokun();
   const [assigns, bks, sheets] = await Promise.all([
     prisma.assignment.findMany({ where: { date: { gte: today } }, select: { id: true, guideId: true, tourId: true, date: true, slotIdx: true, pax: true, googleEventId: true, opsGoogleEventId: true } }),
@@ -670,6 +672,7 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
       // Tell the guide/ops once per slot, after every copy is cancelled, so the recount is right.
       await announceCancelled([...(dup.status !== "CANCELLED" && cancelled ? [updated] : []), ...copies]);
       await reconcileAfterImport(dup.id, via, dup, collect);
+      if (dup.status === "IGNORED" && !cancelled) await moveLiveTwin(updated, via, collect);
       return "updated";
     }
   }
@@ -684,6 +687,20 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
   if (cancelled) await announceCancelled((await cancelOtherCopies(p, rec.id, cancelledAtSource, via)).cancelledNow);
   if (keepNew) await reconcileAfterImport(rec.id, via, null, collect);
   return "created";
+}
+
+/** The search reads Bókun's current state, but wrote it only to its own copy — the hidden one. A
+ *  time changed in Bókun then never reached the copy on the boards (30 Dec 2026: 09:30 in Bókun,
+ *  10:00 here). The live copy of the same Bókun booking follows, unless a person moved it. */
+async function moveLiveTwin(hidden: { externalRef: string | null; confirmationCode: string | null; date: string | null; slotIdx: number | null; startTime: string | null }, via: ReconcileSource, collect?: DirtyBookings): Promise<void> {
+  const n = bokunNumber(hidden);
+  if (!n || !hidden.externalRef || !hidden.date || hidden.slotIdx == null) return;
+  const live = await prisma.booking.findFirst({ where: { externalId: n, externalRef: hidden.externalRef, status: { in: [...SHEET_BOOKING_STATUSES] }, datePinned: false }, select: { id: true, date: true, slotIdx: true, tourId: true, isPrivate: true, productName: true } });
+  if (!live || (live.date === hidden.date && live.slotIdx === hidden.slotIdx)) return;
+  const tourId = tourForKind(slotAwareTourId(live.tourId, hidden.slotIdx, live.productName), hidden.slotIdx, live.isPrivate);
+  await prisma.booking.update({ where: { id: live.id }, data: { date: hidden.date, slotIdx: hidden.slotIdx, startTime: hidden.startTime, tourId } });
+  await audit({ action: "booking.time_from_bokun", entityType: "Booking", entityId: live.id, detail: { ref: hidden.externalRef, from: { date: live.date, slotIdx: live.slotIdx }, to: { date: hidden.date, slotIdx: hidden.slotIdx }, via } });
+  await reconcileAfterImport(live.id, via, { date: live.date, slotIdx: live.slotIdx }, collect);
 }
 
 // A direct/website Folkpaths booking reference looks like "FOLK-xxxx".

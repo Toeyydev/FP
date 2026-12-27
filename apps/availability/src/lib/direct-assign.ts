@@ -11,6 +11,7 @@ import { directAssignmentNotice } from "@/lib/assignment-notice";
 import { ensureJobSheetForAssignment } from "@/lib/jobsheet-auto";
 import { MIXED_REASON, crowdsPrivate } from "@/lib/private-tour";
 import { MAX_GUIDES_PER_TOUR } from "@/lib/capacity";
+import { heldElsewhere } from "@/lib/booking-twins";
 
 export type DirectAssignInput = { guideId: string; date: string; slotIdx: number; tourId: string; pax?: number | null; note?: string | null };
 type Actor = { id: string | null; role: string | null };
@@ -40,6 +41,11 @@ export async function directAssignBlockers(i: DirectAssignInput, opts: DirectAss
   });
   // One guide for the whole time would take the private and the join-in guests together.
   if (!opts.joining && crowdsPrivate(await prisma.booking.findMany({ where: { date: i.date, slotIdx: i.slotIdx, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } }, select: { isPrivate: true } }))) r.push(`${MIXED_REASON} (Split across guides)`);
+  // The guests this guide would take: none may already be with another guide under the same number.
+  if (!opts.joining) {
+    const waiting = await prisma.booking.findMany({ where: { date: i.date, slotIdx: i.slotIdx, status: { in: ["PENDING", "OFFERED"] }, assignedGuideId: null }, select: { id: true } });
+    r.push(...(await heldElsewhere(waiting.map((b) => b.id))));
+  }
   if (opts.joining) {
     const onTour = staffed.filter((a) => a.tourId === i.tourId).length;
     if (onTour === 0 && !opts.ownTour) r.push("No guide runs this tour yet — assign one from the tour card");
