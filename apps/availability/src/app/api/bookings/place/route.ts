@@ -12,6 +12,7 @@ import { tourStartMs } from "@/lib/no-show-count";
 import { MIXED_REASON, crowdsPrivate, currentOwners, joinRefusal } from "@/lib/private-tour";
 import { pinSlotOwners } from "@/lib/slot-owners";
 import { directAssign, directAssignBlockers } from "@/lib/direct-assign";
+import { heldElsewhere } from "@/lib/booking-twins";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,10 @@ export async function POST(req: NextRequest) {
   if (bookings.some((b) => !LIVE.includes(b.status))) return NextResponse.json({ error: "not-live", detail: "A booking was cancelled or removed — reload Bookings." }, { status: 409 });
   if (bookings.some((b) => b.assignedGuideId)) return NextResponse.json({ error: "already-placed", detail: "A booking already has a guide — reload Bookings." }, { status: 409 });
   if (tourStartMs(date, slotIdx) <= Date.now()) return NextResponse.json({ error: "started", detail: "This tour has started — change its guests on the job sheet." }, { status: 409 });
+
+  // One booking, one guide: its other copy may already be with somebody (27 Dec 2026).
+  const held2 = await heldElsewhere(ids);
+  if (held2.length) return NextResponse.json({ error: "held-elsewhere", reasons: held2, detail: held2.join(" · ") }, { status: 409 });
 
   const onTour = await prisma.assignment.findFirst({ where: { guideId, date, slotIdx, tourId }, select: { id: true } });
   if (!onTour && !addGuide) return NextResponse.json({ error: "guide-not-on-tour", detail: `${guideId} does not run this tour at this time.` }, { status: 400 });

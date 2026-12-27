@@ -23,11 +23,13 @@ export type AssignedRow = { date: string; slotIdx: number; tourId: string | null
 export type Departure = { date: string; slotIdx: number; time: string; tourId: string; tourName: string; guides: { guideId: string; name: string }[] };
 
 /** Rows → departures, earliest first; guides on a departure by id. */
-export function groupDepartures(rows: readonly AssignedRow[], names: ReadonlyMap<string, string>, tours: ReadonlyMap<string, string>, times: readonly string[]): Departure[] {
+export function groupDepartures(rows: readonly AssignedRow[], names: ReadonlyMap<string, string>, tours: ReadonlyMap<string, string>, times: readonly string[], jobName: (r: AssignedRow, name: string) => string = (_, n) => n): Departure[] {
   const m = new Map<string, Departure>();
   for (const r of rows) {
-    const k = `${r.date}|${r.slotIdx}|${r.tourId ?? ""}`;
-    const d = m.get(k) ?? { date: r.date, slotIdx: r.slotIdx, time: times[r.slotIdx] ?? "", tourId: r.tourId ?? "", tourName: (r.tourId && tours.get(r.tourId)) || r.tourId || "Tour not set", guides: [] };
+    const tourName = jobName(r, (r.tourId && tours.get(r.tourId)) || r.tourId || "Tour not set");
+    // A private job beside the join-in one is a tour of its own, with its own name.
+    const k = `${r.date}|${r.slotIdx}|${r.tourId ?? ""}|${tourName}`;
+    const d = m.get(k) ?? { date: r.date, slotIdx: r.slotIdx, time: times[r.slotIdx] ?? "", tourId: r.tourId ?? "", tourName, guides: [] };
     if (!d.guides.some((g) => g.guideId === r.guideId)) d.guides.push({ guideId: r.guideId, name: names.get(r.guideId) ?? "" });
     m.set(k, d);
   }

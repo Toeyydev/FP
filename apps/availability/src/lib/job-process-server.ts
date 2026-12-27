@@ -4,6 +4,7 @@ import { jobStage, STAGE_INFO, stageLink, stageProgress, type ProcessLane, type 
 import { coveredByPayrollRun } from "@/lib/payment-coverage";
 import { peakJobStatus } from "@/lib/peak-job-status";
 import { guidePayoutTotal } from "@/lib/peak-sync";
+import { jobNamer } from "@/lib/private-job";
 import { SLOT_TIMES, slotStartMin, bySlot } from "@/lib/slots";
 
 // The facts lib/job-process needs, loaded for every job of a date range — once, in a
@@ -39,7 +40,7 @@ export async function loadJobProcess(prisma: PrismaClient, range: { from: string
   const months = [...new Set([range.from.slice(0, 7), range.to.slice(0, 7)])];
   const [assignments, bookings, offers, checkins, reports, sheets, tourPays, paidJobs, payroll, tours, guides] = await Promise.all([
     prisma.assignment.findMany({ where: { date: inRange, ...mine }, select: { guideId: true, date: true, slotIdx: true, tourId: true, pax: true, createdAt: true } }),
-    prisma.booking.findMany({ where: { date: inRange, status: { in: LIVE }, slotIdx: { not: null } }, select: { date: true, slotIdx: true, tourId: true, pax: true, assignedGuideId: true } }),
+    prisma.booking.findMany({ where: { date: inRange, status: { in: LIVE }, slotIdx: { not: null } }, select: { date: true, slotIdx: true, tourId: true, pax: true, assignedGuideId: true, isPrivate: true, status: true } }),
     range.guideId ? Promise.resolve([]) : prisma.jobOffer.findMany({ where: { date: inRange }, select: { date: true, slotIdx: true, status: true, expiresAt: true, createdAt: true, responses: { select: { response: true } } }, orderBy: { createdAt: "asc" } }),
     prisma.checkin.findMany({ where: { date: inRange, ...mine }, select: { guideId: true, date: true, slotIdx: true, type: true } }),
     prisma.tourReport.findMany({ where: { date: inRange, ...mine }, select: { guideId: true, date: true, slotIdx: true } }),
@@ -56,6 +57,7 @@ export async function loadJobProcess(prisma: PrismaClient, range: { from: string
   const k3 = (g: string, d: string, s: number) => `${g}|${d}|${s}`;
   const k2 = (d: string, s: number) => `${d}|${s}`;
   const tourName = new Map(tours.map((t) => [t.id, t.name]));
+  const jobName = jobNamer(bookings);
   const guideName = new Map(guides.map((g) => [g.guideId!, g.displayName]));
   const sheetOf = new Map(sheets.map((s) => [k3(s.guideId, s.date, s.slotIdx), s]));
   const payOf = new Map(tourPays.map((p) => [k3(p.guideId, p.date, p.slotIdx), p]));
@@ -74,7 +76,7 @@ export async function loadJobProcess(prisma: PrismaClient, range: { from: string
     const past = j.date < today;
     return {
       key: `${j.guideId ?? "-"}|${j.date}|${j.slotIdx}`, date: j.date, slotIdx: j.slotIdx, time: SLOT_TIMES[j.slotIdx] ?? "",
-      tour: [...new Set(j.tourIds.map((t) => tourName.get(t) ?? t))].join(" + ") || "Tour not connected",
+      tour: [...new Set(j.tourIds.map((t) => { const n = tourName.get(t) ?? t; return j.guideId ? jobName({ guideId: j.guideId, date: j.date, slotIdx: j.slotIdx }, n) : n; }))].join(" + ") || "Tour not connected",
       guideId: j.guideId, guide: j.guideId ? guideName.get(j.guideId) ?? j.guideId : null, jobNo: j.jobNo, pax: j.pax, bookings: j.bookings,
       stage, lane: i.lane, progress: stageProgress(stage), label: i.label, th: i.th, next: i.next, nextTh: i.nextTh,
       href: stageLink(stage, { guideId: j.guideId, date: j.date, slotIdx: j.slotIdx, past }),

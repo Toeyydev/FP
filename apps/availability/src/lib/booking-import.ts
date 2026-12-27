@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
-import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourForKind, isPrivateTourId, PRIVATE_TOURS, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking } from "@/lib/bookings";
+import { bokunNumber, hideArrivingTwin, hideWaitingTwins, numbersTwiceInADay } from "@/lib/booking-twins";
+import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourForKind, isPrivateTourId, PRIVATE_TOURS, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking, PRIVATE_ONLY_SLOTS, inPrivateOnlyRound } from "@/lib/bookings";
 import { isEveningSlot } from "@/lib/slots";
 import { sendPushToUser } from "@/lib/push";
 import { linePush, linePushFlex, lineEnabled } from "@/lib/line";
@@ -161,7 +162,7 @@ export type DirtyBookings = Map<string, Departure[]>;
  */
 async function autoLockPrivate(id: string, via: ReconcileSource): Promise<void> {
   const b = await prisma.booking.findUnique({ where: { id }, select: { isPrivate: true, status: true, rateTitle: true, productName: true, externalRef: true, confirmationCode: true, tourId: true, slotIdx: true, assignedGuideId: true } });
-  if (!b || b.isPrivate || !SHEET_BOOKING_STATUSES.includes(b.status) || !privateFromListing(b.rateTitle, b.productName)) return;
+  if (!b || b.isPrivate || !SHEET_BOOKING_STATUSES.includes(b.status) || !(privateFromListing(b.rateTitle, b.productName) || inPrivateOnlyRound(b.tourId, b.slotIdx))) return;
   if (await prisma.auditLog.findFirst({ where: { action: "booking.private_unlocked", entityId: id }, select: { id: true } })) return;
   const hit = await prisma.booking.updateMany({ where: { id, isPrivate: false }, data: { isPrivate: true, ...(waitingForGuide(b) ? { tourId: tourForKind(b.tourId, b.slotIdx, true) } : {}) } });
   if (hit.count) await audit({ action: "booking.private_auto_locked", entityType: "Booking", entityId: id,
@@ -192,7 +193,7 @@ async function filePrivateTours(today: string): Promise<void> {
  *  that arrived two days before the lock existed still showed as a join-in job. Never throws. */
 async function lockPrivateAlreadyHere(today: string): Promise<void> {
   try {
-    const open = await prisma.booking.findMany({ where: { date: { gte: today }, isPrivate: false, status: { in: [...SHEET_BOOKING_STATUSES] }, OR: [{ rateTitle: { contains: "private", mode: "insensitive" } }, { productName: { contains: "private", mode: "insensitive" } }, { rateTitle: { contains: "ส่วนตัว" } }, { productName: { contains: "ส่วนตัว" } }] }, select: { id: true } });
+    const open = await prisma.booking.findMany({ where: { date: { gte: today }, isPrivate: false, status: { in: [...SHEET_BOOKING_STATUSES] }, OR: [{ rateTitle: { contains: "private", mode: "insensitive" } }, { productName: { contains: "private", mode: "insensitive" } }, { rateTitle: { contains: "ส่วนตัว" } }, { productName: { contains: "ส่วนตัว" } }, { slotIdx: { in: PRIVATE_ONLY_SLOTS } }] }, select: { id: true } });
     for (const b of open) { try { await autoLockPrivate(b.id, "sweep"); } catch { /* an operator can still tick it */ } }
   } catch { /* the sweep goes on */ }
 }
@@ -246,6 +247,10 @@ export async function reconcileAssignedBookings(force = false): Promise<number> 
   const today = ymd(todayD());
   await lockPrivateAlreadyHere(today);
   await filePrivateTours(today);
+  try {
+    await hideWaitingTwins();
+    for (const t of await numbersTwiceInADay()) await notifyOps(`⚠ เลขบุ๊คกิ้งซ้ำในวันเดียว: ${t.externalRef} · ${t.date} · ${[...t.times].sort().join(" และ ")} — ให้เหลือใบเดียว (ใบที่ผิดตั้ง Status เป็น IGNORED)`, "Booking number twice in one day", `${t.externalRef} · ${t.date} · ${[...t.times].sort().join(", ")}`, { date: t.date });
+  } catch { /* the sweep goes on */ }
   await fillTourDurationsFromBokun();
   const [assigns, bks, sheets] = await Promise.all([
     prisma.assignment.findMany({ where: { date: { gte: today } }, select: { id: true, guideId: true, tourId: true, date: true, slotIdx: true, pax: true, googleEventId: true, opsGoogleEventId: true } }),
@@ -306,6 +311,8 @@ export function sweepNeedsReconcile(
     if (plan.frozen.has(a.guideId)) continue;
     const owned = bookings.filter((b) => plan.owner.get(b.id) === a.guideId);
     if (owned.some((b) => b.status === "PENDING")) return true;
+    // On this guide's job but untagged, beside another guide's guests: the reconciliation tags it.
+    if (owned.some((b) => !b.assignedGuideId) && bookings.some((b) => b.status !== "CANCELLED" && b.assignedGuideId && b.assignedGuideId !== a.guideId)) return true;
     const rows = sheets.find((s) => s.guideId === a.guideId)?.rows;
     // The expected pax the reconciliation keeps: the sheet's guest total, or the bookings when there is no sheet.
     const target = rows ? rows.reduce((s, r) => s + (Number(r.bookedPax) || 0), 0) : owned.reduce((s, b) => s + (b.pax ?? 0), 0);
@@ -634,7 +641,7 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
     // cancellation used to vanish. It cannot double-count a guest — it is not live.
     // A replacement is live again as if new: the booking's other live copy (the search's
     // "GET-…" record) may already hold the guest, so it goes through dedupe like a new one.
-    const keep = (existing && !replacement) || cancelled || (!(await autoRemoveExactDuplicate(rec, p.phoneHidden === true, via)) && !(await flagCrossChannelDuplicate(rec)));
+    const keep = (existing && !replacement) || cancelled || (!(await autoRemoveExactDuplicate(rec, p.phoneHidden === true, via)) && !(!existing && (await hideArrivingTwin(rec))) && !(await flagCrossChannelDuplicate(rec)));
     // Other copies of the same Bokun booking (e.g. the visible "GET-…" copy while this one
     // was a hidden webhook copy) are cancelled too — exact identity only, see cancelOtherCopies.
     const others = cancelled ? await cancelOtherCopies(p, rec.id, cancelledAtSource, via) : { cancelledNow: [] as CopyRow[] };
@@ -668,6 +675,7 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
       // Tell the guide/ops once per slot, after every copy is cancelled, so the recount is right.
       await announceCancelled([...(dup.status !== "CANCELLED" && cancelled ? [updated] : []), ...copies]);
       await reconcileAfterImport(dup.id, via, dup, collect);
+      if (dup.status === "IGNORED" && !cancelled) await moveLiveTwin(updated, via, collect);
       return "updated";
     }
   }
@@ -678,10 +686,24 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
       pax: p.pax ?? null, customerName: p.customerName ?? null, phone: p.phone ?? null, status: cancelled ? "CANCELLED" : "PENDING", cancelledAtSource,
     },
   });
-  const keepNew = !(await autoRemoveExactDuplicate(rec, p.phoneHidden === true, via)) && !(await flagCrossChannelDuplicate(rec));
+  const keepNew = !(await autoRemoveExactDuplicate(rec, p.phoneHidden === true, via)) && !(!cancelled && (await hideArrivingTwin(rec))) && !(await flagCrossChannelDuplicate(rec));
   if (cancelled) await announceCancelled((await cancelOtherCopies(p, rec.id, cancelledAtSource, via)).cancelledNow);
   if (keepNew) await reconcileAfterImport(rec.id, via, null, collect);
   return "created";
+}
+
+/** The search reads Bókun's current state, but wrote it only to its own copy — the hidden one. A
+ *  time changed in Bókun then never reached the copy on the boards (30 Dec 2026: 09:30 in Bókun,
+ *  10:00 here). The live copy of the same Bókun booking follows, unless a person moved it. */
+async function moveLiveTwin(hidden: { externalRef: string | null; confirmationCode: string | null; date: string | null; slotIdx: number | null; startTime: string | null }, via: ReconcileSource, collect?: DirtyBookings): Promise<void> {
+  const n = bokunNumber(hidden);
+  if (!n || !hidden.externalRef || !hidden.date || hidden.slotIdx == null) return;
+  const live = await prisma.booking.findFirst({ where: { externalId: n, externalRef: hidden.externalRef, status: { in: [...SHEET_BOOKING_STATUSES] }, datePinned: false }, select: { id: true, date: true, slotIdx: true, tourId: true, isPrivate: true, productName: true } });
+  if (!live || (live.date === hidden.date && live.slotIdx === hidden.slotIdx)) return;
+  const tourId = tourForKind(slotAwareTourId(live.tourId, hidden.slotIdx, live.productName), hidden.slotIdx, live.isPrivate);
+  await prisma.booking.update({ where: { id: live.id }, data: { date: hidden.date, slotIdx: hidden.slotIdx, startTime: hidden.startTime, tourId } });
+  await audit({ action: "booking.time_from_bokun", entityType: "Booking", entityId: live.id, detail: { ref: hidden.externalRef, from: { date: live.date, slotIdx: live.slotIdx }, to: { date: hidden.date, slotIdx: hidden.slotIdx }, via } });
+  await reconcileAfterImport(live.id, via, { date: live.date, slotIdx: live.slotIdx }, collect);
 }
 
 // A direct/website Folkpaths booking reference looks like "FOLK-xxxx".

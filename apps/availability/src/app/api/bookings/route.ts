@@ -68,7 +68,7 @@ export async function GET(req: NextRequest) {
       { externalRef: { contains: q, mode: "insensitive" } },
       { productName: { contains: q, mode: "insensitive" } },
     ];
-    const [bookings, tours, sourceRows] = await Promise.all([
+    const [found, tours, sourceRows] = await Promise.all([
       prisma.booking.findMany({
         where,
         orderBy: [{ date: "desc" }, { createdAt: "desc" }],
@@ -80,6 +80,12 @@ export async function GET(req: NextRequest) {
       // offer these, not guessed short names that match nothing.
       prisma.booking.findMany({ distinct: ["source"], select: { source: true }, orderBy: { source: "asc" } }),
     ]);
+    // One guest, one row: a hidden duplicate, or an earlier booking cancelled when the guest
+    // rebooked under the same number, is not listed beside the live one — an old 08:30 row read
+    // as "this guest is at 08:30" (27 Dec 2026). Asking for that status still shows them.
+    const refs = [...new Set(found.filter((b) => b.externalRef && ["IGNORED", "CANCELLED"].includes(b.status)).map((b) => b.externalRef!))];
+    const liveRefs = !status && refs.length ? new Set((await prisma.booking.findMany({ where: { externalRef: { in: refs }, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } }, select: { externalRef: true } })).map((b) => b.externalRef)) : new Set<string | null>();
+    const bookings = found.filter((b) => !(["IGNORED", "CANCELLED"].includes(b.status) && b.externalRef && liveRefs.has(b.externalRef)));
     // Attach the assigned guide (if any) so the All-bookings view tracks who is
     // handling each tour — turning the list into a follow-everything board.
     const dates = [...new Set(bookings.filter((b) => b.date && b.slotIdx != null).map((b) => b.date!))];
@@ -192,7 +198,8 @@ export async function GET(req: NextRequest) {
   // passed (e.g. this morning's 08:30 once it's run). Future + undated bookings stay.
   const nowMin = (() => { const d = new Date(Date.now() + 7 * 3600 * 1000); return d.getUTCHours() * 60 + d.getUTCMinutes(); })();
   const slotMin = (i: number | null) => { const t = i != null ? SLOT_TIMES[i] : undefined; if (!t) return 24 * 60; const [h, m] = t.split(":").map(Number); return h * 60 + m; };
-  const upcoming = withGuide.filter((b) => !(b.date === today && slotMin(b.slotIdx) <= nowMin));
+  // A tour a guide has stays all day: the office sees the guests the guide sees (27 Dec 2026).
+  const upcoming = withGuide.filter((b) => !!b.guideId || !(b.date === today && slotMin(b.slotIdx) <= nowMin));
   return NextResponse.json({ bookings: upcoming, tours });
 }
 

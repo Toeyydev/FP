@@ -97,6 +97,12 @@ const PRIVATE_BY_SLOT: Record<number, string> = Object.fromEntries(PRIVATE_TOURS
 const PRIVATE_TOUR_IDS = new Set<string>(PRIVATE_TOURS.map(([id]) => id));
 export const isPrivateTourId = (id: string | null | undefined): boolean => !!id && PRIVATE_TOUR_IDS.has(id);
 const combinedAt = (slotIdx: number | null | undefined): string => (slotIdx != null && COMBINED_BY_SLOT[slotIdx]) || (slotIdx != null && slotIdx === SLOT_1400 ? COMBINED_1400 : "T-001");
+/** 10:30, 12:30 and 14:30 run only as private tours (owner, 27 Dec 2026): a booking of the
+ *  combined tour there is private, whatever its Rate is called, so it is locked and named so.
+ *  08:30 is a private round too, but the join-in group leaves then as well: it follows the Rate. */
+export const PRIVATE_ONLY_SLOTS: number[] = ["10:30", "12:30", "14:30"].map((t) => SLOT_TIMES.indexOf(t)).filter((i) => i >= 0);
+export const inPrivateOnlyRound = (tourId: string | null | undefined, slotIdx: number | null | undefined): boolean =>
+  !!tourId && slotIdx != null && PRIVATE_ONLY_SLOTS.includes(slotIdx) && (PRIVATE_TOUR_IDS.has(tourId) || COMBINED_PALACE_TOUR_IDS.has(tourId));
 /** The combined tour's code for a private or a join-in booking at this time. Other tours as they are. */
 export function tourForKind(tourId: string | null, slotIdx: number | null | undefined, isPrivate: boolean): string | null {
   if (!tourId || !(PRIVATE_TOUR_IDS.has(tourId) || COMBINED_PALACE_TOUR_IDS.has(tourId))) return tourId;

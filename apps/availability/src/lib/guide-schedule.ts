@@ -6,6 +6,7 @@ import { paxIndex } from "@/lib/assigned-pax";
 import { bookingRef } from "@/lib/booking-ref";
 import { defaultExpensesForTour, isApproved, isReviewExpense, type Booking as SheetBooking, type Expense } from "@/lib/jobsheet";
 import { isPrivateJob, jobTourName } from "@/lib/private-tour";
+import { guideSlotBookings } from "@/lib/sheet-bookings";
 
 // A guide's own tours, as the web My Tours (/api/schedule, /api/tour-details) and
 // FolkOPS Mobile (/api/mobile/*) both show them. The routes differ only in how
@@ -118,8 +119,9 @@ export async function guideSchedule(guideId: string, nowMs: number = Date.now(),
 // booking with its guide (assignedGuideId): there a guide has only their own, and a
 // booking not yet handed to either guide belongs to neither — the operator places
 // it. An untagged departure has one guide, who has them all.
-export function guideShare<T extends { assignedGuideId: string | null }>(bookings: T[], guideId: string): T[] {
-  return bookings.some((b) => b.assignedGuideId) ? bookings.filter((b) => b.assignedGuideId === guideId) : bookings;
+// Tags that name only this guide are not a split. One rule with the job sheet (lib/sheet-bookings).
+export function guideShare<T extends { assignedGuideId: string | null; isPrivate?: boolean | null }>(bookings: T[], guideId: string): T[] {
+  return guideSlotBookings(bookings, guideId);
 }
 
 // How long a guide keeps a guest's phone number: until 24 hours after the tour ends

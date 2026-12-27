@@ -1,4 +1,4 @@
-// Bookings → Ready to offer, in a real browser against a real server and database: a
+// Bookings → Upcoming tours, in a real browser against a real server and database: a
 // booking whose departure has a guide on ANOTHER tour is not badged "Assigned" — it says no
 // guide runs its tour and keeps the offer controls (GYG filed under the wrong tour, 27 Oct
 // 2026). A booking of the guide's own tour still shows ✓ Assigned. Fits a 390px phone.
@@ -112,7 +112,7 @@ try {
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.setCookie(await sessionCookie(data.op.email));
   await page.goto(`${BASE}/bookings`, { waitUntil: "networkidle0" });
-  await page.waitForFunction(() => document.body.innerText.includes("Ready to offer"), { timeout: 20000 });
+  await page.waitForFunction(() => document.body.innerText.includes("Upcoming tours"), { timeout: 20000 });
   // Open every day.
   await page.evaluate(() => [...document.querySelectorAll("button")].filter((b) => /^▸/.test(b.innerText.trim()) && b.querySelector("span")?.style.transform === "none").forEach((b) => b.click()));
   await pause(500);

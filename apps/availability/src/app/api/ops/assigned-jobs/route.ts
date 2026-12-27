@@ -3,6 +3,8 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { isOps } from "@/lib/roles";
 import { SLOT_TIMES, inTimeOrder } from "@/lib/slots";
+import { jobNamer } from "@/lib/private-job";
+import { SHEET_BOOKING_STATUSES } from "@/lib/sheet-bookings";
 import { groupDepartures, readRange } from "@/lib/upcoming-assigned";
 
 // GET ?from=YYYY-MM-DD&to=YYYY-MM-DD&q=<guide name or id>
@@ -43,12 +45,13 @@ export async function GET(req: NextRequest) {
   });
   const guideIds = [...new Set(rows.map((r) => r.guideId))];
   const tourIds = [...new Set(rows.map((r) => r.tourId).filter((x): x is string => !!x))];
-  const [users, tours] = await Promise.all([
+  const [users, tours, bookings] = await Promise.all([
     guideIds.length ? prisma.user.findMany({ where: { guideId: { in: guideIds } }, select: { guideId: true, displayName: true } }) : [],
     tourIds.length ? prisma.tour.findMany({ where: { id: { in: tourIds } }, select: { id: true, name: true } }) : [],
+    rows.length ? prisma.booking.findMany({ where: { date: { gte: range.from, lte: range.to }, slotIdx: { not: null }, status: { in: [...SHEET_BOOKING_STATUSES] } }, select: { date: true, slotIdx: true, tourId: true, pax: true, status: true, assignedGuideId: true, isPrivate: true } }) : [],
   ]);
   const names = new Map(users.map((u) => [u.guideId!, u.displayName ?? ""]));
   const tourNames = new Map(tours.map((t) => [t.id, t.name]));
-  const departures = groupDepartures(inTimeOrder(rows), names, tourNames, SLOT_TIMES);
+  const departures = groupDepartures(inTimeOrder(rows), names, tourNames, SLOT_TIMES, jobNamer(bookings));
   return NextResponse.json({ ...range, q, departures, jobs: rows.length });
 }

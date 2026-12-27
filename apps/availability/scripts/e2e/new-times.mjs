@@ -58,6 +58,9 @@ async function seed() {
   await prisma.assignment.create({ data: { guideId: "G-995", date: TODAY, slotIdx: 0, tourId: "T-900", pax: 2 } });
   await prisma.booking.create({ data: { source: "manual", tourId: "T-901", date: TODAY, slotIdx: 11, startTime: "12:30", pax: 4, customerName: "Guest A", externalRef: "E2E-NT-1", status: "ASSIGNED", isPrivate: true } });
   await prisma.booking.create({ data: { source: "manual", tourId: "T-900", date: TOMORROW, slotIdx: 9, startTime: "09:30", pax: 3, customerName: "Guest B", externalRef: "E2E-NT-2", status: "PENDING" } });
+  // The guide's guest rebooked from 08:30 (cancelled) under one number; and one number live twice.
+  await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: TODAY, slotIdx: 0, startTime: "08:30", pax: 4, customerName: "Guest A", externalRef: "E2E-NT-1", status: "CANCELLED" } });
+  for (const slotIdx of [9, 10]) await prisma.booking.create({ data: { source: "manual", tourId: "T-900", date: TOMORROW, slotIdx, pax: 1, customerName: "Guest T", externalRef: "E2E-NT-TWIN", status: "PENDING" } });
   // 08:30 the day after: a private party and a join-in group, nobody assigned.
   await prisma.tour.create({ data: { id: "T-001", name: "Example Three Temples", time: "08:30", durationMin: 240 } });
   await prisma.tour.create({ data: { id: "T-010", name: "Private · Example Three Temples", time: "08:30", durationMin: 240 } });
@@ -155,6 +158,32 @@ try {
     check(`bookings ${width}: private and join-in at 08:30 are two cards, each asking for its own guide`, cards.length === 2 && cards.some((c) => /Private · Example/.test(c) && !/JOIN/.test(c)) && cards.every((c) => /Needs a guide/i.test(c) && /Add a guide/.test(c)), cards.map((c) => c.slice(0, 160)).join(" || "));
     check(`bookings ${width}: no sideways scroll, no error (two cards)`, (await wide(page)) && !errors.length, errors.join(" | "));
     await shot(page, `two-cards-${width}`); await close();
+  }
+  // Owner, 27 Dec 2026: the office must see the bookings the guide sees.
+  for (const width of [390, 1280]) {
+    const { page, errors, close } = await open(data.op.email, "/bookings", width);
+    await page.waitForFunction(() => /Upcoming tours/.test(document.body.innerText) && document.querySelector(".op-toolbar"), { timeout: 15000 });
+    await page.evaluate(() => [...document.querySelectorAll("button")].filter((b) => /^▸/.test(b.innerText.trim()) && b.querySelector("span")?.style.transform === "none").forEach((b) => b.click()));
+    await page.waitForFunction(() => document.querySelector(".js-twin"), { timeout: 10000 }).catch(() => {});
+    const cards = await page.$$eval(".op-toolbar", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")));
+    const mine = cards.filter((c) => c.includes("E2E-NT-1 "));
+    check(`bookings ${width}: a booking a guide has is listed, named Private, with the guide and the job sheet`, mine.length === 1 && /^12:30 · Private · Old Town Walk/.test(mine[0]) && /Assigned to G-995/i.test(mine[0]) && /Job sheet$/.test(mine[0].trim()) && !/Offer all/.test(mine[0]), JSON.stringify(mine));
+    check(`bookings ${width}: one number live at two times says so on both`, cards.filter((c) => /E2E-NT-TWIN/.test(c) && /ซ้ำกับ/.test(c)).length === 2, cards.filter((c) => /TWIN/.test(c)).join(" || "));
+    check(`bookings ${width}: a day says how many tours still need a guide`, (await page.$$(".js-day-need")).length > 0);
+    check(`bookings ${width}: no sideways scroll, no error (all tours)`, (await wide(page)) && !errors.length, errors.join(" | "));
+    await shot(page, `office-sees-${width}`);
+    await page.evaluate(() => [...document.querySelectorAll("button.subtab")].find((b) => /All bookings/.test(b.textContent)).click());
+    await page.waitForFunction(() => document.querySelector("table.acct-table tbody tr"), { timeout: 10000 });
+    await page.waitForFunction(() => /E2E-NT-1/.test(document.querySelector("table.acct-table tbody").innerText), { timeout: 10000 }).catch(() => {});
+    const rows = await page.$$eval("table.acct-table tbody tr", (rs) => rs.map((r) => r.innerText.replace(/\s+/g, " ")).filter((t) => /E2E-NT-1 /.test(t)));
+    check(`all bookings ${width}: the rebooked guest is one row, 12:30, with the guide`, rows.length === 1 && /12:30/.test(rows[0]) && /Nok/.test(rows[0]), JSON.stringify(rows));
+    await close();
+  }
+  {
+    const { page, close } = await open(data.op.email, "/today", 390);
+    await page.waitForSelector(".js-tours-day", { timeout: 20000 });
+    check("today: the private job is called Private there too", /Private · Old Town Walk/.test(await page.$eval(".js-tours-day", (x) => x.innerText)));
+    await close();
   }
   {
     const { page, errors, close } = await open(data.guide.email, "/?view=week", 390);

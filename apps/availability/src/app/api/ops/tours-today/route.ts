@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { isOps } from "@/lib/roles";
 import { buildTourCards } from "@/lib/tours-today";
+import { jobNamer } from "@/lib/private-job";
 
 // GET — today's and tomorrow's departures for the office (lib/tours-today). Ops only.
 export async function GET() {
@@ -25,6 +26,7 @@ export async function GET() {
   const cards = buildTourCards({
     today, dates, nowMin: nowBkk.getUTCHours() * 60 + nowBkk.getUTCMinutes(), assignments, bookings, checkins,
     tourName: (id) => tours.find((t) => t.id === id)?.name ?? id,
+    jobName: jobNamer(bookings),
     guideName: (gid) => guides.find((g) => g.guideId === gid)?.displayName ?? "",
   });
   return NextResponse.json({ today, tomorrow, cards });

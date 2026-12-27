@@ -6,6 +6,7 @@
 // nothing. Read only.
 import { prisma } from "@/lib/db";
 import { paxIndex } from "@/lib/assigned-pax";
+import { jobNamer } from "@/lib/private-job";
 import { SLOT_TIMES, bySlot } from "@/lib/slots";
 
 export type TourDayEntry = { slotIdx: number; time: string; tourId: string; tourName: string; guideId: string | null; guideName: string | null; pax: number };
@@ -27,6 +28,7 @@ export async function tourDays(month: string, db = prisma): Promise<TourDays> {
   const nameOf = new Map(users.map((u) => [u.guideId, u.displayName || u.fullName || u.guideId]));
   const tourName = new Map(tours.map((t) => [t.id, t.name]));
   const pax = paxIndex(bookings);
+  const jobName = jobNamer(bookings);
 
   const out: TourDays = {};
   const add = (date: string, e: TourDayEntry) => { (out[date] ??= []).push(e); };
@@ -34,7 +36,7 @@ export async function tourDays(month: string, db = prisma): Promise<TourDays> {
   for (const a of assignments) {
     staffed.add(`${a.date}|${a.slotIdx}|${a.tourId}`);
     add(a.date, {
-      slotIdx: a.slotIdx, time: SLOT_TIMES[a.slotIdx] ?? "", tourId: a.tourId, tourName: tourName.get(a.tourId) ?? a.tourId,
+      slotIdx: a.slotIdx, time: SLOT_TIMES[a.slotIdx] ?? "", tourId: a.tourId, tourName: jobName(a, tourName.get(a.tourId) ?? a.tourId),
       guideId: a.guideId, guideName: nameOf.get(a.guideId) ?? a.guideId, pax: pax.for(a.tourId, a.date, a.slotIdx, a.guideId) ?? a.pax ?? 0,
     });
   }

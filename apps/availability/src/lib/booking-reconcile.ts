@@ -437,7 +437,11 @@ async function reconcileInTx(tx: Tx, dep: Departure, opts: ReconcileOptions, att
   // departure makes it "split", and an untagged guest would then vanish from their guide.
   // Beside a private tour everybody is tagged to the guide they are with: untagged, a guest
   // arriving at the same time would read as the private guide's on every screen.
-  if (assigns.some((a) => sharesTour(a.tourId)) || (await tx.booking.count({ where: { ...dep, status: { in: [...LIVE] }, isPrivate: true } }))) await pinSlotOwners(tx, dep.date, dep.slotIdx);
+  // And wherever two guides are tagged: an untagged guest there would be on the guide's sheet with
+  // no phone number in the guide's app (27 Dec 2026). Tags naming one guide are not a split.
+  const marks = await tx.booking.findMany({ where: { ...dep, status: { in: [...LIVE] }, OR: [{ isPrivate: true }, { assignedGuideId: { not: null } }] }, select: { isPrivate: true, assignedGuideId: true } });
+  const tagHere = assigns.some((a) => sharesTour(a.tourId)) || marks.some((b) => b.isPrivate) || new Set(marks.map((b) => b.assignedGuideId)).size > 1;
+  if (tagHere) await pinSlotOwners(tx, dep.date, dep.slotIdx);
 
   const bookings: LoadedBooking[] = await tx.booking.findMany({
     where: { ...dep, status: { in: [...LIVE, "CANCELLED"] } },
@@ -807,7 +811,7 @@ async function reconcileInTx(tx: Tx, dep: Departure, opts: ReconcileOptions, att
     const jobBase = { ...auditBase, guideId: g };
     if (d.toPlace.length) {
       const ids = d.toPlace.map((b) => b.id);
-      const hit = await tx.booking.updateMany({ where: { id: { in: ids }, status: "PENDING" }, data: { status: "OFFERED", ...(sharesTour(a.tourId) ? { assignedGuideId: g } : {}) } });
+      const hit = await tx.booking.updateMany({ where: { id: { in: ids }, status: "PENDING" }, data: { status: "OFFERED", ...(tagHere ? { assignedGuideId: g } : {}) } });
       if (hit.count !== ids.length) throw new Conflict("a booking changed while it was being placed");
       for (const b of d.toPlace) { result.placed.add(b.id); audits.push({ action: "booking.reconciled", entityType: "Booking", entityId: b.id, detail: { ...jobBase, bookingRef: bookingRef(b.externalRef, b.confirmationCode) || null, placed: true, expectedPax: d.expected } }); }
     }

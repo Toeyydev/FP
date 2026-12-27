@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { auth } from "@/auth";
+import { heldElsewhere } from "@/lib/booking-twins";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { timeRangeLabel, sweepExpiredOffers, createOffer, acceptOffer } from "@/lib/offers";
@@ -124,6 +125,11 @@ export async function POST(req: NextRequest) {
   // An offer is for everyone waiting at this time: private and join-in guests need two guides.
   const waiting = await prisma.booking.findMany({ where: { date, slotIdx, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] }, assignedGuideId: replacesGuideId ? { in: [replacesGuideId] } : null }, select: { isPrivate: true } });
   if (crowdsPrivate(waiting)) return NextResponse.json({ error: "private-mix", reasons: [`${MIXED_REASON} (Split across guides)`] }, { status: 409 });
+
+  // One booking, one guide (lib/booking-twins).
+  const ids = (await prisma.booking.findMany({ where: { date, slotIdx, status: { in: ["PENDING", "OFFERED"] }, assignedGuideId: null }, select: { id: true } })).map((b) => b.id);
+  const held = await heldElsewhere(ids);
+  if (held.length) return NextResponse.json({ error: "held-elsewhere", reasons: held }, { status: 409 });
 
   const r = await createOffer({ tourId, date, slotIdx, pax, note, durationMin, ttlMinutes: parsed.data.ttlMinutes, createdById: session!.user!.id ?? null, onlyGuideId: guideId ?? null, replacesGuideId: replacesGuideId ?? null });
   if (r.noTour) return NextResponse.json({ error: "no-tour" }, { status: 400 });

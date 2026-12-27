@@ -65,6 +65,31 @@ describe("the code follows the round", () => {
     expect((await row("EXWAIT")).tourId).toBe("T-011");
     expect(await row("EXHELD")).toMatchObject({ tourId: "T-001", assignedGuideId: "G-961" });
   });
+  // Owner, 27 Dec 2026: 08:30, 10:30, 12:30 and 14:30 are the private rounds. The join-in group
+  // leaves at 08:30 too, so there the Rate decides; the other three are private whatever it says.
+  it("10:30, 12:30 and 14:30 are private whatever the Rate says; 08:30 and 13:30 join-ins stay join-in; an untick is kept", async () => {
+    for (const [t, id] of [["10:30", "T-011"], ["12:30", "T-012"], ["14:30", "T-013"]]) {
+      await arrive(`EXSTD${t}`, t, false);
+      expect(await row(`EXSTD${t}`)).toMatchObject({ isPrivate: true, tourId: id });
+    }
+    for (const t of ["08:30", "13:30"]) { await arrive(`EXSTD${t}`, t, false); expect((await row(`EXSTD${t}`)).isPrivate).toBe(false); }
+    const b = await row("EXSTD12:30");
+    await update({ id: b.id, tourId: "T-012", isPrivate: false });
+    await reconcileAssignedBookings(true);
+    expect((await row("EXSTD12:30")).isPrivate).toBe(false);
+  });
+  it("a private round's job is locked: the next booking there never flows into it", async () => {
+    for (const t of ["08:30", "10:30", "12:30", "14:30"]) {
+      await arrive(`EXFIRST${t}`, t, true);
+      const first = await row(`EXFIRST${t}`);
+      await prisma.assignment.create({ data: { guideId: "G-961", date: DATE, slotIdx: at(t), tourId: first.tourId!, pax: 2 } });
+      await prisma.booking.update({ where: { id: first.id }, data: { status: "OFFERED", assignedGuideId: "G-961" } });
+      await arrive(`EXNEXT${t}`, t, false);
+      await reconcileAssignedBookings(true);
+      expect(await row(`EXNEXT${t}`)).toMatchObject({ status: "PENDING", assignedGuideId: null });
+      expect((await prisma.assignment.findFirstOrThrow({ where: { guideId: "G-961", date: DATE, slotIdx: at(t) } })).pax).toBe(2);
+    }
+  });
   it("an operator's edits: another round, and no longer private; the product stays mapped to the join-in tour", async () => {
     await arrive("EXEDIT", "10:30", true);
     const b = await row("EXEDIT");
@@ -99,5 +124,56 @@ describe("private and join-in at 08:30", () => {
     await arrive("EXLATE", "08:30", false, 3);
     expect(await sheetRefs("G-961")).toEqual(["EXPRIV"]);
     expect((await sheetRefs("G-962")).sort()).toEqual(["EXJOIN", "EXLATE"]);
+  });
+});
+
+// Owner, 27 Dec 2026: the guide saw a booking the office could not find.
+describe("the office sees what the guide sees", () => {
+  const all = async (qs: string) => (await (await GET(new NextRequest(`http://test.local/api/bookings?view=all&${qs}`))).json()).bookings as { status: string; slotIdx: number; guideId: string | null }[];
+  it("All bookings lists a rebooked guest once: the live booking, with its guide; the old rows on request", async () => {
+    const base = { source: "GetYourGuide", externalRef: "EXREBOOK", date: DATE, pax: 3 };
+    await prisma.booking.create({ data: { ...base, slotIdx: at("08:30"), tourId: "T-001", status: "CANCELLED" } });
+    await prisma.booking.create({ data: { ...base, slotIdx: at("13:30"), status: "IGNORED" } });
+    await prisma.booking.create({ data: { ...base, slotIdx: at("13:30"), tourId: "T-002", status: "OFFERED", assignedGuideId: "G-961" } });
+    await prisma.assignment.create({ data: { guideId: "G-961", date: DATE, slotIdx: at("13:30"), tourId: "T-002", pax: 3 } });
+    const rows = await all("q=EXREBOOK");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "OFFERED", slotIdx: at("13:30"), guideId: "G-961" });
+    expect(await all("q=EXREBOOK&status=CANCELLED")).toHaveLength(1);
+    // A cancelled booking with no live one behind it is still listed.
+    await prisma.booking.create({ data: { source: "GetYourGuide", externalRef: "EXGONE", date: DATE, slotIdx: 0, pax: 1, status: "CANCELLED" } });
+    expect(await all("q=EXGONE")).toHaveLength(1);
+  });
+  // 27 Dec 2026: the last guest to join beside a private party stayed untagged until the next one
+  // arrived, so the guide had no phone number for them.
+  it("a guest who joins beside a private party is tagged to the guide at once; one left untagged before is tagged by the sweep", async () => {
+    await arrive("EXPRIV", "08:30", true);
+    expect((await place((await row("EXPRIV")).id, "G-962")).status).toBe(200);
+    await arrive("EXJOIN1", "08:30", false);
+    expect((await place((await row("EXJOIN1")).id, "G-961")).status).toBe(200);
+    await arrive("EXJOIN2", "08:30", false);
+    expect(await row("EXJOIN2")).toMatchObject({ status: "OFFERED", assignedGuideId: "G-961" });
+    expect(await sheetRefs("G-961")).toEqual(["EXJOIN1", "EXJOIN2"]);
+    await prisma.booking.updateMany({ where: { externalRef: "EXJOIN2" }, data: { assignedGuideId: null } });
+    await reconcileAssignedBookings(true);
+    expect((await row("EXJOIN2")).assignedGuideId).toBe("G-961");
+    expect((await row("EXPRIV")).assignedGuideId).toBe("G-962");
+    // Nothing left to do: the sweep does not run the departure again.
+    const at0 = (await prisma.jobSheet.findFirstOrThrow({ where: { guideId: "G-961", date: DATE } })).updatedAt;
+    await reconcileAssignedBookings(true);
+    expect((await prisma.jobSheet.findFirstOrThrow({ where: { guideId: "G-961", date: DATE } })).updatedAt).toEqual(at0);
+  });
+  it("the inbox keeps today's tour after it starts while a guide has it", async () => {
+    const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+    const early = at("07:00");
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(`${today}T03:00:00Z`) }); // 10:00 in Bangkok
+    try {
+      await prisma.assignment.create({ data: { guideId: "G-961", date: today, slotIdx: early, tourId: "T-005", pax: 2 } });
+      await prisma.booking.create({ data: { source: "manual", externalRef: "EXRUN", date: today, slotIdx: early, tourId: "T-005", pax: 2, status: "OFFERED" } });
+      await prisma.booking.create({ data: { source: "manual", externalRef: "EXMISSED", date: today, slotIdx: 0, tourId: "T-005", pax: 2, status: "PENDING" } });
+      const refs = (await inbox()).map((b) => b.externalRef);
+      expect(refs).toContain("EXRUN");
+      expect(refs).not.toContain("EXMISSED");
+    } finally { vi.useRealTimers(); }
   });
 });
