@@ -83,18 +83,49 @@ describe("the copy still waiting is hidden once a guide has the other", () => {
     await prisma.assignment.create({ data: { guideId: "G-962", date: DATE, slotIdx: at("13:30"), tourId: "T-002", pax: 4 } });
     await prisma.booking.update({ where: { id: second.id }, data: { status: "OFFERED", assignedGuideId: "G-962" } });
     await reconcileAssignedBookings(true);
-    expect((await byCode("FOLK-T9001")).status).toBe("OFFERED"); // a guide has it: a person decides
+    await reconcileAssignedBookings(true);
+    expect((await byCode("FOLK-T9001")).status).toBe("OFFERED"); // a guide has it: a person decides,
+    const told = await prisma.notification.findMany({ where: { message: { contains: REF } } }); // and is told, once
+    expect(told.map((n) => n.message)).toEqual([expect.stringMatching(/เลขบุ๊คกิ้งซ้ำในวันเดียว.*12:30 และ 13:30/)]);
     expect((await UNASSIGN(req({ guideId: "G-962", date: DATE, slotIdx: at("13:30"), release: true }, "DELETE"))).status).toBe(200);
     await reconcileAssignedBookings(true);
     expect((await byCode("FOLK-T9001")).status).toBe("IGNORED");
     expect((await byCode(`GET-${NUM}`)).assignedGuideId).toBe("G-961");
   });
-  it("two copies waiting at two times are left for a person; a different Bókun booking is never hidden", async () => {
-    await prisma.booking.create({ data: { ...base, confirmationCode: `GET-${NUM}`, slotIdx: at("12:30"), tourId: "T-012", status: "PENDING" } });
+  it("two copies waiting at two times become one: the one a person moved, else the webhook's; another Bókun booking is never hidden", async () => {
+    const get = await prisma.booking.create({ data: { ...base, confirmationCode: `GET-${NUM}`, slotIdx: at("12:30"), tourId: "T-012", status: "PENDING", datePinned: true } });
     await prisma.booking.create({ data: { ...base, confirmationCode: "FOLK-T9001", externalId: NUM, slotIdx: at("13:30"), tourId: "T-002", status: "PENDING" } });
     await prisma.booking.create({ data: { ...base, confirmationCode: "FOLK-T9002", externalId: "900000002", slotIdx: at("13:30"), tourId: "T-002", status: "PENDING" } });
     await reconcileAssignedBookings(true);
-    expect(await prisma.booking.count({ where: { externalRef: REF, status: "PENDING" } })).toBe(3);
+    expect((await byCode("FOLK-T9001")).status).toBe("IGNORED");
+    expect((await byCode(`GET-${NUM}`)).status).toBe("PENDING");
+    expect((await byCode("FOLK-T9002")).status).toBe("PENDING");
+    await prisma.booking.update({ where: { id: get.id }, data: { datePinned: false } });
+    await prisma.booking.updateMany({ where: { confirmationCode: "FOLK-T9001" }, data: { status: "PENDING" } });
+    await reconcileAssignedBookings(true);
+    expect((await byCode(`GET-${NUM}`)).status).toBe("IGNORED");
+    expect((await byCode("FOLK-T9001")).status).toBe("PENDING");
+  });
+});
+
+describe("a second copy is hidden as it arrives, whatever its time", () => {
+  const arrive = (code: string, externalId: string | undefined, t: string) => importParsed({ externalId, confirmationCode: code, externalRef: REF, customerName: "Guest Twin", date: DATE, pax: 2, productName: "Example", startTime: t, slotIdx: at(t) }, { source: "GetYourGuide", cancelled: false, via: "webhook" });
+  it("the live copy was moved to 12:30; the other copy arrives at 13:30 where a guide has room — it joins nobody", async () => {
+    for (const [code, ext, first, second] of [["GET-900000001", undefined, "FOLK-T9001", NUM], ["FOLK-T9001", NUM, "GET-900000001", undefined]] as const) {
+      await prisma.booking.deleteMany({});
+      await prisma.assignment.deleteMany({});
+      await prisma.assignment.create({ data: { guideId: "G-962", date: DATE, slotIdx: at("13:30"), tourId: "T-002", pax: 0 } });
+      await prisma.booking.create({ data: { ...base, isPrivate: false, pax: 2, confirmationCode: code, externalId: ext, slotIdx: at("12:30"), tourId: "T-012", status: "PENDING", datePinned: true } });
+      await arrive(first, second, "13:30");
+      expect((await byCode(first)).status).toBe("IGNORED");
+      expect(await byCode(code)).toMatchObject({ status: "PENDING", slotIdx: at("12:30") });
+      expect((await prisma.assignment.findFirstOrThrow({ where: { guideId: "G-962" } })).pax).toBe(0);
+    }
+  });
+  it("a rebooking under the same number with a new Bókun booking is not hidden", async () => {
+    await prisma.booking.create({ data: { ...base, confirmationCode: "FOLK-T9001", externalId: NUM, slotIdx: at("08:30"), tourId: "T-001", status: "PENDING" } });
+    await arrive("FOLK-T9009", "900000009", "13:30");
+    expect((await byCode("FOLK-T9009")).status).toBe("PENDING");
   });
 });
 

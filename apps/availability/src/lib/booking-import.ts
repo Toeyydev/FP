@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { bokunNumber, hideWaitingTwins } from "@/lib/booking-twins";
+import { bokunNumber, hideArrivingTwin, hideWaitingTwins, numbersTwiceInADay } from "@/lib/booking-twins";
 import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourForKind, isPrivateTourId, PRIVATE_TOURS, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking, PRIVATE_ONLY_SLOTS, inPrivateOnlyRound } from "@/lib/bookings";
 import { isEveningSlot } from "@/lib/slots";
 import { sendPushToUser } from "@/lib/push";
@@ -247,7 +247,10 @@ export async function reconcileAssignedBookings(force = false): Promise<number> 
   const today = ymd(todayD());
   await lockPrivateAlreadyHere(today);
   await filePrivateTours(today);
-  try { await hideWaitingTwins(); } catch { /* the sweep goes on */ }
+  try {
+    await hideWaitingTwins();
+    for (const t of await numbersTwiceInADay()) await notifyOps(`⚠ เลขบุ๊คกิ้งซ้ำในวันเดียว: ${t.externalRef} · ${t.date} · ${[...t.times].sort().join(" และ ")} — ให้เหลือใบเดียว (ใบที่ผิดตั้ง Status เป็น IGNORED)`, "Booking number twice in one day", `${t.externalRef} · ${t.date} · ${[...t.times].sort().join(", ")}`, { date: t.date });
+  } catch { /* the sweep goes on */ }
   await fillTourDurationsFromBokun();
   const [assigns, bks, sheets] = await Promise.all([
     prisma.assignment.findMany({ where: { date: { gte: today } }, select: { id: true, guideId: true, tourId: true, date: true, slotIdx: true, pax: true, googleEventId: true, opsGoogleEventId: true } }),
@@ -638,7 +641,7 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
     // cancellation used to vanish. It cannot double-count a guest — it is not live.
     // A replacement is live again as if new: the booking's other live copy (the search's
     // "GET-…" record) may already hold the guest, so it goes through dedupe like a new one.
-    const keep = (existing && !replacement) || cancelled || (!(await autoRemoveExactDuplicate(rec, p.phoneHidden === true, via)) && !(await flagCrossChannelDuplicate(rec)));
+    const keep = (existing && !replacement) || cancelled || (!(await autoRemoveExactDuplicate(rec, p.phoneHidden === true, via)) && !(!existing && (await hideArrivingTwin(rec))) && !(await flagCrossChannelDuplicate(rec)));
     // Other copies of the same Bokun booking (e.g. the visible "GET-…" copy while this one
     // was a hidden webhook copy) are cancelled too — exact identity only, see cancelOtherCopies.
     const others = cancelled ? await cancelOtherCopies(p, rec.id, cancelledAtSource, via) : { cancelledNow: [] as CopyRow[] };
@@ -683,7 +686,7 @@ export async function importParsed(p: ParsedBooking, opts: { source: string; can
       pax: p.pax ?? null, customerName: p.customerName ?? null, phone: p.phone ?? null, status: cancelled ? "CANCELLED" : "PENDING", cancelledAtSource,
     },
   });
-  const keepNew = !(await autoRemoveExactDuplicate(rec, p.phoneHidden === true, via)) && !(await flagCrossChannelDuplicate(rec));
+  const keepNew = !(await autoRemoveExactDuplicate(rec, p.phoneHidden === true, via)) && !(!cancelled && (await hideArrivingTwin(rec))) && !(await flagCrossChannelDuplicate(rec));
   if (cancelled) await announceCancelled((await cancelOtherCopies(p, rec.id, cancelledAtSource, via)).cancelledNow);
   if (keepNew) await reconcileAfterImport(rec.id, via, null, collect);
   return "created";
