@@ -333,14 +333,15 @@ describe("11 — no sheet yet: concurrent reconciliations never lose an update",
 });
 
 describe("12 — a second guide added while a booking is being placed", () => {
-  it("the sole-guide assumption is checked before writing: not placed, reviewed", async () => {
+  it("the sole-guide assumption is checked before writing: placed again, with the new, emptier guide", async () => {
     await assign(A, 2);
     const aaa = await mk("AAA12", 2);
     await sheet(A, [aaa]);
     const n = await mk("N12", 2, { status: "PENDING" });
     const r = await run(n.id, { beforeWrite: async (attempt) => { if (attempt === 1) await assign(B, 0); } });
-    expect(r.kind).toBe("review-required");
-    expect(await statusOf(n.id)).toBe("PENDING");
+    expect(r).toMatchObject({ kind: "reconciled", guideId: B });
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: n.id } })).assignedGuideId).toBe(B);
+    expect(await paxOf(B)).toBe(2);
     expect(await refsOn(A)).toEqual(["AAA12"]);
     expect(await paxOf(A)).toBe(2);
   });

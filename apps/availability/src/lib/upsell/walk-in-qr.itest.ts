@@ -84,7 +84,7 @@ describe("the QR (guide of the job, or Admin)", () => {
     }
     expect(jsQR(px, size, size)?.data).toBe(card.url);
     // The token in it opens the public page.
-    expect(await publicQrView(prisma, tokenOf(card.url))).toMatchObject({ state: "OPEN", unitPriceSatang: 70000, seatsLeft: 5, time: "08:30" });
+    expect(await publicQrView(prisma, tokenOf(card.url))).toMatchObject({ state: "OPEN", unitPriceSatang: 70000, seatsLeft: 6, time: "08:30" });
   });
 
   it("only the job's own guide (or an Admin) opens it; showing it again is the same QR", async () => {
@@ -108,7 +108,7 @@ describe("the guest page (no account)", () => {
     const v = await publicQrView(prisma, tokenOf((card as { url: string }).url));
     const json = JSON.stringify(v);
     for (const secret of [G, "Invented OTA Guest", "INV-OTA-9", jobId]) expect(json).not.toContain(secret);
-    expect(v).toMatchObject({ state: "OPEN", tourName: "Invented Three Temples", date: TODAY, maxGuests: 5 });
+    expect(v).toMatchObject({ state: "OPEN", tourName: "Invented Three Temples", date: TODAY, maxGuests: 6 });
     expect(await publicQrView(prisma, "A".repeat(32))).toBeNull();
     expect(await publicQrView(prisma, "not-a-token")).toBeNull();
   });
@@ -137,7 +137,7 @@ describe("the guest page (no account)", () => {
     for (const bad of [{ unitPriceSatang: 1 }, { totalSatang: 1 }, { jobSheetId: "x" }, { status: "CONFIRMED" }, { saleNo: "FOLK-UPS-1" }, { paid: true }]) {
       expect(await code(register(tokenOf(card.url), 1, bad))).toBe("BAD_REQUEST");
     }
-    expect(await code(register(tokenOf(card.url), 6))).toBe("TOO_MANY_GUESTS"); // 7 on the job, 12 per guide
+    expect(await code(register(tokenOf(card.url), 7))).toBe("TOO_MANY_GUESTS"); // 7 on the job, 13 per guide
     // The audit row carries no personal data.
     const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: "upsell.walk_in_registered" } });
     expect(JSON.stringify(audit.detail)).not.toMatch(/Invented Guest|\+66/);

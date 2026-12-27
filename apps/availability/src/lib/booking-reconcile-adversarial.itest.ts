@@ -473,7 +473,7 @@ describe("batch paths — the autosync, the manual sync, CSV and the sweep recon
     const aaa = await mk("AAA21", 4);
     await sheet(A, [aaa]);
     const p = await mk("PEND21", 2, { status: "PENDING" });
-    // Slot 1: two guides on one tour, no split — nobody's job may be recounted.
+    // Slot 1: two guides dispatched with a number and no guests listed — nobody's job may be recounted.
     await assign(A, 4, { slotIdx: 1 }); await assign(B, 2, { slotIdx: 1 });
     const q = await mk("PEND22", 3, { status: "PENDING", slotIdx: 1 });
     await reconcileAssignedBookings(true);

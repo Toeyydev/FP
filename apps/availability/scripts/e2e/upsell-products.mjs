@@ -204,11 +204,11 @@ try {
 
   const t3 = await text(page);
   const want = ["Cash to the guide only", "Booking on existing job · no new job", "T-001 · 08:30", "T-002 · 13:30", "Selling Guide = Service Guide", "OTA mix", "Allowed for this product",
-    "Max 12 guests on the job, OTA + on-site", "None — no fixed cost, no incentive", "All of it — ฿700 per guest", "Bank transfer only", "TOUR_SERVICE_REVENUE · awaiting accountant",
+    "Max 13 guests on the job, OTA + on-site", "None — no fixed cost, no incentive", "All of it — ฿700 per guest", "Bank transfer only", "TOUR_SERVICE_REVENUE · awaiting accountant",
     "New category, not mapped yet: PEAK export stays blocked.", "UPSELL-STD · Draft", "FOLK-UPS-YYYYMM-NNN", "FOLK-CSH-YYYYMM-NNN"];
   const missing = want.filter((s) => !t3.includes(s));
   check("Three Temples on-site shows every owner rule", missing.length === 0, missing.join(" | "));
-  check("no guest-limit setting anywhere on it", !/max\s*guests|maxGuests|guest limit/i.test(t3.replace("Max 12 guests on the job", "")));
+  check("no guest-limit setting anywhere on it", !/max\s*guests|maxGuests|guest limit/i.test(t3.replace("Max 13 guests on the job", "")));
   check("on-site has no payment-method, fixed-cost or incentive control", await page.evaluate(() => !document.querySelector('input[name="methods"], #fc, #inc')));
 
   // Save edits the unsold v1 in place.
