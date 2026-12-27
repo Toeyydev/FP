@@ -1215,3 +1215,5 @@ body[data-consent-open="true"] #folk-new .messaging{display:none}
 /* post photos: never cut the top (temple spires) when a card crops them */
 #folk-new img[src*="/assets/v2/blog/"]{object-position:50% 0}
 #folk-new .cats img{object-position:50% 0}
+/* blog index: View All reads as a button */
+#folk-new .cat-block .textlink{border:1px solid currentColor;border-radius:999px;padding:.4rem .9rem}
