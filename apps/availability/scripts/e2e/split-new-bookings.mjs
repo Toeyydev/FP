@@ -1,8 +1,8 @@
-// A tour two guides share, in a real browser against a real server and database (owner,
-// 22 Nov 2026): the Split dialog no longer offers "New bookings go to" — a booking that
-// arrives later waits for an operator. On Bookings its card says it needs a guide (never the
-// first guide's name) and offers each guide with their pax; "Give to" puts it on that guide's
-// job sheet only. Desktop and 390px. The /jobs?split= deep link still opens the dialog.
+// A tour several guides share, in a real browser against a real server and database (owner,
+// 27 Dec 2026, replacing 22 Nov 2026): a booking that arrives later goes by itself to the guide
+// with room and the fewest guests, up to 13 each. When every guide is full its card on Bookings
+// says it needs a guide and offers each guide with their pax, or one more guide. Desktop and
+// 390px. The /jobs?split= deep link still opens the dialog.
 // Run after `next build`:  node scripts/e2e/split-new-bookings.mjs
 // Needs DATABASE_URL (a THROWAWAY database — it truncates). All data invented — this repo is public.
 
@@ -66,23 +66,23 @@ async function seed() {
       bookings: [{ name: b.customerName, bookingNo: ref, bookedPax: pax, actualPax: null, tickets: "", status: "" }] } });
   }
   await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: TOMORROW, slotIdx: 2, pax: 2, customerName: "Guest E2E-NEW", externalRef: "E2E-NEW-2", status: "PENDING" } });
-  // The day after: Fon and Mai both at 11 of 12, and a party of 2 nobody can take — a third
+  // The day after: Fon and Mai both at 12 of 13, and a party of 2 nobody can take — a third
   // guide has to be added (owner, 8 Dec 2026: up to 5 guides on one tour).
   for (const [g, ref] of [["G-981", "E2E-FULL-1"], ["G-982", "E2E-FULL-2"]]) {
-    await prisma.assignment.create({ data: { guideId: g, date: DAY3, slotIdx: 2, tourId: "T-900", pax: 11 } });
-    const b = await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: DAY3, slotIdx: 2, pax: 11, customerName: `Guest ${ref}`, externalRef: ref, status: "OFFERED", assignedGuideId: g } });
+    await prisma.assignment.create({ data: { guideId: g, date: DAY3, slotIdx: 2, tourId: "T-900", pax: 12 } });
+    const b = await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: DAY3, slotIdx: 2, pax: 12, customerName: `Guest ${ref}`, externalRef: ref, status: "OFFERED", assignedGuideId: g } });
     await prisma.jobSheet.create({ data: { ref: `FOLK-TEST-FULL-${g}`, guideId: g, date: DAY3, slotIdx: 2, tourId: "T-900", status: "Confirmed", expenses: [],
-      bookings: [{ name: b.customerName, bookingNo: ref, bookedPax: 11, actualPax: null, tickets: "", status: "" }] } });
+      bookings: [{ name: b.customerName, bookingNo: ref, bookedPax: 12, actualPax: null, tickets: "", status: "" }] } });
   }
   await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: DAY3, slotIdx: 2, pax: 2, customerName: "Guest E2E-ADD", externalRef: "E2E-ADD-2", status: "PENDING" } });
   // One day on (owner, 25 Dec 2026): the office may still give a full guide the party, on purpose.
-  // The day after that: Fon and Mai both at 11 of 12, and a party of 2 nobody can take — a third
+  // The day after that: Fon and Mai both at 12 of 13, and a party of 2 nobody can take — a third
   // guide has to be added (owner, 8 Dec 2026: up to 5 guides on one tour).
   for (const [g, ref] of [["G-981", "E2E-OVR-1"], ["G-982", "E2E-OVR-2"]]) {
-    await prisma.assignment.create({ data: { guideId: g, date: DAY4, slotIdx: 2, tourId: "T-900", pax: 11 } });
-    const b = await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: DAY4, slotIdx: 2, pax: 11, customerName: `Guest ${ref}`, externalRef: ref, status: "OFFERED", assignedGuideId: g } });
+    await prisma.assignment.create({ data: { guideId: g, date: DAY4, slotIdx: 2, tourId: "T-900", pax: 12 } });
+    const b = await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: DAY4, slotIdx: 2, pax: 12, customerName: `Guest ${ref}`, externalRef: ref, status: "OFFERED", assignedGuideId: g } });
     await prisma.jobSheet.create({ data: { ref: `FOLK-TEST-OVR-${g}`, guideId: g, date: DAY4, slotIdx: 2, tourId: "T-900", status: "Confirmed", expenses: [],
-      bookings: [{ name: b.customerName, bookingNo: ref, bookedPax: 11, actualPax: null, tickets: "", status: "" }] } });
+      bookings: [{ name: b.customerName, bookingNo: ref, bookedPax: 12, actualPax: null, tickets: "", status: "" }] } });
   }
   await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: DAY4, slotIdx: 2, pax: 2, customerName: "Guest E2E-OVER", externalRef: "E2E-OVER-2", status: "PENDING" } });
   return { op };
@@ -149,12 +149,11 @@ try {
     await openInbox(page);
     const cardOf = (ref) => page.evaluate((r) => [...document.querySelectorAll(".js-needs-guide")].map((x) => x.closest(".op-toolbar")).find((c) => c.innerText.includes(r))?.innerText ?? "", ref);
     const buttonsOf = (ref) => page.evaluate((r) => [...([...document.querySelectorAll(".js-needs-guide")].find((x) => x.closest(".op-toolbar").innerText.includes(r))?.querySelectorAll(".js-give-to") ?? [])].map((b) => `${b.dataset.guide}|${b.innerText.trim()}|${b.disabled}`), ref);
-    const card = await cardOf("E2E-NEW-2");
-    const buttons = await buttonsOf("E2E-NEW-2");
-    check(`${width}px: the waiting booking's card says it needs a guide — never "Assigned to" the first guide`, /Needs a guide — 2 guides on this tour/i.test(card) && !/Assigned to/.test(card) && /E2E-NEW-2/.test(card), card.replace(/\s+/g, " ").slice(0, 300));
-    check(`${width}px: Give to offers both guides with their pax`, buttons.length === 2 && buttons.some((b) => /^G-981\|G-981 Fon Example · 3\/12\|false$/.test(b)) && buttons.some((b) => /^G-982\|G-982 Mai Example · 6\/12\|false$/.test(b)), JSON.stringify(buttons));
+    // Owner, 27 Dec 2026: with room on the tour a new booking goes by itself to the guide with
+    // fewer guests — Fon (3) over Mai (6) — and the inbox does not ask for a guide.
+    check(`${width}px: the booking with room on the tour does not wait for a guide`, (await cardOf("E2E-NEW-2")) === "");
     const full = await buttonsOf("E2E-ADD-2");
-    check(`${width}px: both guides at 11/12 — Give to stays on for a party of 2 (over 12 is the office's call)`, full.length === 2 && full.every((b) => /11\/12\|false$/.test(b)), JSON.stringify(full));
+    check(`${width}px: both guides at 12/13 — Give to stays on for a party of 2 (over 13 is the office's call)`, full.length === 2 && full.every((b) => /12\/13\|false$/.test(b)), JSON.stringify(full));
     check(`${width}px: the full tour offers + Add a guide`, /\+ Add a guide/.test(await cardOf("E2E-ADD-2")) && (await page.evaluate(() => [...document.querySelectorAll(".js-needs-guide")].find((x) => x.closest(".op-toolbar").innerText.includes("E2E-ADD-2"))?.querySelector(".js-add-guide option[value='G-983']") != null)));
     check(`${width}px: no sideways scroll (Bookings)`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(await page.evaluate(() => document.documentElement.scrollWidth)));
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `needs-guide-${width}.png`), fullPage: true });
@@ -167,23 +166,13 @@ try {
       check("the /jobs?split= link opens the Split dialog", !!(await p2.waitForFunction(() => /Split across guides/.test(document.querySelector(".modal")?.innerText ?? ""), { timeout: 15000 }).catch(() => null)));
       await p2.close();
     } else {
-      // Give it to Mai: her sheet and pax only.
-      await Promise.all([
-        page.waitForResponse((r) => r.url().includes("/api/bookings/place"), { timeout: 20000 }),
-        page.evaluate(() => document.querySelector('.js-give-to[data-guide="G-982"]').click()),
-      ]);
-      await page.waitForFunction(() => /Given to G-982/.test(document.body.innerText), { timeout: 20000 }).catch(() => {});
       const nb = await prisma.booking.findFirstOrThrow({ where: { externalRef: "E2E-NEW-2" } });
       const rows = async (g) => ((await prisma.jobSheet.findUniqueOrThrow({ where: { guideId_date_slotIdx: { guideId: g, date: TOMORROW, slotIdx: 2 } } })).bookings ?? []).map((r) => r.bookingNo);
       const pax = async (g) => (await prisma.assignment.findFirstOrThrow({ where: { guideId: g, date: TOMORROW, slotIdx: 2 } })).pax;
-      check("Give to Mai: the booking is hers, on her job sheet, her pax 6 → 8", nb.assignedGuideId === "G-982" && (await rows("G-982")).includes("E2E-NEW-2") && (await pax("G-982")) === 8, JSON.stringify({ tag: nb.assignedGuideId, rows: await rows("G-982"), pax: await pax("G-982") }));
-      check("Fon is untouched: same sheet, same pax", JSON.stringify(await rows("G-981")) === JSON.stringify(["E2E-TM-1"]) && (await pax("G-981")) === 3);
-      await page.waitForFunction(() => ![...document.querySelectorAll(".js-needs-guide")].some((x) => x.closest(".op-toolbar").innerText.includes("E2E-NEW-2")), { timeout: 15000 }).catch(() => {});
-      check("the card no longer needs a guide", (await cardOf("E2E-NEW-2")) === "");
-      check("audited as the operator", (await prisma.auditLog.count({ where: { action: "bookings.placed", actorId: data.op.id } })) === 1);
-      if (SHOTS) await page.screenshot({ path: join(SHOTS, `needs-guide-given.png`), fullPage: true });
+      check("placed by itself: the booking is Fon's, on her job sheet, her pax 3 → 5", nb.assignedGuideId === "G-981" && (await rows("G-981")).includes("E2E-NEW-2") && (await pax("G-981")) === 5, JSON.stringify({ tag: nb.assignedGuideId, rows: await rows("G-981"), pax: await pax("G-981") }));
+      check("Mai is untouched: same sheet, same pax", JSON.stringify(await rows("G-982")) === JSON.stringify(["E2E-TM-2"]) && (await pax("G-982")) === 6);
 
-      // Over 12 on purpose: Fon is at 11, the office gives her the party of 2 after a confirm.
+      // Over 13 on purpose: Fon is at 12, the office gives her the party of 2 after a confirm.
       const asked = [];
       page.on("dialog", (d) => { asked.push(d.message()); d.accept(); });
       await Promise.all([
@@ -194,9 +183,9 @@ try {
       const ob = await prisma.booking.findFirstOrThrow({ where: { externalRef: "E2E-OVER-2" } });
       const fon4 = await prisma.assignment.findFirstOrThrow({ where: { guideId: "G-981", date: DAY4, slotIdx: 2 } });
       const fon4Sheet = await prisma.jobSheet.findUniqueOrThrow({ where: { guideId_date_slotIdx: { guideId: "G-981", date: DAY4, slotIdx: 2 } } });
-      check("over 12: the office is asked once, naming 13 pax", asked.length === 1 && /13 pax/.test(asked[0]) && /12/.test(asked[0]), JSON.stringify(asked));
-      check("over 12: the party is Fon's, on her job sheet, her pax 11 → 13", ob.assignedGuideId === "G-981" && fon4.pax === 13 && (fon4Sheet.bookings ?? []).some((r) => r.bookingNo === "E2E-OVER-2"), JSON.stringify({ tag: ob.assignedGuideId, pax: fon4.pax }));
-      check("over 12: audited with the cap", (await prisma.auditLog.count({ where: { action: "bookings.placed", detail: { path: ["overCap"], equals: true } } })) === 1);
+      check("over 13: the office is asked once, naming 14 pax", asked.length === 1 && /14 pax/.test(asked[0]) && /13/.test(asked[0]), JSON.stringify(asked));
+      check("over 13: the party is Fon's, on her job sheet, her pax 12 → 14", ob.assignedGuideId === "G-981" && fon4.pax === 14 && (fon4Sheet.bookings ?? []).some((r) => r.bookingNo === "E2E-OVER-2"), JSON.stringify({ tag: ob.assignedGuideId, pax: fon4.pax }));
+      check("over 13: audited with the cap", (await prisma.auditLog.count({ where: { action: "bookings.placed", detail: { path: ["overCap"], equals: true } } })) === 1);
 
       // Add Dao as a third guide on the full tour, with the party of 2.
       await page.evaluate(() => {

@@ -130,7 +130,7 @@ const payerConfirmed = (e: Expense) => ["operator", "guide"].includes((e.paidByS
 // ── Ownership: whose job is each booking? (pure) ────────────────────────────
 
 export type PlanBooking = { id: string; status: string; tourId: string | null; assignedGuideId: string | null; externalRef: string | null; confirmationCode: string | null; pax: number | null; isPrivate?: boolean };
-export type PlanAssign = { guideId: string; tourId: string };
+export type PlanAssign = { guideId: string; tourId: string; pax?: number | null };
 export type PlanSheet = { guideId: string; rows: SheetBooking[] };
 export type Plan = {
   /** live booking id → the one guide whose job it is */
@@ -177,6 +177,7 @@ export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], al
   for (const s of sheets) for (const b of live) if (s.rows.filter((r) => refKeys(b).includes(rowKey(r))).length > 1) { doubleListed.add(b.id); }
 
   const newcomers: { b: PlanBooking; g: string }[] = []; // waiting bookings with one job to join
+  const shared: { b: PlanBooking; cands: string[] }[] = []; // waiting join-in bookings several guides could take
   for (const b of live) {
     const ref = bookingRef(b.externalRef, b.confirmationCode) || "a booking";
     const toReview = (why: string, guides: string[], code: ReviewCode = "BOOKING_JOB_MATCH_REVIEW_REQUIRED") => {
@@ -234,7 +235,9 @@ export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], al
       continue;
     }
     if (!cands.length) { if (released) toReview(`its tour is now ${b.tourId} and nobody runs that tour at this time`, []); continue; }
-    if (cands.length > 1) { toReview(`${cands.length} guides run this departure and the booking is tagged to none of them`, cands); continue; }
+    if (cands.length > 1 && b.status === "PENDING" && !b.isPrivate && joinIn.length) { shared.push({ b, cands }); continue; }
+    // A private party still waiting for its own guide says nothing about the jobs already here.
+    if (cands.length > 1) { toReview(`${cands.length} guides run this departure and the booking is tagged to none of them`, b.isPrivate && b.status === "PENDING" ? [] : cands); continue; }
     // A private guide's own guests are tagged to them: that is not a split to settle.
     const otherTags = live.filter((x) => x.tourId === b.tourId && x.assignedGuideId && x.assignedGuideId !== cands[0] && !(running.includes(x.assignedGuideId) && !cands.includes(x.assignedGuideId)));
     if (otherTags.length) { toReview("the departure is split between guides and this booking is tagged to none of them", [cands[0], ...otherTags.map((x) => x.assignedGuideId!)]); continue; }
@@ -246,16 +249,32 @@ export function planDeparture(assigns: PlanAssign[], bookings: PlanBooking[], al
   // the job's own bookings, and guests typed on its sheet with no booking of their own. A
   // booking an operator gave to the guide is their decision and is not stopped here. The job
   // is not in doubt, so it is not frozen; when a cancellation makes room, the sweep places it.
+  const heldBy = (g: string) => {
+    const typed = (sheets.find((s) => s.guideId === g)?.rows ?? []).filter((r) => !opts.leaving?.(r) && (!rowKey(r) || !bookings.some((b) => refKeys(b).includes(rowKey(r)))));
+    return live.reduce((s, b) => s + (plan.owner.get(b.id) === g ? b.pax ?? 0 : 0), 0) + guestsOf(typed);
+  };
   for (const g of new Set(newcomers.map((n) => n.g))) {
     const joining = newcomers.filter((n) => n.g === g).map((n) => n.b);
-    const typed = (sheets.find((s) => s.guideId === g)?.rows ?? []).filter((r) => !opts.leaving?.(r) && (!rowKey(r) || !bookings.some((b) => refKeys(b).includes(rowKey(r)))));
-    const held = live.reduce((s, b) => s + (plan.owner.get(b.id) === g ? b.pax ?? 0 : 0), 0)
-      + guestsOf(typed);
-    const over = overRoom(held, joining);
+    const over = overRoom(heldBy(g), joining);
     for (const b of joining) {
       if (!over.has(b)) plan.owner.set(b.id, g);
       else plan.review.set(b.id, { why: `${g}'s group is full — these ${b.pax ?? 0} guests would take it over ${PAX_PER_GUIDE}`, guides: [], code: "GUIDE_GROUP_FULL_REVIEW_REQUIRED" });
     }
+  }
+
+  // Several join-in guides on the tour (owner, 27 Dec 2026, replacing "an operator picks" of
+  // 22 Nov: a booking made at 06:37 for 08:30 waited until 08:20 though one guide was full and
+  // the other had room): the booking goes to a guide with room for the whole party — the one
+  // with the fewest guests, so the groups stay balanced. It waits only when nobody has room.
+  // Last, because a job in doubt (frozen) takes nobody and every other booking is settled first.
+  for (const { b, cands } of shared) {
+    const fits = cands.filter((g) => heldBy(g) + (b.pax ?? 0) <= PAX_PER_GUIDE);
+    // Dispatched with a number and no guest in FolkOPS: how full they are is not known.
+    const unknown = (g: string) => heldBy(g) === 0 && (assignOf.get(g)?.pax ?? 0) > 0;
+    const open = fits.filter((g) => !plan.frozen.has(g) && !unknown(g)).sort((x, y) => heldBy(x) - heldBy(y) || x.localeCompare(y));
+    if (open.length) plan.owner.set(b.id, open[0]);
+    else if (fits.length) plan.review.set(b.id, { why: `${fits.join(", ")} ${fits.length > 1 ? "have" : "has"} room, but the job's guest list has to be checked first`, guides: [], code: "BOOKING_JOB_MATCH_REVIEW_REQUIRED" });
+    else plan.review.set(b.id, { why: `every guide's group is full — these ${b.pax ?? 0} guests would take ${cands.join(", ")} over ${PAX_PER_GUIDE}`, guides: [], code: "GUIDE_GROUP_FULL_REVIEW_REQUIRED" });
   }
 
   for (const b of bookings.filter((x) => x.status === "CANCELLED")) {
@@ -410,14 +429,15 @@ async function reconcileInTx(tx: Tx, dep: Departure, opts: ReconcileOptions, att
   if (!assigns.length) return { result: { ...result, kind: "no-job" as const }, issues, notices };
   await tx.$queryRaw`SELECT id FROM "JobSheet" WHERE "date" = ${dep.date} AND "slotIdx" = ${dep.slotIdx} ORDER BY id FOR UPDATE`;
 
-  // A new booking on a departure several guides share is never tagged to one of them
-  // automatically (owner, 22 Nov 2026 — replaces "New bookings go to" of 7 Nov): it stays
-  // untagged, is raised for review below, and an operator gives it to a guide to balance the
-  // groups (Bookings inbox → Give to, or Split). Assignment.takesNewBookings is no longer read.
+  // A new booking on a departure several guides share goes to the guide with room and the
+  // fewest guests (planDeparture), and is tagged to them. Assignment.takesNewBookings is not read.
+  const sharesTour = (tourId: string) => assigns.filter((a) => a.tourId === tourId).length > 1;
 
+  // The guests already here are tagged first when a newcomer is about to be: one tag on a
+  // departure makes it "split", and an untagged guest would then vanish from their guide.
   // Beside a private tour everybody is tagged to the guide they are with: untagged, a guest
   // arriving at the same time would read as the private guide's on every screen.
-  if (await tx.booking.count({ where: { ...dep, status: { in: [...LIVE] }, isPrivate: true } })) await pinSlotOwners(tx, dep.date, dep.slotIdx);
+  if (assigns.some((a) => sharesTour(a.tourId)) || (await tx.booking.count({ where: { ...dep, status: { in: [...LIVE] }, isPrivate: true } }))) await pinSlotOwners(tx, dep.date, dep.slotIdx);
 
   const bookings: LoadedBooking[] = await tx.booking.findMany({
     where: { ...dep, status: { in: [...LIVE, "CANCELLED"] } },
@@ -787,7 +807,7 @@ async function reconcileInTx(tx: Tx, dep: Departure, opts: ReconcileOptions, att
     const jobBase = { ...auditBase, guideId: g };
     if (d.toPlace.length) {
       const ids = d.toPlace.map((b) => b.id);
-      const hit = await tx.booking.updateMany({ where: { id: { in: ids }, status: "PENDING" }, data: { status: "OFFERED" } });
+      const hit = await tx.booking.updateMany({ where: { id: { in: ids }, status: "PENDING" }, data: { status: "OFFERED", ...(sharesTour(a.tourId) ? { assignedGuideId: g } : {}) } });
       if (hit.count !== ids.length) throw new Conflict("a booking changed while it was being placed");
       for (const b of d.toPlace) { result.placed.add(b.id); audits.push({ action: "booking.reconciled", entityType: "Booking", entityId: b.id, detail: { ...jobBase, bookingRef: bookingRef(b.externalRef, b.confirmationCode) || null, placed: true, expectedPax: d.expected } }); }
     }
@@ -1013,7 +1033,7 @@ export async function groupFullAt(deps: Departure[]): Promise<Set<string>> {
   if (!deps.length) return out;
   const where = { OR: deps.map((d) => ({ date: d.date, slotIdx: d.slotIdx })) };
   const [assigns, bookings, sheets] = await Promise.all([
-    prisma.assignment.findMany({ where, select: { guideId: true, tourId: true, date: true, slotIdx: true } }),
+    prisma.assignment.findMany({ where, select: { guideId: true, tourId: true, pax: true, date: true, slotIdx: true } }),
     prisma.booking.findMany({ where: { ...where, status: { in: [...LIVE, "CANCELLED"] } }, select: { id: true, status: true, tourId: true, assignedGuideId: true, isPrivate: true, externalRef: true, confirmationCode: true, pax: true, date: true, slotIdx: true }, orderBy: { createdAt: "asc" } }),
     prisma.jobSheet.findMany({ where, select: { guideId: true, bookings: true, date: true, slotIdx: true } }),
   ]);

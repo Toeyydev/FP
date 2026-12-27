@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
   if (role !== "OPERATOR" && role !== "ADMIN") return NextResponse.json({ error: "forbidden" }, { status: 403 });
   // addGuide: the guide is not on the tour yet — put them on it as one more guide (at most
   // MAX_GUIDES_PER_TOUR), then give them these bookings. For when every guide already on the
-  // tour would go over the seat cap (1 Jan 2027: two guides at 11/12, a party of 2 waiting).
+  // tour would go over the seat cap (1 Jan 2027: two guides nearly full, a party of 2 waiting).
   const parsed = z.object({ bookingIds: z.array(z.string().min(1)).min(1).max(50), guideId: z.string().min(1), addGuide: z.boolean().optional(), overCap: z.boolean().optional() }).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
   const ids = [...new Set(parsed.data.bookingIds)];

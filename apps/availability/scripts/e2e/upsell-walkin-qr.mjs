@@ -160,7 +160,7 @@ try {
   await guide.waitForSelector(".js-upsell", { timeout: 15000 });
   const block = await text(guide, ".js-upsell");
   check("a Three Temples job offers the walk-in seat, not the Route Extension (no charge for included temples)", /Walk-in seat/.test(block) && !/Wat Pho \+ Wat Arun/.test(block), block.slice(0, 240));
-  check("seats left are counted from every live guest (6 OTA of 12)", /6 of 12 seats left/.test(block));
+  check("seats left are counted from every live guest (6 OTA of 13)", /7 of 13 seats left/.test(block));
 
   // ── Manual walk-in: one guest, no name ──
   await tap(guide, ".ups-sell-walkin");
@@ -198,7 +198,7 @@ try {
   await goto(guest, link);
   await guest.waitForSelector(".js-guest-walkin", { timeout: 15000 });
   const form = await text(guest, ".js-guest-walkin");
-  check("the guest sees the tour, the total per guest and seats — and no other guest or the guide's code", /฿700/.test(form) && /5 available now/.test(form) && !/Invented OTA Guest|G-986|Mint/.test(form), form.slice(0, 240));
+  check("the guest sees the tour, the total per guest and seats — and no other guest or the guide's code", /฿700/.test(form) && /6 available now/.test(form) && !/Invented OTA Guest|G-986|Mint/.test(form), form.slice(0, 240));
   check("the guest reads: registration only — the seat is confirmed after the guide receives the cash", /Registration only — your seat is confirmed after your guide receives the cash/.test(form));
   check("there is no 'I paid' action for the guest", !/I paid|I’ve paid|I have paid/i.test(form));
   const gsmall = await targets(guest, ".js-guest-walkin");

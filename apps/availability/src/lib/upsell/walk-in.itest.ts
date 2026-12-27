@@ -77,14 +77,14 @@ describe("walk-in seat: a new guest joins the guide's own tour", () => {
     expect(await prisma.booking.count({ where: { source: "walk-in" } })).toBe(0);
   });
 
-  it("seats: 12 per guide less every live guest (OTA and walk-in); over the limit is refused, not split", async () => {
+  it("seats: 13 per guide less every live guest (OTA and walk-in); over the limit is refused, not split", async () => {
     const v = await version2();
-    expect(await code(sell(6, v))).toBe("TOO_MANY_GUESTS"); // 7 + 6 > 12
+    expect(await code(sell(7, v))).toBe("TOO_MANY_GUESTS"); // 7 + 7 > 13
     expect(await code(sell(3, v))).toBe("OK");               // 10
-    expect(await code(sell(3, v))).toBe("TOO_MANY_GUESTS"); // the walk-in counts
-    expect(await code(sell(2, v))).toBe("OK");               // 12
+    expect(await code(sell(4, v))).toBe("TOO_MANY_GUESTS"); // the walk-in counts
+    expect(await code(sell(3, v))).toBe("OK");               // 13
     expect(await code(sell(1, v))).toBe("TOO_MANY_GUESTS");
-    expect((await prisma.booking.aggregate({ where: { source: "walk-in" }, _sum: { pax: true } }))._sum.pax).toBe(5);
+    expect((await prisma.booking.aggregate({ where: { source: "walk-in" }, _sum: { pax: true } }))._sum.pax).toBe(6);
   });
 
   it("two phones at once cannot overbook the job", async () => {

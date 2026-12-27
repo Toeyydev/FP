@@ -202,7 +202,7 @@ describe("รวมรอบ — joining another guide's tour (14:00 guest onto 
     await otherJob(11);
     const r = await join();
     expect(r.status).toBe(409);
-    expect(r.body.reasons.join(" ")).toContain("Fah Example would have 15 guests — one guide takes at most 12");
+    expect(r.body.reasons.join(" ")).toContain("Fah Example would have 15 guests — one guide takes at most 13");
     expect(await booking("GYG-TEST-1")).toMatchObject({ ...FROM, tourId: "T-900", datePinned: false });
   });
 
