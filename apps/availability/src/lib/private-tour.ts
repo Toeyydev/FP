@@ -42,7 +42,9 @@ export function jobTourName(name: string | null | undefined, isPrivate: boolean)
  *  on import (lib/booking-import autoLockPrivate). The guest's own notes are not read here:
  *  "can we have a private guide?" must not lock a join-in booking. */
 export const privateFromListing = (rateTitle: string | null | undefined, productName: string | null | undefined): boolean =>
-  looksPrivate(rateTitle, productName);
+  looksPrivate(rateTitle, productName) || ONLY_FOR_YOU.test(rateTitle ?? "");
+/** The Rate "Only for you" is a private tour (owner, 27 Dec 2026). Read in the Rate only. */
+const ONLY_FOR_YOU = /^\s*only\s+for\s+you\b/i;
 
 /** Words in the booking that suggest a private tour. "Private guide" alone does not (a join-in
  *  listing may boast of one), but "your group only" does, whatever stands beside it: Bókun's

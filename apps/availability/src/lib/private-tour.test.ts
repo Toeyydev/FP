@@ -40,6 +40,8 @@ describe("private tours", () => {
     expect(privateFromListing("Full-Day Private Guide – Your Group Only", "Customized Full-Day Private Guide (8 Hours)")).toBe(true);
     expect(privateFromListing("Private only your group - excluded entrance tickets", null)).toBe(true);
     expect(privateFromListing("Standard rate", "Example Private Walk")).toBe(true);
+    expect(privateFromListing("Only for you", "GetYourGuide")).toBe(true); // owner, 27 Dec 2026
+    expect(privateFromListing("Standard rate", "Only for you")).toBe(false); // the Rate says it, not the product
     expect(privateFromListing("Tour with all entrance tickets", "Temples with a private guide")).toBe(false);
     expect(privateFromListing(null, null)).toBe(false);
   });
