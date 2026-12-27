@@ -65,16 +65,30 @@ describe("the code follows the round", () => {
     expect((await row("EXWAIT")).tourId).toBe("T-011");
     expect(await row("EXHELD")).toMatchObject({ tourId: "T-001", assignedGuideId: "G-961" });
   });
-  // Owner, 27 Dec 2026: 12:30 is a private round, whatever the Rate is called.
-  it("a 12:30 booking is private whatever its Rate says; an operator's untick is kept", async () => {
-    await arrive("EX1230", "12:30", false);
-    expect(await row("EX1230")).toMatchObject({ isPrivate: true, tourId: "T-012" });
-    await arrive("EX1330", "13:30", false);
-    expect((await row("EX1330")).isPrivate).toBe(false);
-    const b = await row("EX1230");
+  // Owner, 27 Dec 2026: 08:30, 10:30, 12:30 and 14:30 are the private rounds. The join-in group
+  // leaves at 08:30 too, so there the Rate decides; the other three are private whatever it says.
+  it("10:30, 12:30 and 14:30 are private whatever the Rate says; 08:30 and 13:30 join-ins stay join-in; an untick is kept", async () => {
+    for (const [t, id] of [["10:30", "T-011"], ["12:30", "T-012"], ["14:30", "T-013"]]) {
+      await arrive(`EXSTD${t}`, t, false);
+      expect(await row(`EXSTD${t}`)).toMatchObject({ isPrivate: true, tourId: id });
+    }
+    for (const t of ["08:30", "13:30"]) { await arrive(`EXSTD${t}`, t, false); expect((await row(`EXSTD${t}`)).isPrivate).toBe(false); }
+    const b = await row("EXSTD12:30");
     await update({ id: b.id, tourId: "T-012", isPrivate: false });
     await reconcileAssignedBookings(true);
-    expect((await row("EX1230")).isPrivate).toBe(false);
+    expect((await row("EXSTD12:30")).isPrivate).toBe(false);
+  });
+  it("a private round's job is locked: the next booking there never flows into it", async () => {
+    for (const t of ["08:30", "10:30", "12:30", "14:30"]) {
+      await arrive(`EXFIRST${t}`, t, true);
+      const first = await row(`EXFIRST${t}`);
+      await prisma.assignment.create({ data: { guideId: "G-961", date: DATE, slotIdx: at(t), tourId: first.tourId!, pax: 2 } });
+      await prisma.booking.update({ where: { id: first.id }, data: { status: "OFFERED", assignedGuideId: "G-961" } });
+      await arrive(`EXNEXT${t}`, t, false);
+      await reconcileAssignedBookings(true);
+      expect(await row(`EXNEXT${t}`)).toMatchObject({ status: "PENDING", assignedGuideId: null });
+      expect((await prisma.assignment.findFirstOrThrow({ where: { guideId: "G-961", date: DATE, slotIdx: at(t) } })).pax).toBe(2);
+    }
   });
   it("an operator's edits: another round, and no longer private; the product stays mapped to the join-in tour", async () => {
     await arrive("EXEDIT", "10:30", true);

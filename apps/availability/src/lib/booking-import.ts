@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourForKind, isPrivateTourId, PRIVATE_TOURS, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking, PRIVATE_ONLY_SLOT, inPrivateOnlyRound } from "@/lib/bookings";
+import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourForKind, isPrivateTourId, PRIVATE_TOURS, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking, PRIVATE_ONLY_SLOTS, inPrivateOnlyRound } from "@/lib/bookings";
 import { isEveningSlot } from "@/lib/slots";
 import { sendPushToUser } from "@/lib/push";
 import { linePush, linePushFlex, lineEnabled } from "@/lib/line";
@@ -192,7 +192,7 @@ async function filePrivateTours(today: string): Promise<void> {
  *  that arrived two days before the lock existed still showed as a join-in job. Never throws. */
 async function lockPrivateAlreadyHere(today: string): Promise<void> {
   try {
-    const open = await prisma.booking.findMany({ where: { date: { gte: today }, isPrivate: false, status: { in: [...SHEET_BOOKING_STATUSES] }, OR: [{ rateTitle: { contains: "private", mode: "insensitive" } }, { productName: { contains: "private", mode: "insensitive" } }, { rateTitle: { contains: "ส่วนตัว" } }, { productName: { contains: "ส่วนตัว" } }, { slotIdx: PRIVATE_ONLY_SLOT }] }, select: { id: true } });
+    const open = await prisma.booking.findMany({ where: { date: { gte: today }, isPrivate: false, status: { in: [...SHEET_BOOKING_STATUSES] }, OR: [{ rateTitle: { contains: "private", mode: "insensitive" } }, { productName: { contains: "private", mode: "insensitive" } }, { rateTitle: { contains: "ส่วนตัว" } }, { productName: { contains: "ส่วนตัว" } }, { slotIdx: { in: PRIVATE_ONLY_SLOTS } }] }, select: { id: true } });
     for (const b of open) { try { await autoLockPrivate(b.id, "sweep"); } catch { /* an operator can still tick it */ } }
   } catch { /* the sweep goes on */ }
 }
