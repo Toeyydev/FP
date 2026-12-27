@@ -19,28 +19,31 @@ h1{font:600 34px/1.15 FolkLora,Georgia,serif;margin:22px 0 8px}
 section{background:#fff;border:1px solid #e4dfd4;border-radius:18px;padding:22px;margin-top:20px}
 h2{font:600 20px/1.3 FolkLora,Georgia,serif;margin:0 0 8px}
 p{margin:0}
-a.button{display:block;margin-top:16px;background:#a7351e;color:#fff;text-decoration:none;font-weight:700;padding:16px;border-radius:999px}
+a.button{display:block;background:#a7351e;color:#fff;text-decoration:none;font-weight:700;padding:16px;border-radius:999px}
 .consent{position:fixed;left:12px;right:12px;bottom:12px;max-width:440px;margin:0 auto;background:#fff;border:1px solid #e4dfd4;border-radius:16px;padding:14px 16px;box-shadow:0 8px 28px rgba(0,0,0,.14);font-size:14px}
 .consent[hidden]{display:none}
 .consent button{margin:10px 4px 0;font:inherit;font-weight:700;padding:8px 18px;border-radius:999px;border:1px solid #a7351e;background:#fff;color:#a7351e}
 .consent button[data-consent-accept]{background:#a7351e;color:#fff}
 body[data-consent-open="true"]{padding-bottom:150px}
 .home{display:inline-block;margin-top:28px;color:#a7351e}
+.lead{font-size:20px;line-height:1.55;text-wrap:balance}
+h1{text-wrap:balance}
+section{background:none;border:0;padding:0;margin-top:28px}
+.hint{margin-top:14px;font-size:18px}
+h1{margin:32px 0 16px}
+.lead{max-width:300px;margin:0 auto}
+section{margin-top:40px}
+.hint{margin:18px auto 0;max-width:300px;text-wrap:balance}
 </style>
 </head>
 <body>
 <main>
 <a href="/"><img src="/assets/v2/folkpaths-badge.png" alt="Folkpaths"></a>
 <h1>How was your walk?</h1>
-<p>Thank you for walking with us. Your honest review helps the next traveler and our small local team.</p>
+<p class="lead">We’re a small local team, and we read your words with care.</p>
 <section>
-<h2>Booked directly with us?</h2>
-<p>Share your experience on Trustpilot.</p>
-<a class="button" href="https://www.trustpilot.com/evaluate/folkpaths.com" rel="noopener" data-review-link>Write a Review</a>
-</section>
-<section>
-<h2>Booked on GetYourGuide or Viator?</h2>
-<p>Open the booking email or app you used and rate your tour there.</p>
+<a class="button" href="https://www.trustpilot.com/evaluate/folkpaths.com" rel="noopener">Share Your Story on Trustpilot</a>
+<p class="hint">It takes a few minutes, with a quick log-in.</p>
 </section>
 <a class="home" href="/">folkpaths.com</a>
 </main>
