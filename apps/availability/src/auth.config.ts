@@ -44,6 +44,9 @@ export const authConfig = {
         // The guest QR for a walk-in seat (lib/upsell/walk-in-qr): a guest has no account. Every
         // route under it answers 404 while UPSELL_WALKIN_QR_ENABLED is off and checks its own token.
         p.startsWith("/w/") || p.startsWith("/api/public/walk-in/") ||
+        // The enquiry form on folkpaths.com/partnerships: a travel business has no account.
+        // The route checks the calling site, limits repeats and only ever emails the office.
+        p === "/api/public/partner-enquiry" ||
         // FolkOPS Mobile sends a bearer token, not a cookie. Every /api/mobile route
         // checks that token itself (lib/mobile-auth) and answers 401 without one.
         p.startsWith("/api/mobile/");
