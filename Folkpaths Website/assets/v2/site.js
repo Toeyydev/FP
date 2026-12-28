@@ -300,6 +300,66 @@ document.addEventListener('click', (event) => {
   }
 });
 
+// Partnership enquiry (B2B). Kept apart from tour bookings: its own endpoint and
+// its own generate_lead event, sent once and only after the office email went out.
+const ENQUIRY_URL = 'https://ops.folkpaths.com/api/public/partner-enquiry';
+const enquiryChecks = {
+  company: (v) => v !== '',
+  website: (v) => /^\S+\.\S{2,}$/.test(v),
+  country: (v) => v !== '',
+  email: (v) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v),
+  requirements: (v) => v !== ''
+};
+const checkEnquiryField = (form, name) => {
+  const input = form.elements[name];
+  const ok = enquiryChecks[name](input.value.trim());
+  input.setAttribute('aria-invalid', String(!ok));
+  form.querySelector(`#pt-${name}-error`).hidden = ok;
+  return ok;
+};
+document.addEventListener('input', (event) => {
+  const input = event.target;
+  const form = input.closest?.('[data-partner-form]');
+  if (form && input.getAttribute('aria-invalid') === 'true' && enquiryChecks[input.name]) checkEnquiryField(form, input.name);
+});
+document.addEventListener('submit', async (event) => {
+  const form = event.target.closest('[data-partner-form]');
+  if (!form) return;
+  event.preventDefault();
+  const button = form.querySelector('[type="submit"]');
+  if (button.disabled) return;
+  const invalid = Object.keys(enquiryChecks).filter((name) => !checkEnquiryField(form, name));
+  if (invalid.length) { form.elements[invalid[0]].focus(); return; }
+  const data = Object.fromEntries(new FormData(form));
+  ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'].forEach((name) => {
+    const value = campaignParameters.get(name);
+    if (value) data[name] = value.slice(0, 100);
+  });
+  const label = form.querySelector('[data-send-label]');
+  const failed = form.querySelector('.pt-failed');
+  failed.hidden = true;
+  button.disabled = true;
+  label.textContent = 'Sending…';
+  try {
+    const response = await fetch(ENQUIRY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+      signal: AbortSignal.timeout?.(20000)
+    });
+    if (!response.ok) throw new Error('not_sent');
+    const sent = form.parentElement.querySelector('.pt-sent');
+    form.hidden = true;
+    sent.hidden = false;
+    sent.focus();
+    trackEvent('generate_lead', { form_name: 'partner_enquiry', lead_type: 'b2b', lead_country: data.country, page_path: window.location.pathname });
+  } catch {
+    failed.hidden = false;
+    button.disabled = false;
+    label.textContent = 'Become a Partner';
+  }
+});
+
 };
 if (window.fpReady) startSite();
 else document.addEventListener('fp:ready', startSite, { once: true });
