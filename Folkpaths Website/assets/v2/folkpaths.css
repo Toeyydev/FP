@@ -1161,11 +1161,13 @@ body:has(#fn-message:not([hidden])) .consent-banner{display:none}
 & .pt-frame img{object-position:55% 50%}
 & .pt-who{display:grid;grid-template-columns:repeat(3,1fr);gap:28px 32px}
 & .pt-who>div{border-top:2px solid #e3cf8c;padding-top:18px}
-& .pt-who h3{font-size:20px;line-height:1.6;font-weight:500;margin-bottom:6px}
+& .pt-who h2{font-size:20px;line-height:1.6;font-weight:500;margin-bottom:6px}
 & .pt-who p{font-size:15px}
 & .pt-block{padding-block:var(--block);scroll-margin-top:8px}
 & .pt-headline{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 24px;margin-bottom:12px}
 & h2{font-size:clamp(26px,3.2cqw,46px)}
+& .fp-scores{margin:0}
+& .fp-scores p{opacity:1;color:var(--soft)}
 & .pt-lead{margin-bottom:clamp(18px,2.05cqw,32px);max-width:60ch}
 & .pt-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:36px 30px}
 & .pt-cards .pic{aspect-ratio:1.5}
