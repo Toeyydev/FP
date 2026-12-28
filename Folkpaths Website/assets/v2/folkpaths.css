@@ -1099,7 +1099,7 @@ body.phone-view #folk-new:not(.embedded) .messaging{right:calc(50% - 186px)}
 #folk-new .cover-chat[aria-expanded=true]{background:var(--tint)}
 #folk-new .hero-menu{position:absolute;left:0;top:calc(100% + 8px);width:220px;background:#fff;border:1px solid #eadfc4;border-radius:18px;box-shadow:0 10px 30px #0000002e;overflow:hidden}
 #folk-new .hero-menu[hidden]{display:none}
-#folk-new .hero-menu a{display:flex;align-items:center;gap:12px;min-height:50px;padding:0 18px;font-size:15px;font-weight:600;color:#2b231f;text-decoration:none}
+#folk-new .hero-menu a{display:flex;justify-content:flex-start;align-items:center;gap:12px;min-height:50px;padding:0 18px;font-size:15px;font-weight:600;color:#2b231f;text-decoration:none}
 #folk-new .hero-menu a+a{border-top:1px solid #eee3cf}
 #folk-new .hero-menu a:hover{background:#fbf4e6;text-decoration:none}
 #folk-new .hero-menu [data-social=whatsapp] svg,#folk-new .hero-menu [data-social=imessage] svg{color:#069c47}
