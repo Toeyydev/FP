@@ -45,11 +45,17 @@ const decorateCampaignLinks = () => {
 };
 decorateCampaignLinks();
 
-// Bókun checkout opens in a pop-up on this page instead of sending the visitor
-// to widgets.bokun.io. Each link keeps its normal href, so if the Bókun script
-// is blocked or fails to load the button still opens the hosted checkout.
-// Runs after decorateCampaignLink so the ad parameters travel into the pop-up.
+// Bókun checkout opens in a pop-up on this page. Its script is heavy and can freeze a
+// page, so it is only fetched when a visitor taps a booking button. Every button keeps
+// its normal link: if the pop-up is not open in time, the visitor goes to the hosted checkout.
 const bokunSelector = 'a[data-booking-event][href*="widgets.bokun.io/online-sales/"]';
+// Safari (and every iPhone or iPad browser) blocks windows opened after a wait, so there the
+// button is a plain link to the hosted checkout in a new tab.
+const ua = navigator.userAgent;
+const plainCheckout = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+  || (/Safari\//.test(ua) && !/Chrome|Chromium|Android|Edg|OPR|Firefox/.test(ua));
+const bokunChannel = document.querySelector(bokunSelector)?.href.match(/\/online-sales\/([0-9a-f-]{36})\//i)?.[1]
+  || '78e0ac95-4bbd-4098-b599-969fc480cb4d';
 const preparePopup = (link) => {
   if (link.classList.contains('bokunButton')) return;
   const url = new URL(link.href);
@@ -57,23 +63,57 @@ const preparePopup = (link) => {
   link.dataset.src = url.toString();
   link.classList.add('bokunButton');
 };
-const bokunLinks = [...document.querySelectorAll(bokunSelector)];
-const bokunChannel = bokunLinks[0]?.href.match(/\/online-sales\/([0-9a-f-]{36})\//i)?.[1];
-if (bokunChannel) {
-  bokunLinks.forEach(preparePopup);
+let bokunRequested = false;
+const loadBokun = () => {
+  if (bokunRequested) return;
+  bokunRequested = true;
+  document.querySelectorAll(bokunSelector).forEach(preparePopup);
   const loader = document.createElement('script');
   loader.async = true;
   loader.src = `https://widgets.bokun.io/assets/javascripts/apps/build/BokunWidgetsLoader.js?bookingChannelUUID=${bokunChannel}`;
-  // Only on the real domain: the Bokun widget script freezes pages on preview addresses,
-  // where the buttons open the hosted checkout instead.
-  if (/(^|\.)folkpaths\.com$/.test(location.hostname)) document.head.append(loader);
-}
+  document.head.append(loader);
+};
+// Coming back from payment, Bókun shows the receipt on this page, so it must load straight away.
+if (['bookingId', 'bookingHash', 'goToCheckout'].some((name) => currentParameters.has(name))) loadBokun();
+
+const popupOpen = () => Boolean(document.getElementById('bokun-modal-iFrame')?.getClientRects().length);
+let popupWorks = false;
+let opening = null;
+const openCheckout = (link) => {
+  const label = link.innerHTML;
+  const started = Date.now();
+  let asked = link.dataset.bokunWidgetLoaded === 'true';
+  opening = link;
+  link.setAttribute('aria-busy', 'true');
+  link.textContent = 'Opening…';
+  loadBokun();
+  const finish = () => {
+    clearInterval(timer);
+    opening = null;
+    link.removeAttribute('aria-busy');
+    link.innerHTML = label;
+  };
+  const timer = setInterval(() => {
+    if (popupOpen()) { popupWorks = true; finish(); return; }
+    if (!asked && link.dataset.bokunWidgetLoaded === 'true' && link.onclick) {
+      asked = true;
+      link.onclick(new MouseEvent('click', { cancelable: true }));
+    }
+    if (Date.now() - started > 8000) { finish(); window.location.href = link.href; }
+  }, 100);
+};
+if (!plainCheckout) document.addEventListener('click', (event) => {
+  const link = event.target.closest?.(bokunSelector);
+  if (!link || popupWorks || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (!opening) openCheckout(link);
+}, true);
 
 const pageRoot = document.getElementById('fn-page');
 if (pageRoot) new MutationObserver(() => {
   tagLinks();
   decorateCampaignLinks();
-  if (bokunChannel) document.querySelectorAll(bokunSelector).forEach(preparePopup);
+  if (bokunRequested) document.querySelectorAll(bokunSelector).forEach(preparePopup);
 }).observe(pageRoot, { childList: true, subtree: true });
 
 document.querySelectorAll('[data-bokun-link]').forEach((link) => {

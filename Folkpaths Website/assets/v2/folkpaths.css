@@ -1234,3 +1234,4 @@ body:has(#fn-message:not([hidden])) .consent-banner{display:none}
 #folk-new .cats img{object-position:50% 0}
 /* blog index: View All reads as a button */
 #folk-new .cat-block .textlink{border:1px solid currentColor;border-radius:999px;padding:.4rem .9rem}
+[data-booking-event][aria-busy=true]{opacity:.75;cursor:progress}
