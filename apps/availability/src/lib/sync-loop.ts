@@ -1,5 +1,6 @@
 import { attachNextCertificate } from "@/lib/certificates/peak-attach-send";
 import { autoSyncBokun, reconcileAssignedBookings } from "@/lib/booking-import";
+import { BOKUN_SYNC_EVERY_MS } from "@/lib/bokun-sync-cadence";
 import { sweepExpiredOffers } from "@/lib/offers";
 import { sweepTourReminders, sweepUnstaffedDepartures } from "@/lib/tour-reminders";
 import { sweepExpenseReminders } from "@/lib/expense-reminders";
@@ -10,7 +11,7 @@ import { localSwitches, recordServiceStatus, switchesUnsafe, UNSAFE_LOCAL_MESSAG
 
 // A self-scheduling background loop that keeps the board current even when nobody
 // has the app open — so it never again depends on the Bokun webhook being alive.
-// Every 30 min it: pulls fresh Bokun bookings + cancellations (throttled, dedupes
+// Every 20 min it: pulls fresh Bokun bookings + cancellations (throttled, dedupes
 // across replicas via the audit log), re-syncs assignment pax / self-heals, and
 // expires timed-out offers. All best-effort; one bad tick never stops the loop.
 let started = false;
@@ -24,7 +25,7 @@ export function startSyncLoop(): void {
     try { await sweepExpiredOffers(); } catch { /* keep looping */ }
   };
   setTimeout(() => { void tick(); }, 30_000);          // shortly after boot
-  setInterval(() => { void tick(); }, 1_800_000);      // then every 30 min (matches the Bokun refresh window; manual Sync is the instant path)
+  setInterval(() => { void tick(); }, BOKUN_SYNC_EVERY_MS); // then every 20 min (manual Sync is the instant path)
 
   // Departure alerts run on a tighter cadence than the Bokun sync: the unstaffed-tour
   // lead times are only caught if we look every few minutes. Cheap (one indexed query

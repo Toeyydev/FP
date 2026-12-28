@@ -244,6 +244,17 @@ export default function BookingsInbox() {
   }, [m.tourId]);
   useEffect(() => { load(); }, [load]);
 
+  // Keep an open inbox current: re-read it every 2 minutes and on coming back to the tab.
+  // Not while a form or dialog is open, so nothing moves under the operator's hands.
+  const editing = showAdd || !!detail || !!splitFor || !!joinFor || !!recordDay || !!placing || syncing || importing;
+  useEffect(() => {
+    if (tab !== "inbox" || editing) return;
+    const again = () => { if (!document.hidden) load().catch(() => {}); };
+    const id = window.setInterval(again, 120_000);
+    document.addEventListener("visibilitychange", again);
+    return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", again); };
+  }, [load, tab, editing]);
+
   // For each unassigned slot in the inbox, fetch who is actually free — so the
   // per-group picker can hide guides who blocked that slot (or are on leave/taken).
   useEffect(() => {

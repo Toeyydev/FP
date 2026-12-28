@@ -27,6 +27,7 @@ import { localSwitches, readServiceReport, recordServiceStatus, switchesUnsafe, 
 import { prisma } from "@/lib/db";
 import { extractFromText } from "@/lib/payments/slip-evidence";
 import { autoSyncBokun, reconcileAssignedBookings } from "@/lib/booking-import";
+import { BOKUN_SYNC_EVERY_MS } from "@/lib/bokun-sync-cadence";
 import { sweepExpiredOffers } from "@/lib/offers";
 import { bokunApiEnabled } from "@/lib/bokun-api";
 import * as peakApi from "@/lib/peak-api";
@@ -44,10 +45,10 @@ const ENABLED = (process.env.PAYMENT_WORKER_ENABLED ?? "true").toLowerCase() !==
 // Bokun sync lives here (the always-on worker) so bookings + cancellations stay
 // current even when nobody has the app open — the web-side loop only boots off a
 // page poll and can stall if the app is idle or the web dyno restarts unseen.
-// Runs hourly by default; autoSyncBokun still self-throttles (30-min audit marker),
+// Runs every 20 min by default; autoSyncBokun still self-throttles (shared audit marker),
 // so this and any web-side trigger dedupe across services rather than double-pull.
 const BOKUN_SYNC_ENABLED = (process.env.BOKUN_SYNC_ENABLED ?? "true").toLowerCase() !== "false";
-const BOKUN_SYNC_INTERVAL_MS = Number(process.env.BOKUN_SYNC_INTERVAL_MS ?? 3_600_000); // 1h
+const BOKUN_SYNC_INTERVAL_MS = Number(process.env.BOKUN_SYNC_INTERVAL_MS ?? BOKUN_SYNC_EVERY_MS);
 const BOKUN_SYNC_FIRST_DELAY_MS = Number(process.env.BOKUN_SYNC_FIRST_DELAY_MS ?? 30_000); // ~30s after boot
 
 let shuttingDown = false;
@@ -278,7 +279,7 @@ async function main(): Promise<void> {
     } else {
       log("heartbeat (disabled)");
     }
-    // Bokun sync runs on its own hourly cadence, independent of the fast payment
+    // Bokun sync runs on its own cadence, independent of the fast payment
     // poll — checked each iteration so shutdown stays responsive and a long payment
     // batch never delays it by more than one poll.
     if (BOKUN_SYNC_ENABLED && !shuttingDown && Date.now() >= nextBokunAt) {

@@ -19,6 +19,7 @@ const bokunMock = vi.hoisted(() => ({ searchBookings: vi.fn() }));
 vi.mock("@/lib/bokun-api", () => ({ bokunApiEnabled: true, searchBookings: bokunMock.searchBookings }));
 
 import { importParsed, autoSyncBokun, autoSyncWindow } from "@/lib/booking-import";
+import { BOKUN_SYNC_EVERY_MS } from "@/lib/bokun-sync-cadence";
 import type { ParsedBooking } from "@/lib/bookings";
 
 const FUTURE = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
@@ -189,6 +190,22 @@ describe("importParsed — a rebooking is a different booking, whatever order th
 describe("autoSyncBokun — reach and truncation", () => {
   it("reads tours from 14 days back to a year ahead", () => {
     expect(autoSyncWindow(Date.UTC(2030, 0, 15, 12))).toEqual({ from: "2030-01-01", to: "2031-01-15" });
+  });
+
+  it("pulls on every 20-minute beat: the last pull's marker never blocks the next one", async () => {
+    // The marker is written a moment after the tick fires. The next tick, 20 minutes on, must
+    // look back less far than that, or it skips and bookings arrive every 40 minutes instead.
+    const now = Date.UTC(2030, 0, 15, 12);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    prismaMock.auditLog.findFirst.mockResolvedValue({ id: "recent" });
+    bokunMock.searchBookings.mockClear();
+    prismaMock.auditLog.findFirst.mockClear();
+    try { await autoSyncBokun(); } finally { clock.mockRestore(); }
+    const since = prismaMock.auditLog.findFirst.mock.calls[0][0].where.createdAt.gte as Date;
+    const previousMarker = now - BOKUN_SYNC_EVERY_MS + 5_000; // 5 seconds late
+    expect(since.getTime()).toBeGreaterThan(previousMarker);
+    expect(BOKUN_SYNC_EVERY_MS).toBe(20 * 60_000);
+    expect(bokunMock.searchBookings).not.toHaveBeenCalled(); // and a recent pull still skips
   });
 
   // autoSyncBokun prunes old sync markers on a random ~5% of runs. The mock used to lack
