@@ -211,6 +211,9 @@ const channels=[
 ]
 const socialIcon=key=>'<svg class="social-mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="'+channelIcons[key]+'"/></svg>'
 const socialLinks=panel=>channels.map(([key,name,note,href])=>'<a data-social="'+key+'" href="'+href+'" target="_blank" rel="noopener noreferrer">'+socialIcon(key)+(panel?'<span><strong>'+name+'</strong><small>'+note+'</small></span>':name)+'</a>').join('')
+// iMessage: iPhone, iPad and Mac only (elsewhere sms: sends a paid text)
+const isApple=/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent)
+const imessageLink=label=>'<a data-social="imessage" href="sms:+66638581555"><svg class="social-mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 2C5.9 2 1 6 1 11c0 2.8 1.4 5.2 3.8 6.9L3.5 22l4.7-2.4c1.2.3 2.5.4 3.8.4 6.1 0 11-4 11-9S18.1 2 12 2Z"/></svg>'+label+'</a>'
 const footer=site.querySelector('footer'),contact=site.querySelector('.messaging')
 const licenseNumber='11/12700'
 function licenseMark(compact=false){
@@ -227,15 +230,16 @@ footer.innerHTML=wrap(
  '<div class="foot-links"><h2 id="fn-contact-title">Contact Us</h2>'+
  '<address aria-labelledby="fn-contact-title">'+
  '<a href="mailto:admin@folkpaths.com"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>admin@folkpaths.com</a>'+
+ (isApple?'<div class="foot-phone">':'')+
  '<a href="tel:+66638581555"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 4-1 2 6-3 2c2 4 4 6 7 7l2-3 6 2-1 4c-1 4-10 0-14-4S0 5 4 3z"/></svg>+66 63 858 1555</a>'+
+ (isApple?imessageLink('iMessage')+'</div>':'')+
  '<div class="foot-social">'+socialLinks(false)+'</div></address></div>'+
  '<div class="foot-meta"><span>Folkpaths Co., Ltd. <span class="meta-dot" aria-hidden="true"> · </span> <span class="tax-id">Tax ID 0135567000358</span><span class="fp-address">513 Moo 2, Khlong Yai Subdistrict, Khlong Yai District, Trat 23110, Thailand</span></span>'+go('terms','Terms & Conditions','')+go('privacy','Privacy & Cookie Notice','')+go('partnerships','Partner With Us','')+btn('data-cookie','Cookie Settings')+'</div>','foot-grid')
 footer.querySelector('.brand').setAttribute('aria-label','Folkpaths home')
 contact.innerHTML='<section class="message-box" id="fn-message" aria-labelledby="fn-message-title" hidden><h2 id="fn-message-title">Message Us</h2><p>Questions about a tour, a date or a private route? Pick an app.</p>'+socialLinks(true)+'</section>'+
  btn('id="fn-chat" aria-label="Chat With Us" aria-expanded="false" aria-controls="fn-message"',socialIcon('whatsapp')+'<span>Chat With Us</span>','launcher')
 const messageBox=contact.querySelector('.message-box'),launcher=contact.querySelector('button')
-// iMessage option: iPhone, iPad and Mac only (elsewhere sms: sends a paid text)
-if(/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent))messageBox.insertAdjacentHTML('beforeend','<a data-social="imessage" href="sms:+66638581555"><svg class="social-mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 2C5.9 2 1 6 1 11c0 2.8 1.4 5.2 3.8 6.9L3.5 22l4.7-2.4c1.2.3 2.5.4 3.8.4 6.1 0 11-4 11-9S18.1 2 12 2Z"/></svg><span><strong>iMessage</strong><small>Apple Messages</small></span></a>')
+if(isApple)messageBox.insertAdjacentHTML('beforeend',imessageLink('<span><strong>iMessage</strong><small>Apple Messages</small></span>'))
 let lastScroll=scrollY,settle
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 function resetChatMotion(){
@@ -289,20 +293,29 @@ settings.className='preferences'
 settings.setAttribute('aria-labelledby','fn-pref-title')
 settings.innerHTML='<h2 id="fn-pref-title">Cookie Settings</h2><p>Optional cookies help Folkpaths understand how visitors use the site and measure advertising.</p><p class="hint">This preview does not set cookies or load tracking tools.</p><div class="prefs-actions">'+btn('data-opt="necessary"','Use Necessary Only','action')+btn('data-opt="all"','Accept Optional Cookies','action')+'</div>'+btn('data-cancel','Close','textlink')
 site.append(settings)
+// The homepage "Chat with us" button opens the same menu as the floating button
+const chatOpeners='[data-chat-open]'
+let chatOpener=launcher
+function markChat(open){
+ messageBox.hidden=!open
+ for(const b of [launcher,...site.querySelectorAll(chatOpeners)])b.setAttribute('aria-expanded',String(open))
+}
 function dismissContact(){
- messageBox.hidden=true
- launcher.setAttribute('aria-expanded','false')
+ markChat(false)
  if(settings.open)settings.close()
 }
-launcher.addEventListener('click',()=>{
+function toggleChat(opener){
+ chatOpener=opener
  resetChatMotion()
  if(!messageBox.hidden){dismissContact();return}
- messageBox.hidden=false
- launcher.setAttribute('aria-expanded','true')
+ markChat(true)
  nav.classList.remove('open')
  site.querySelector('[data-menu]').setAttribute('aria-expanded','false')
  messageBox.querySelector('a').focus({preventScroll:true})
-})
+}
+launcher.addEventListener('click',()=>toggleChat(launcher))
+site.addEventListener('click',e=>{const b=e.target.closest(chatOpeners);if(b)toggleChat(b)})
+const outsideChat=target=>!contact.contains(target)&&!target.closest?.(chatOpeners)
 footer.querySelector('[data-cookie]').setAttribute('data-consent-reset','')
 settings.addEventListener('click',e=>{
  const option=e.target.closest('[data-opt]')
@@ -312,9 +325,9 @@ settings.addEventListener('click',e=>{
  }
  if(option||e.target.closest('[data-cancel]')||e.target===settings)settings.close()
 })
-document.addEventListener('pointerdown',e=>{if(!messageBox.hidden&&!contact.contains(e.target))dismissContact()})
-document.addEventListener('focusin',e=>{if(!messageBox.hidden&&!contact.contains(e.target))dismissContact()})
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!messageBox.hidden){dismissContact();launcher.focus({preventScroll:true})}})
+document.addEventListener('pointerdown',e=>{if(!messageBox.hidden&&outsideChat(e.target))dismissContact()})
+document.addEventListener('focusin',e=>{if(!messageBox.hidden&&outsideChat(e.target))dismissContact()})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!messageBox.hidden){dismissContact();chatOpener.focus({preventScroll:true})}})
 
 const pairedPhotos={
  'wat-pho-wat-arun':[['recliningGuest','A Folkpaths guest beside the Reclining Buddha at Wat Pho'],['prang','The central prang of Wat Arun in Bangkok']],
@@ -367,7 +380,7 @@ const partnerSection='<section class="fp-partner"><div class="fp-card"><div clas
 function home(){
  const [first,last]=heroCopy,sub=heroText()
  const explore='<a class="action" href="#experiences" data-section="experiences">Explore Our Tours'+icon()+'</a>'
- const chat='<a class="textlink cover-chat" href="https://wa.me/66638581555" target="_blank" rel="noopener noreferrer"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.65-4.8A9 9 0 1 1 8 19.4L3 21z"/><path d="M9 8.3c0 3.7 3 6.7 6.700 6.7l1-1.700-2.400-1.100-.9 1c-1.200-.5-2.100-1.400-2.600-2.600l1-.9-1.100-2.400z"/></svg>WhatsApp</a>'
+ const chat='<button type="button" class="textlink cover-chat" data-verbatim data-chat-open aria-expanded="false" aria-controls="fn-message"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.65-4.8A9 9 0 1 1 8 19.4L3 21z"/></svg>Chat with us</button>'
  return wrap('<div class="intro split cover"><div class="intro-copy"><h1 data-verbatim>'+first+'<br><em>'+last+'</em></h1><p>'+sub+'</p><div class="cover-actions">'+explore+chat+'</div>'+bookingConfidence()+'</div><div class="intro-photo">'+heroSlides()+stamp+'</div></div>')+
  allExperiences()+privateInvitation()+
  reviewBand()+wrap(heading('Before You Go',go('faq','Travel FAQ'+icon()))+faq.slice(0,3).map(([q,a])=>line(q,a)).join(''),'pad')

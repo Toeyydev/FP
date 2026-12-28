@@ -1139,6 +1139,12 @@ body{margin:0;background:#fffdf7}
 .consent-actions button{font:600 .95rem "DM Sans",system-ui,sans-serif;min-height:44px;padding:.6rem 1.1rem;border-radius:10px;border:1px solid #A7351E;background:transparent;color:#A7351E;cursor:pointer}
 .consent-actions [data-consent-accept]{background:#A7351E;color:#FFFAEA}
 body[data-consent-open="true"] #folk-new .messaging{display:none}
+/* opened from the homepage button before the cookie notice is answered: the notice steps aside until the menu closes */
+body[data-consent-open="true"] #folk-new .messaging:has(.message-box:not([hidden])){display:flex}
+body:has(#fn-message:not([hidden])) .consent-banner{display:none}
+#folk-new footer .foot-phone{display:flex;flex-wrap:wrap;align-items:center;gap:0 24px}
+#folk-new footer .foot-phone .social-mark{width:18px;height:18px}
+@media (pointer:coarse){#folk-new footer .foot-phone a{min-height:44px}}
 
 /* partnership section */
 #folk-new .fp-partner{max-width:1192px;margin:0 auto;padding:24px 24px 88px;box-sizing:border-box}
