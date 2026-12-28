@@ -234,6 +234,8 @@ footer.querySelector('.brand').setAttribute('aria-label','Folkpaths home')
 contact.innerHTML='<section class="message-box" id="fn-message" aria-labelledby="fn-message-title" hidden><h2 id="fn-message-title">Message Us</h2><p>Questions about a tour, a date or a private route? Pick an app.</p>'+socialLinks(true)+'</section>'+
  btn('id="fn-chat" aria-label="Chat With Us" aria-expanded="false" aria-controls="fn-message"',socialIcon('whatsapp')+'<span>Chat With Us</span>','launcher')
 const messageBox=contact.querySelector('.message-box'),launcher=contact.querySelector('button')
+// iMessage option: iPhone, iPad and Mac only (elsewhere sms: sends a paid text)
+if(/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent))messageBox.insertAdjacentHTML('beforeend','<a data-social="imessage" href="sms:+66638581555"><svg class="social-mark" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 2C5.9 2 1 6 1 11c0 2.8 1.4 5.2 3.8 6.9L3.5 22l4.7-2.4c1.2.3 2.5.4 3.8.4 6.1 0 11-4 11-9S18.1 2 12 2Z"/></svg><span><strong>iMessage</strong><small>Apple Messages</small></span></a>')
 let lastScroll=scrollY,settle
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 function resetChatMotion(){
