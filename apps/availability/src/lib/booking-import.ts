@@ -1,3 +1,4 @@
+import { BOKUN_SYNC_FAIL_WINDOW_MS, BOKUN_SYNC_THROTTLE_MS } from "@/lib/bokun-sync-cadence";
 import { prisma } from "@/lib/db";
 import { bokunNumber, hideArrivingTwin, hideWaitingTwins, numbersTwiceInADay } from "@/lib/booking-twins";
 import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourForKind, isPrivateTourId, PRIVATE_TOURS, combinedTourByName, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking, PRIVATE_ONLY_SLOTS, inPrivateOnlyRound } from "@/lib/bookings";
@@ -734,7 +735,7 @@ export async function importRawBooking(raw: unknown, opts?: { otaOnly?: boolean;
 
 
 // Background safety net: pull recent Bokun bookings (incl. CANCELLED) so the board
-// stays current even when the live webhook is down. Cached to once / 30 min via the
+// stays current even when the live webhook is down. Cached to once / 20 min via the
 // audit log (works across instances) plus a per-instance in-flight guard.
 // Best-effort and meant to be fire-and-forget — never throws into the caller.
 let autoSyncInFlight = false;
@@ -750,12 +751,12 @@ export async function autoSyncBokun(): Promise<void> {
   if (!bokunApiEnabled || autoSyncInFlight) return;
   autoSyncInFlight = true;
   try {
-    // Refresh Bokun every 30 min: if we pulled within the last 30 min, serve the
+    // Refresh Bokun every 20 min (lib/bokun-sync-cadence): if we pulled within it, serve the
     // board from the DB and don't hit Bokun again. The operator's manual "Sync"
     // button (/api/bokun/sync) bypasses this for anything that can't wait.
-    const throttleAgo = new Date(Date.now() - 30 * 60_000); // dedupes page-loads + the background loop / replicas
+    const throttleAgo = new Date(Date.now() - BOKUN_SYNC_THROTTLE_MS); // dedupes page-loads + the background loop / replicas
     const recent = await prisma.auditLog.findFirst({ where: { action: "bokun.autosync", createdAt: { gte: throttleAgo } }, select: { id: true } });
-    if (recent) return; // pulled within the 30-min refresh window — skip
+    if (recent) return; // pulled within the refresh window — skip
     await prisma.auditLog.create({ data: { action: "bokun.autosync", entityType: "Booking" } });
     // Occasionally prune the sync-log noise so the audit table stays small (keep 3
     // days — enough for the throttle + a little history). The action index keeps the
@@ -782,10 +783,10 @@ export async function autoSyncBokun(): Promise<void> {
       // Don't fail silently: record the error, and if Bokun has been failing for a
       // while, alert the operators (at most once every 2h so it never spams).
       await prisma.auditLog.create({ data: { action: "bokun.autosync.error", entityType: "Booking", detail: firstPageFailed } });
-      const fails = await prisma.auditLog.count({ where: { action: "bokun.autosync.error", createdAt: { gte: new Date(Date.now() - 30 * 60_000) } } });
+      const fails = await prisma.auditLog.count({ where: { action: "bokun.autosync.error", createdAt: { gte: new Date(Date.now() - BOKUN_SYNC_FAIL_WINDOW_MS) } } });
       const alerted = await prisma.auditLog.findFirst({ where: { action: "bokun.alert", createdAt: { gte: new Date(Date.now() - 2 * 3600_000) } }, select: { id: true } });
       if (fails >= 3 && !alerted) {
-        await notifyOps(`Bokun sync has been failing (${fails}\\u00d7 in 30 min, last status ${firstPageFailed.status}). Bookings & cancellations may be out of date \\u2014 check the Bokun connection.`, "\\u26a0\\ufe0f Bokun sync failing", `${fails} failures \\u00b7 status ${firstPageFailed.status}`);
+        await notifyOps(`Bokun sync has been failing (${fails}\\u00d7 in ${BOKUN_SYNC_FAIL_WINDOW_MS / 60_000} min, last status ${firstPageFailed.status}). Bookings & cancellations may be out of date \\u2014 check the Bokun connection.`, "\\u26a0\\ufe0f Bokun sync failing", `${fails} failures \\u00b7 status ${firstPageFailed.status}`);
         await prisma.auditLog.create({ data: { action: "bokun.alert", entityType: "Booking", detail: { fails, status: firstPageFailed.status } } });
       }
     }

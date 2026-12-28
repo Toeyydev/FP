@@ -10,7 +10,7 @@ import { prisma } from "@/lib/db";
 // This is not hypothetical: the Bokun webhook was dead from June and was found by a
 // person noticing missing bookings, months later.
 //
-// The 30-minute beat already leaves a trace (`bokun.autosync` writes one row per
+// The 20-minute Bokun beat already leaves a trace (`bokun.autosync` writes one row per
 // refresh window). The 5-minute beat left none: its sweeps only write when they
 // actually send something, so "quiet" and "dead" looked identical. This makes them
 // distinguishable.
