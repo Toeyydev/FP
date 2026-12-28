@@ -46,6 +46,39 @@ const swash='<svg viewBox="0 0 140 14" preserveAspectRatio="none" aria-hidden="t
 const stamp='<svg class="stamp" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#fde38a" stroke="none"/><g stroke-width="2.1"><path d="M16 54q21 5 67 3l-9 8H34Q23 64 16 54Zm5 0-4-13m11 14 5-10m17 12 2-12m15 12 1-12M26 45l5-5h35l9 5zM27 71q5 3 11 0t12 0 12 0 11 0M43 78q6-2 13 0M37 35a13 13 0 0 1 26 0M50 12v5m-16 0 4 5m28-5-4 5M24 28l6 2m46-2-6 2"/></g></svg>'
 const ownPhotos=new Set(["post-first-time-in-thailand", "post-bangkok-airport-to-city", "post-best-time-to-visit-bangkok", "post-getting-around-bangkok", "post-money-in-thailand", "post-bangkok-street-food", "post-is-bangkok-food-tour-worth-it", "post-chinese-new-year-bangkok", "post-talat-noi-walking-guide", "post-wat-traimit-golden-buddha", "post-golden-mount-wat-saket", "post-bangkok-walking-tours", "post-wat-arun-guide", "post-bangkok-chinatown-guide", "post-bangkok-temples", "post-bangkok-3-day-itinerary", "post-thailand-digital-arrival-card", "post-bangkok-chinatown-walking-tour", "post-bangkok-walking-tour-cost", "post-grand-palace-dress-code", "post-grand-palace-tickets", "post-grand-palace-closed-scam", "post-wat-pho-guide", "post-yaowarat-food-guide", "post-wat-pho-to-wat-arun-ferry", "post-wat-pho-at-night", "post-bangkok-temple-etiquette", "post-bangkok-one-day-itinerary", "post-wat-arun-sunset", "post-bangkok-temples-kids-mobility", "post-grand-palace-with-or-without-guide", "catCuddle", "catKitten", "catLoaf", "catTabby", "catGinger", "catsEvening", "chinatownWalk", "hero1", "hero2", "hero3", "hero4", "hero5", "hero6", "emeraldGroup", "palaceGroup", "palaceTrio", "palaceTower", "ubosot", "phoCourt", "ornate", "templeGroup", "arunGarden", "chediGroup", "blessing", "selfie", "dinner", "recliningGuest", "chediTall", "streetMeal", "arun", "lotus", "teacher", "tour", "friends", "evening", "catWhite", "catOrange", "catBrown", "catChedi"])
 const postAlt={"post-first-time-in-thailand": "Bangkok city skyline and boats on the Chao Phraya River on a clear day", "post-bangkok-airport-to-city": "Two visitors photographing the Grand Palace across the lawn", "post-best-time-to-visit-bangkok": "Temple spires against a blue sky with light clouds in Bangkok", "post-getting-around-bangkok": "Riding a long-tail boat past riverside houses in Bangkok", "post-money-in-thailand": "A temple cat sitting in front of a ticket price sign in Bangkok", "post-bangkok-street-food": "Papaya salad and other Thai dishes on a bamboo table", "post-is-bangkok-food-tour-worth-it": "A plate of Thai stir-fried egg dish served at a street-side table", "post-chinese-new-year-bangkok": "Neon shop signs on Yaowarat Road at night", "post-talat-noi-walking-guide": "Old wooden houses by the water in Bangkok with a large Buddha behind", "post-wat-traimit-golden-buddha": "A golden Buddha altar inside a Bangkok temple hall", "post-golden-mount-wat-saket": "Golden chedi and tiled temple roofs under a clear sky in Bangkok", "post-bangkok-walking-tours": "Tiled chedis and temple roofs at Wat Pho in Bangkok Old Town", "post-wat-arun-guide": "The porcelain-covered prangs of Wat Arun against a blue sky", "post-bangkok-chinatown-guide": "Thai and Chinese shop signs over Yaowarat Road in Bangkok Chinatown", "post-bangkok-temples": "The spired halls of Wat Pho under a blue sky", "post-bangkok-3-day-itinerary": "A long-tail boat on the Chao Phraya River with the Grand Palace beyond", "post-thailand-digital-arrival-card": "Travellers boarding a coach beside a cruise ship at a Thai port", "post-bangkok-chinatown-walking-tour": "A large gold shop sign on Yaowarat Road in Chinatown", "post-bangkok-walking-tour-cost": "A cluster of tiled chedis in a Wat Pho courtyard", "post-grand-palace-dress-code": "Visitors in temple clothing outside a temple hall in Bangkok", "post-grand-palace-tickets": "Chakri Maha Prasat Hall inside the Grand Palace", "post-grand-palace-closed-scam": "The Grand Palace lit up at night", "post-wat-pho-guide": "The face of the golden Reclining Buddha at Wat Pho", "post-yaowarat-food-guide": "Shared street food dishes on a table in Bangkok Chinatown", "post-wat-pho-to-wat-arun-ferry": "Wat Arun seen from the cross-river ferry", "post-wat-pho-at-night": "Two temple cats resting in the Wat Pho courtyard in the evening", "post-bangkok-temple-etiquette": "Visitors paying respect at a Buddha altar in a Bangkok temple", "post-bangkok-one-day-itinerary": "A row of golden Buddha statues in a Wat Pho gallery", "post-wat-arun-sunset": "Wat Arun lit up after dark, seen across the Chao Phraya River", "post-bangkok-temples-kids-mobility": "Passengers seated in a long-tail boat on a Bangkok canal", "post-grand-palace-with-or-without-guide": "Visitors looking up at a giant guardian statue at a Bangkok temple"}
+/* images:start */
+// Small copies of each photo, made by .github/scripts/website-images.py: [file name, widths].
+const small={"/assets/v2/bangkok-temple-dress-code.jpg":["bangkok-temple-dress-code-da6662",320,480,640,800,1114],"/assets/v2/blog/bangkok-3-day-itinerary.jpg":["bangkok-3-day-itinerary-2c0ca2",320,480,640,800,1080,1400],"/assets/v2/blog/bangkok-airport-to-city.jpg?v=2":["bangkok-airport-to-city-5b67d9",320,480,640,800,1080,1400],"/assets/v2/blog/bangkok-chinatown-guide.jpg":["bangkok-chinatown-guide-b237e6",320,480,640,800,1080,1400],"/assets/v2/blog/bangkok-chinatown-walking-tour.jpg":["bangkok-chinatown-walking-tour-6e9a28",320,480,640,800,1080,1400],"/assets/v2/blog/bangkok-one-day-itinerary.jpg?v=2":["bangkok-one-day-itinerary-1e224b",320,480,640,800,1080,1400],"/assets/v2/blog/bangkok-street-food.jpg":["bangkok-street-food-7805a8",320,480,640,800,997],"/assets/v2/blog/bangkok-temple-etiquette.jpg?v=2":["bangkok-temple-etiquette-a20618",320,480,640,800,1080,1400],"/assets/v2/blog/bangkok-temples-kids-mobility.jpg":["bangkok-temples-kids-mobility-533b26",320,480,640,800,1080,1400],"/assets/v2/blog/bangkok-temples.jpg":["bangkok-temples-61a357",320,480,640,800,1080,1400],"/assets/v2/blog/bangkok-walking-tour-cost.jpg?v=2":["bangkok-walking-tour-cost-83b635",320,480,640,800,1080,1400],"/assets/v2/blog/bangkok-walking-tours.jpg?v=2":["bangkok-walking-tours-6d1435",320,480,640,800,1080,1400],"/assets/v2/blog/best-time-to-visit-bangkok.jpg?v=2":["best-time-to-visit-bangkok-a92198",320,480,640,800,1080,1400],"/assets/v2/blog/chinese-new-year-bangkok.jpg":["chinese-new-year-bangkok-30e869",320,480,640,800,1108],"/assets/v2/blog/first-time-in-thailand.jpg?v=2":["first-time-in-thailand-49f5fe",320,480,640,800,1080,1400],"/assets/v2/blog/getting-around-bangkok.jpg":["getting-around-bangkok-0e0b47",320,480,640,800,1080,1400],"/assets/v2/blog/golden-mount-wat-saket.jpg?v=2":["golden-mount-wat-saket-455e0d",320,480,640,800,1080,1400],"/assets/v2/blog/grand-palace-closed-scam.jpg":["grand-palace-closed-scam-99936a",320,480,640,800,1080,1400],"/assets/v2/blog/grand-palace-dress-code.jpg":["grand-palace-dress-code-3f4a45",320,480,640,800,1080],"/assets/v2/blog/grand-palace-tickets.jpg?v=2":["grand-palace-tickets-aff990",320,480,640,800,1080,1400],"/assets/v2/blog/grand-palace-with-or-without-guide.jpg?v=2":["grand-palace-with-or-without-guide-a71157",320,480,640,800,1080,1400],"/assets/v2/blog/is-bangkok-food-tour-worth-it.jpg":["is-bangkok-food-tour-worth-it-39a8a5",320,480,640,800,997],"/assets/v2/blog/money-in-thailand.jpg":["money-in-thailand-b70ac1",320,480,640,800,1080,1400],"/assets/v2/blog/talat-noi-walking-guide.jpg":["talat-noi-walking-guide-f51f08",320,480,640,800,1080,1400],"/assets/v2/blog/thailand-digital-arrival-card.jpg":["thailand-digital-arrival-card-7a7e5c",320,480,640,800,1080,1400],"/assets/v2/blog/wat-arun-guide.jpg?v=2":["wat-arun-guide-0e77b9",320,480,640,800,1080,1400],"/assets/v2/blog/wat-arun-sunset.jpg":["wat-arun-sunset-c765a6",320,480,640,800,1080,1400],"/assets/v2/blog/wat-pho-at-night.jpg":["wat-pho-at-night-d45e7c",320,480,640,800,1080,1400],"/assets/v2/blog/wat-pho-guide.jpg?v=2":["wat-pho-guide-fb7fe4",320,480,640,800,1108],"/assets/v2/blog/wat-pho-to-wat-arun-ferry.jpg":["wat-pho-to-wat-arun-ferry-d6790c",320,480,640,800,1080,1400],"/assets/v2/blog/wat-traimit-golden-buddha.jpg":["wat-traimit-golden-buddha-cdc07d",320,480,640,800,1080,1400],"/assets/v2/blog/yaowarat-food-guide.jpg":["yaowarat-food-guide-119040",320,480,640,800,1080,1400],"/assets/v2/chakri-palace-small-group.jpg":["chakri-palace-small-group-b7ead3",320,480,640,800,1100],"/assets/v2/chakri-palace-three-guests.jpg":["chakri-palace-three-guests-8004c7",320,480,640,800,1100],"/assets/v2/chinatown-dinner-table.jpg":["chinatown-dinner-table-fa6e1d",320,480,640,800,1100],"/assets/v2/chinatown-lanterns.jpg":["chinatown-lanterns-c5c9e4",320,480,640,800,1080,1280],"/assets/v2/chinatown-meal-tall.jpg":["chinatown-meal-tall-b70ca9",320,480,640,800],"/assets/v2/emerald-temple-group.jpg":["emerald-temple-group-2bd74b",320,480,640,800,1100],"/assets/v2/emerald-temple-steps.jpg":["emerald-temple-steps-ae2f4f",320,480,640,800,1100],"/assets/v2/emerald-temple-walls.jpg":["emerald-temple-walls-8ada5d",320,480,640,800,1100],"/assets/v2/fp-10.webp":["fp-10-74afc4",320,480,640,800,1080,1400],"/assets/v2/fp-11.jpeg":["fp-11-a1d6bd",320,480,640,800,1080,1400],"/assets/v2/fp-12.webp":["fp-12-19f31c",320,480,640,768],"/assets/v2/fp-13.webp":["fp-13-3ed21c",320,480,640,800,1080,1400],"/assets/v2/fp-14.jpeg":["fp-14-e48fff",320,480,640,800,1080,1400],"/assets/v2/fp-15.webp":["fp-15-13f85f",320,360],"/assets/v2/fp-16.webp":["fp-16-21eb3c",320,480,640],"/assets/v2/fp-17.webp":["fp-17-1dfb40",320,480,640,800,1080,1400],"/assets/v2/fp-20.jpeg":["fp-20-649593",320,480,640,800,1080,1400],"/assets/v2/fp-21.webp":["fp-21-7498c2",320,480,640,800,1080,1206],"/assets/v2/fp-23.png":["fp-23-cf2b0b",160],"/assets/v2/fp-24.webp":["fp-24-b7179e",320,480,640,800,1108],"/assets/v2/fp-25.webp":["fp-25-fcd892",320,480,640,800,1108],"/assets/v2/fp-26.webp":["fp-26-3a1392",320,480,640,800,960],"/assets/v2/fp-27.webp":["fp-27-bcb5fd",320,480,640,800,1108],"/assets/v2/fp-5.webp":["fp-5-fa9bdd",320,480,640,800,900],"/assets/v2/fp-6.jpeg":["fp-6-2930f1",320,480,640,800,1080,1400],"/assets/v2/fp-7.webp":["fp-7-ca7d31",320,480,640,800,1160],"/assets/v2/fp-8.jpeg":["fp-8-6263b5",320,480,640,800,1080,1400],"/assets/v2/fp-9.webp":["fp-9-7b73e8",320,480,640,800],"/assets/v2/hero-chinatown-dinner.jpg":["hero-chinatown-dinner-4cba28",320,480,640,800,1080,1400],"/assets/v2/hero-emerald-temple-group.jpg":["hero-emerald-temple-group-ce7626",320,480,640,800,1080,1400],"/assets/v2/hero-grand-palace-group.jpg":["hero-grand-palace-group-42acd1",320,480,640,800,1080,1400],"/assets/v2/hero-guide-and-guests.jpg":["hero-guide-and-guests-372fac",320,480,640,800,1080,1400],"/assets/v2/hero-wat-arun-guide.jpg":["hero-wat-arun-guide-707f32",320,480,640,800,1080,1400],"/assets/v2/hero-wat-pho-group.jpg":["hero-wat-pho-group-21d8a7",320,480,640,800,1080,1400],"/assets/v2/monk-blessing.jpg":["monk-blessing-27eff9",320,480,640,800,1100],"/assets/v2/palace-bell-tower-group.jpg":["palace-bell-tower-group-bbd58b",320,480,640,800,1100],"/assets/v2/palace-guide-selfie.jpg":["palace-guide-selfie-e96687",320,480,640,800,1100],"/assets/v2/partner-ayutthaya-group.jpg":["partner-ayutthaya-group-7fa943",320,480,640,800,1080,1400],"/assets/v2/partner-cruise-coach.jpg":["partner-cruise-coach-f76005",320,480,640,800,1080,1400],"/assets/v2/partner-palace-group.jpg":["partner-palace-group-8d6fc6",320,480,640,800,1080,1400],"/assets/v2/partner-temple-group.jpg":["partner-temple-group-fd840d",320,480,640,800,1080,1400],"/assets/v2/reclining-buddha-guest.jpg":["reclining-buddha-guest-620161",320,480,640,800],"/assets/v2/temple-small-group.jpg":["temple-small-group-396671",320,480,640,800,1100],"/assets/v2/wat-arun-garden-group.jpg":["wat-arun-garden-group-f9bb56",320,480,640,800,1100],"/assets/v2/wat-pho-calico-loaf.jpg":["wat-pho-calico-loaf-aa3f2b",320,480,640,800,1100],"/assets/v2/wat-pho-cat-cuddle.jpg":["wat-pho-cat-cuddle-ce1df0",320,480,640,800,1100],"/assets/v2/wat-pho-cats-evening.jpg":["wat-pho-cats-evening-ac0d4d",320,480,640,800,1100],"/assets/v2/wat-pho-chedi-group-tall.jpg":["wat-pho-chedi-group-tall-18cde3",320,480,640,800,900],"/assets/v2/wat-pho-chedi-group.jpg":["wat-pho-chedi-group-b1e2dc",320,480,640,800,1100],"/assets/v2/wat-pho-courtyard.jpg":["wat-pho-courtyard-7ce495",320,480,640,800,1100],"/assets/v2/wat-pho-entrance-meeting-point.jpg":["wat-pho-entrance-meeting-point-cb6acd",320,480,640,800,1056],"/assets/v2/wat-pho-ginger-welcome.jpg":["wat-pho-ginger-welcome-bcc133",320,480,640,800,1100],"/assets/v2/wat-pho-kitten-petting.jpg":["wat-pho-kitten-petting-aa4925",320,480,640,800,1100],"/assets/v2/wat-pho-tabby-chedi.jpg":["wat-pho-tabby-chedi-fe8174",320,480,640,800,1100],"/assets/v2/yaowarat-road-neon-night.jpg":["yaowarat-road-neon-night-8f71f6",320,480,640,800,1108]}
+// How wide a photo is shown: [where, up to 480px, up to 767px, up to 1023px, wider]
+const shownAt=[[".thumbs","22vw","14vw","11vw","132px"],[".main-shot","89vw","89vw","68vw","564px"],[".credentials","15vw","10vw","6vw","52px"],[".hero-slides","81vw","62vw","45vw","598px"],[".tour-pair","47vw","48vw","23vw","296px"],[".tour-option","89vw","89vw","42vw","376px"],[".private-pair","89vw","89vw","40vw","477px"],[".detail","89vw","89vw","68vw","763px"],[".dress-grid","89vw","89vw","53vw","421px"],[".meet-photo","85vw","86vw","40vw","532px"],[".cat-story","119vw","93vw","36vw","477px"],[".tile","35vw","35vw","35vw","384px"],[".row-story","28vw","28vw","28vw","260px"],[".story","28vw","32vw","32vw","375px"],[".post-hero","93vw","93vw","89vw","706px"],[".tour-box","84vw","86vw","46vw","368px"],[".mini","99vw","48vw","48vw","259px"],[".split.private","89vw","100vw","86vw","842px"],[".fp-track","113vw","117vw","117vw","831px"],[".copy","93vw","93vw","89vw","705px"]]
+const firstPhoto='.detail>.pic,.main-shot,.post-hero,.split.private'
+const setSizes=(img,src,sizes)=>{
+ const s=small[src]
+ if(s){img.sizes=sizes;img.srcset=s.slice(1).map(w=>'/assets/v2/r/'+s[0]+'-'+w+'.webp '+w+'w').join(', ')}
+ img.src=src
+}
+function tune(root,target){
+ for(const img of root.querySelectorAll('img')){
+  const src=img.getAttribute('src'),within=q=>img.closest(q)||target?.closest(q)
+  if(!src||img.srcset||src.endsWith('.svg'))continue
+  const at=shownAt.find(([q])=>within(q))
+  // Very sharp phone screens get a photo at about twice the shown width: more is not visible, only slower.
+  const sizes=at?'(max-width:480px) and (min-resolution:2.5dppx) '+Math.ceil(parseInt(at[1])*.7)+'vw, (max-width:480px) '+at[1]+', (max-width:767px) '+at[2]+', (max-width:1023px) '+at[3]+', '+at[4]:'100vw'
+  const slide=img.closest('.hero-slides')
+  if(slide&&!img.classList.contains('on')){img.dataset.src=src;img.dataset.sizes=sizes;img.removeAttribute('src');img.removeAttribute('loading');continue}
+  if(slide||within(firstPhoto)){img.setAttribute('fetchpriority','high');img.removeAttribute('loading')}
+  else img.setAttribute('loading','lazy')
+  setSizes(img,src,sizes)
+ }
+}
+/* images:end */
+// Builds the markup away from the page first, so a photo is only ever requested at its right size.
+function put(el,html){
+ const t=document.createElement('template')
+ t.innerHTML=html
+ tune(t.content,el)
+ el.replaceChildren(t.content)
+}
 const image=(key,alt='')=>'<img alt="'+(alt||postAlt[key]||'')+'" src="'+images[key]+'"'+(ownPhotos.has(key)?' data-wm':'')+'>'
 const pic=(key,alt='')=>'<span class="pic">'+image(key,alt)+'</span>'
 const guidePic=id=>pic(posts[id][1])
@@ -94,7 +127,7 @@ function story(id,row=false){
 const catRows=[[15,19],[12,24],[16,4],[8,5]]
 const catBlocks=()=>'<div class="cat-blocks">'+categories.map(([label,,ids],i)=>'<section class="cat-block">'+heading(label,btn('data-view="'+i+'" aria-label="View all '+label+'"','View all ('+ids.length+')'+icon(),'textlink'))+catRows[i].map(id=>story(id,true)).join('')+'</section>').join('')+'</div>'
 function blog(){
- page.innerHTML=wrap('<div class="start"><div><h1>Thailand on <em>Foot'+swash+'</em></h1></div><div class="search" role="search">'+icon('search',21)+'<input aria-label="Search all guides" type="search" maxlength="100" placeholder="Search guides, e.g. Wat Pho" autocomplete="off" enterkeyhint="search">'+btn('data-clear aria-label="Clear search"',icon('clear'))+'</div></div><div class="cats" aria-label="Browse by category" role="group">'+categories.map(([label,photo,ids],i)=>btn('data-cat="'+i+'"',image(photo)+'<b>'+label+'</b><span>'+ids.length+' guides'+icon()+'</span>','tile')).join('')+'</div><div class="site-results" aria-live="polite"></div>','below')
+ put(page,wrap('<div class="start"><div><h1>Thailand on <em>Foot'+swash+'</em></h1></div><div class="search" role="search">'+icon('search',21)+'<input aria-label="Search all guides" type="search" maxlength="100" placeholder="Search guides, e.g. Wat Pho" autocomplete="off" enterkeyhint="search">'+btn('data-clear aria-label="Clear search"',icon('clear'))+'</div></div><div class="cats" aria-label="Browse by category" role="group">'+categories.map(([label,photo,ids],i)=>btn('data-cat="'+i+'"',image(photo)+'<b>'+label+'</b><span>'+ids.length+' guides'+icon()+'</span>','tile')).join('')+'</div><div class="site-results" aria-live="polite"></div>','below'))
  const field=page.querySelector('input')
  field.value=s.query
  page.querySelector('.search').addEventListener('click',()=>field.focus())
@@ -111,7 +144,7 @@ function results(){
  page.querySelector('.wrap').classList.toggle('filtered',!!filtered)
  const dest=page.querySelector('.site-results')
  if(!filtered){
-  dest.innerHTML=catBlocks()+heading('Local picks',btn('data-all','All Guides'+icon(),'textlink'))+'<div class="deck">'+[9,23,2,3,1,11].map(id=>story(id)).join('')+'</div>'
+  put(dest,catBlocks()+heading('Local picks',btn('data-all','All Guides'+icon(),'textlink'))+'<div class="deck">'+[9,23,2,3,1,11].map(id=>story(id)).join('')+'</div>')
  }else{
   const hits=all.filter(id=>{
    const cat=categories[getCategory(id)], text=clean([links[id][0],...posts[id],cat[0],cat[3],'bangkok กรุงเทพ'].join(' '))
@@ -123,7 +156,7 @@ function results(){
   if(q)ids.sort((a,b)=>score(b)-score(a))
   let title=q?'Results ('+ids.length+')':s.cat>=0?categories[s.cat][0]:'All guides'
   const fallback=s.cat!==-1&&hits.length>0
-  dest.innerHTML=heading(title,btn('data-reset','Back to picks','textlink'))+(ids.length?'<div class="story-list">'+ids.map(id=>story(id,true)).join('')+'</div>':'<div class="empty"><h3>No guides found</h3><p>'+(fallback?'There are matches in other categories.':'Try “Wat Pho”, “ferry” or “food”.')+'</p>'+btn(fallback?'data-all':'data-reset',fallback?'Search all guides':'Clear filters','textlink')+'</div>')
+  put(dest,heading(title,btn('data-reset','Back to picks','textlink'))+(ids.length?'<div class="story-list">'+ids.map(id=>story(id,true)).join('')+'</div>':'<div class="empty"><h3>No guides found</h3><p>'+(fallback?'There are matches in other categories.':'Try “Wat Pho”, “ferry” or “food”.')+'</p>'+btn(fallback?'data-all':'data-reset',fallback?'Search all guides':'Clear filters','textlink')+'</div>'))
  }
  titles(dest)
  decorate()
@@ -177,7 +210,7 @@ function cycle(group,step,absolute){
  s[k]=index
  if(k==='review')group.querySelector('.sample-cards').innerHTML=reviewSelection()
  else{
-  group.querySelector('.main-shot').innerHTML=shot(...set[index])
+  put(group.querySelector('.main-shot'),shot(...set[index]))
   group.querySelector('.number').textContent=(index+1)+' / '+set.length
   group.querySelectorAll('[data-photo-index]').forEach((n,i)=>n.setAttribute('aria-pressed',String(i===index)))
  }
@@ -225,7 +258,7 @@ function bookingConfidence(){
  return '<div class="trust-row" role="group" aria-label="Payment options and license">'+methods+licenseMark(true)+'</div>'
 }
 site.classList.toggle('embedded',inline)
-footer.innerHTML=wrap(
+put(footer,wrap(
  '<div class="foot-brand">'+go('home','<span aria-hidden="true"></span>','brand')+'<p><span>Small-group and private tours</span> <span>led by local guides.</span></p>'+licenseMark()+'</div>'+
  '<div class="foot-links"><h2 id="fn-contact-title">Contact Us</h2>'+
  '<address aria-labelledby="fn-contact-title">'+
@@ -234,7 +267,7 @@ footer.innerHTML=wrap(
  '<a href="tel:+66638581555"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 4-1 2 6-3 2c2 4 4 6 7 7l2-3 6 2-1 4c-1 4-10 0-14-4S0 5 4 3z"/></svg>+66 63 858 1555</a>'+
  (isApple?imessageLink('iMessage')+'</div>':'')+
  '<div class="foot-social">'+socialLinks(false)+'</div></address></div>'+
- '<div class="foot-meta"><span>Folkpaths Co., Ltd. <span class="meta-dot" aria-hidden="true"> · </span> <span class="tax-id">Tax ID 0135567000358</span><span class="fp-address">513 Moo 2, Khlong Yai Subdistrict, Khlong Yai District, Trat 23110, Thailand</span></span>'+go('terms','Terms & Conditions','')+go('privacy','Privacy & Cookie Notice','')+go('partnerships','Partner With Us','')+btn('data-cookie','Cookie Settings')+'</div>','foot-grid')
+ '<div class="foot-meta"><span>Folkpaths Co., Ltd. <span class="meta-dot" aria-hidden="true"> · </span> <span class="tax-id">Tax ID 0135567000358</span><span class="fp-address">513 Moo 2, Khlong Yai Subdistrict, Khlong Yai District, Trat 23110, Thailand</span></span>'+go('terms','Terms & Conditions','')+go('privacy','Privacy & Cookie Notice','')+go('partnerships','Partner With Us','')+btn('data-cookie','Cookie Settings')+'</div>','foot-grid'))
 footer.querySelector('.brand').setAttribute('aria-label','Folkpaths home')
 contact.innerHTML='<section class="message-box" id="fn-message" aria-labelledby="fn-message-title" hidden><h2 id="fn-message-title">Message Us</h2><p>Questions about a tour, a date or a private route? Pick an app.</p>'+socialLinks(true)+'</section>'+
  btn('id="fn-chat" aria-label="Chat With Us" aria-expanded="false" aria-controls="fn-message"',socialIcon('whatsapp')+'<span>Chat With Us</span>','launcher')
@@ -355,11 +388,27 @@ function privateInvitation(){
 const heroSet=[["hero1", "A Folkpaths group on the steps of the Temple of the Emerald Buddha"], ["hero2", "A Folkpaths tour group at the Grand Palace"], ["hero3", "A Folkpaths guide sharing stories with guests at Wat Arun"], ["hero4", "Guests in front of a tiled chedi at Wat Pho"], ["hero5", "Our guide and two guests at the Grand Palace"], ["hero6", "Guests sharing dinner on a Chinatown food walk"]]
 let heroIndex=0,heroPaused=false
 const heroSlides=()=>'<div class="hero-slides" role="region" aria-roledescription="carousel" aria-label="Folkpaths tour groups"><span class="pic">'+heroSet.map(([k,a],i)=>'<img alt="'+a+'" src="'+images[k]+'" data-wm class="'+(i===heroIndex?'on':'')+'"'+(i?' loading="lazy"':'')+'>').join('')+'</span><div class="hero-dots">'+heroSet.map((x,i)=>'<button type="button" data-slide="'+i+'" aria-label="Show photo '+(i+1)+'" aria-pressed="'+(i===heroIndex)+'"></button>').join('')+'<button type="button" class="hero-pause" data-slide="pause" aria-label="'+(heroPaused?'Play':'Pause')+' slideshow">'+(heroPaused?'▶':'❚❚')+'</button></div></div>'
-function showSlide(i){
- heroIndex=(i+heroSet.length)%heroSet.length
- document.querySelectorAll('.hero-slides img').forEach((el,n)=>el.classList.toggle('on',n===heroIndex))
- document.querySelectorAll('.hero-dots [data-slide]:not(.hero-pause)').forEach((el,n)=>el.setAttribute('aria-pressed',n===heroIndex))
+// Slides after the first load one ahead, so they do not slow down the first photo.
+const loadSlide=i=>{
+ const img=document.querySelectorAll('.hero-slides img')[(i+heroSet.length)%heroSet.length]
+ if(img?.dataset.src){setSizes(img,img.dataset.src,img.dataset.sizes);delete img.dataset.src}
+ return img
 }
+let wantedSlide=0
+function showSlide(i){
+ const next=wantedSlide=(i+heroSet.length)%heroSet.length,img=loadSlide(next)
+ if(!img)return
+ const show=()=>{
+  if(next!==wantedSlide||!img.isConnected)return
+  heroIndex=next
+  document.querySelectorAll('.hero-slides img').forEach((el,n)=>el.classList.toggle('on',n===heroIndex))
+  document.querySelectorAll('.hero-dots [data-slide]:not(.hero-pause)').forEach((el,n)=>el.setAttribute('aria-pressed',n===heroIndex))
+  loadSlide(next+1)
+ }
+ if(img.complete)show()
+ else{img.addEventListener('load',show,{once:true});img.addEventListener('error',show,{once:true})}
+}
+addEventListener('load',()=>loadSlide(heroIndex+1),{once:true})
 document.addEventListener('click',e=>{
  const b=e.target.closest('[data-slide]');if(!b)return
  if(b.dataset.slide!=='pause')return showSlide(+b.dataset.slide)
@@ -457,9 +506,9 @@ let readerCleanup=()=>{}
 function originalPage(key){
  const original=site.querySelector('#fn-original-'+key).content.cloneNode(true)
  for(const img of original.querySelectorAll('[data-photo]')){
-  img.loading='eager'
-  img.src=images[img.dataset.photo]
+  img.setAttribute('src',images[img.dataset.photo])
  }
+ tune(original,page)
  for(const a of original.querySelectorAll('a[href]')){
   const href=a.getAttribute('href')
   if(href.startsWith('#')){
@@ -558,8 +607,8 @@ function display(){
  page.dataset.page=r
  if(r==='blog')blog()
  else if(r.startsWith('b-')||r==='terms'||r==='privacy')originalPage(r)
- else if(r.startsWith('t-'))page.innerHTML=tourPage(tours.find(t=>'t-'+t[0]===r))
- else page.innerHTML=({home,tours:showTours,reviews:reviewsPage,booking:showTours,about,partnerships:partnershipsPage,faq:faqs,'private-tours':privatePage})[r]()
+ else if(r.startsWith('t-'))put(page,tourPage(tours.find(t=>'t-'+t[0]===r)))
+ else put(page,({home,tours:showTours,reviews:reviewsPage,booking:showTours,about,partnerships:partnershipsPage,faq:faqs,'private-tours':privatePage})[r]())
  updateBookLink(r)
  titles(page)
  showRatings()

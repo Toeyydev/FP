@@ -190,7 +190,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 @font-face{font-family:FolkLora;src:url(/assets/v2/fp-2.woff2) format("woff2");font-weight:400 700;font-display:swap;font-style:italic}
 @font-face{font-family:FolkDM;src:url(/assets/v2/fp-3.woff2) format("woff2");font-weight:100 1000;font-display:swap}
 #folk-new{
- --board:url(/assets/v2/fp-4.webp);--clay:light-dark(#a7351e,#ffab87);--spice:#a7351e;--butter:#fde38a;
+ --board:url(/assets/v2/header-logo.webp);--clay:light-dark(#a7351e,#ffab87);--spice:#a7351e;--butter:#fde38a;
  --paper:light-dark(#fffdf8,#20201c);--ink:light-dark(#272920,#fff8e9);--soft:light-dark(#62635b,#c4c3b9);
  --tint:light-dark(#f7f1e5,#302e27);--line:light-dark(#e4dfd4,#504c44);--white:light-dark(white,#34332d);
  --heading:FolkLora,Georgia,serif;--body:FolkDM,Arial,sans-serif;
@@ -212,7 +212,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
  & .wrap{width:100%;max-width:1360px;margin-inline:auto;padding-inline:var(--g)}
  & header{background:#fffaea;color:#29271f;border-bottom:1px solid #efe6cf;position:relative;z-index:3}
  & .bar{display:flex;align-items:center;gap:clamp(25px,4.5cqw,69px);min-height:clamp(72px,6.85cqw,91px)}
- & .brand{background:var(--board) 45.45455% 18.4061% / 408% auto no-repeat;aspect-ratio:5;width:clamp(145px,14cqw,191px);margin-right:auto;flex-shrink:0}
+ & .brand{background:var(--board) center / 100% 100% no-repeat;aspect-ratio:5;width:clamp(145px,14cqw,191px);margin-right:auto;flex-shrink:0}
  & nav{display:flex;align-items:center;gap:clamp(18px,2.65cqw,40px)}
  & #fn-links a{font-size:clamp(14px,1.26cqw,17px);min-height:44px;position:relative;white-space:nowrap}
  & #fn-links a:hover,& nav [aria-current]{color:var(--spice)}
@@ -1036,7 +1036,8 @@ body{min-width:0}
 /* v2: blog on phones = one block per category */
 #folk-new .cat-blocks{display:none}
 @container (max-width:730px){
- #folk-new [data-page=blog] .wrap>.start{margin-inline:calc(var(--g) * -1);padding:34px var(--g) 22px;color:#fff;background:linear-gradient(#150f0966,#150f09b3),url(/assets/v2/fp-6.jpeg) center/cover}
+ #folk-new [data-page=blog] .wrap>.start{margin-inline:calc(var(--g) * -1);padding:34px var(--g) 22px;color:#fff;background:linear-gradient(#150f0966,#150f09b3),image-set(url(/assets/v2/r/fp-6-2930f1-1400.webp) type("image/webp"),url(/assets/v2/fp-6.jpeg) type("image/jpeg")) center/cover}
+ @media(max-width:600px){#folk-new [data-page=blog] .wrap>.start{background-image:linear-gradient(#150f0966,#150f09b3),image-set(url(/assets/v2/r/fp-6-2930f1-800.webp) type("image/webp"),url(/assets/v2/fp-6.jpeg) type("image/jpeg"))}}
  #folk-new [data-page=blog] .start h1{color:#fff}
  #folk-new [data-page=blog] .start h1 em{color:#ffd65c}
  #folk-new [data-page=blog] .cats{display:none}
