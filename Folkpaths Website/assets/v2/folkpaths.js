@@ -326,19 +326,15 @@ settings.className='preferences'
 settings.setAttribute('aria-labelledby','fn-pref-title')
 settings.innerHTML='<h2 id="fn-pref-title">Cookie Settings</h2><p>Optional cookies help Folkpaths understand how visitors use the site and measure advertising.</p><p class="hint">This preview does not set cookies or load tracking tools.</p><div class="prefs-actions">'+btn('data-opt="necessary"','Use Necessary Only','action')+btn('data-opt="all"','Accept Optional Cookies','action')+'</div>'+btn('data-cancel','Close','textlink')
 site.append(settings)
-// The homepage "Chat with us" button opens the same menu as the floating button
-const chatOpeners='[data-chat-open]'
-let chatOpener=launcher
 function markChat(open){
  messageBox.hidden=!open
- for(const b of [launcher,...site.querySelectorAll(chatOpeners)])b.setAttribute('aria-expanded',String(open))
+ launcher.setAttribute('aria-expanded',String(open))
 }
 function dismissContact(){
  markChat(false)
  if(settings.open)settings.close()
 }
-function toggleChat(opener){
- chatOpener=opener
+function toggleChat(){
  resetChatMotion()
  if(!messageBox.hidden){dismissContact();return}
  markChat(true)
@@ -346,9 +342,24 @@ function toggleChat(opener){
  site.querySelector('[data-menu]').setAttribute('aria-expanded','false')
  messageBox.querySelector('a').focus({preventScroll:true})
 }
-launcher.addEventListener('click',()=>toggleChat(launcher))
-site.addEventListener('click',e=>{const b=e.target.closest(chatOpeners);if(b)toggleChat(b)})
-const outsideChat=target=>!contact.contains(target)&&!target.closest?.(chatOpeners)
+launcher.addEventListener('click',toggleChat)
+const outsideChat=target=>!contact.contains(target)
+function heroChat(open){
+ const b=site.querySelector('[data-hero-chat]')
+ if(!b)return
+ b.setAttribute('aria-expanded',String(open))
+ b.nextElementSibling.hidden=!open
+}
+site.addEventListener('click',e=>{
+ const b=e.target.closest('[data-hero-chat]')
+ if(b){dismissContact();heroChat(b.nextElementSibling.hidden)}
+ else if(e.target.closest('.hero-menu a'))heroChat(false)
+})
+for(const type of ['pointerdown','focusin'])document.addEventListener(type,e=>{if(!e.target.closest?.('.hero-chat'))heroChat(false)})
+document.addEventListener('keydown',e=>{
+ const b=site.querySelector('[data-hero-chat]')
+ if(e.key==='Escape'&&b?.getAttribute('aria-expanded')==='true'){heroChat(false);b.focus({preventScroll:true})}
+})
 footer.querySelector('[data-cookie]').setAttribute('data-consent-reset','')
 settings.addEventListener('click',e=>{
  const option=e.target.closest('[data-opt]')
@@ -360,7 +371,7 @@ settings.addEventListener('click',e=>{
 })
 document.addEventListener('pointerdown',e=>{if(!messageBox.hidden&&outsideChat(e.target))dismissContact()})
 document.addEventListener('focusin',e=>{if(!messageBox.hidden&&outsideChat(e.target))dismissContact()})
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!messageBox.hidden){dismissContact();chatOpener.focus({preventScroll:true})}})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!messageBox.hidden){dismissContact();launcher.focus({preventScroll:true})}})
 
 const pairedPhotos={
  'wat-pho-wat-arun':[['recliningGuest','A Folkpaths guest beside the Reclining Buddha at Wat Pho'],['prang','The central prang of Wat Arun in Bangkok']],
@@ -429,7 +440,9 @@ const partnerSection='<section class="fp-partner"><div class="fp-card"><div clas
 function home(){
  const [first,last]=heroCopy,sub=heroText()
  const explore='<a class="action" href="#experiences" data-section="experiences">Explore Our Tours'+icon()+'</a>'
- const chat='<button type="button" class="textlink cover-chat" data-verbatim data-chat-open aria-expanded="false" aria-controls="fn-message"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.65-4.8A9 9 0 1 1 8 19.4L3 21z"/></svg>Chat with us</button>'
+ // "Chat with us" opens a small list of apps under the button (no popup)
+ const pick=(key,name)=>'<a data-social="'+key+'" href="'+channels.find(c=>c[0]===key)[3]+'" target="_blank" rel="noopener noreferrer">'+socialIcon(key)+name+'</a>'
+ const chat='<div class="hero-chat"><button type="button" class="textlink cover-chat" data-verbatim data-hero-chat aria-expanded="false" aria-controls="fn-hero-menu"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.65-4.8A9 9 0 1 1 8 19.4L3 21z"/></svg>Chat with us</button><div class="hero-menu" id="fn-hero-menu" data-verbatim hidden>'+pick('whatsapp','WhatsApp')+(isApple?imessageLink('iMessage'):'')+pick('messenger','Messenger')+'</div></div>'
  return wrap('<div class="intro split cover"><div class="intro-copy"><h1 data-verbatim>'+first+'<br><em>'+last+'</em></h1><p>'+sub+'</p><div class="cover-actions">'+explore+chat+'</div>'+bookingConfidence()+'</div><div class="intro-photo">'+heroSlides()+stamp+'</div></div>')+
  allExperiences()+privateInvitation()+
  reviewBand()+wrap(heading('Before You Go',go('faq','Travel FAQ'+icon()))+faq.slice(0,3).map(([q,a])=>line(q,a)).join(''),'pad')
