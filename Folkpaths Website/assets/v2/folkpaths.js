@@ -269,10 +269,11 @@ put(footer,wrap(
  '<div class="foot-social">'+socialLinks(false)+'</div></address></div>'+
  '<div class="foot-meta"><span>Folkpaths Co., Ltd. <span class="meta-dot" aria-hidden="true"> · </span> <span class="tax-id">Tax ID 0135567000358</span><span class="fp-address">513 Moo 2, Khlong Yai Subdistrict, Khlong Yai District, Trat 23110, Thailand</span></span>'+go('terms','Terms & Conditions','')+go('privacy','Privacy & Cookie Notice','')+go('partnerships','Partner With Us','')+btn('data-cookie','Cookie Settings')+'</div>','foot-grid'))
 footer.querySelector('.brand').setAttribute('aria-label','Folkpaths home')
-contact.innerHTML='<section class="message-box" id="fn-message" aria-labelledby="fn-message-title" hidden><h2 id="fn-message-title">Message Us</h2><p>Questions about a tour, a date or a private route? Pick an app.</p>'+socialLinks(true)+'</section>'+
+const appLink=(key,name)=>'<a data-social="'+key+'" href="'+channels.find(c=>c[0]===key)[3]+'" target="_blank" rel="noopener noreferrer">'+socialIcon(key)+name+'</a>'
+const appList=()=>appLink('whatsapp','WhatsApp')+(isApple?imessageLink('iMessage'):'')+appLink('messenger','Messenger')
+contact.innerHTML='<section class="message-box app-list" id="fn-message" aria-label="Chat with us" data-verbatim hidden>'+appList()+'</section>'+
  btn('id="fn-chat" aria-label="Chat With Us" aria-expanded="false" aria-controls="fn-message"',socialIcon('whatsapp')+'<span>Chat With Us</span>','launcher')
 const messageBox=contact.querySelector('.message-box'),launcher=contact.querySelector('button')
-if(isApple)messageBox.insertAdjacentHTML('beforeend',imessageLink('<span><strong>iMessage</strong><small>Apple Messages</small></span>'))
 let lastScroll=scrollY,settle
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)')
 function resetChatMotion(){
@@ -441,8 +442,7 @@ function home(){
  const [first,last]=heroCopy,sub=heroText()
  const explore='<a class="action" href="#experiences" data-section="experiences">Explore Our Tours'+icon()+'</a>'
  // "Chat with us" opens a small list of apps under the button (no popup)
- const pick=(key,name)=>'<a data-social="'+key+'" href="'+channels.find(c=>c[0]===key)[3]+'" target="_blank" rel="noopener noreferrer">'+socialIcon(key)+name+'</a>'
- const chat='<div class="hero-chat"><button type="button" class="textlink cover-chat" data-verbatim data-hero-chat aria-expanded="false" aria-controls="fn-hero-menu"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.65-4.8A9 9 0 1 1 8 19.4L3 21z"/></svg>Chat with us</button><div class="hero-menu" id="fn-hero-menu" data-verbatim hidden>'+pick('whatsapp','WhatsApp')+(isApple?imessageLink('iMessage'):'')+pick('messenger','Messenger')+'</div></div>'
+ const chat='<div class="hero-chat"><button type="button" class="textlink cover-chat" data-verbatim data-hero-chat aria-expanded="false" aria-controls="fn-hero-menu"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.65-4.8A9 9 0 1 1 8 19.4L3 21z"/></svg>Chat with us</button><div class="hero-menu app-list" id="fn-hero-menu" data-verbatim hidden>'+appList()+'</div></div>'
  return wrap('<div class="intro split cover"><div class="intro-copy"><h1 data-verbatim>'+first+'<br><em>'+last+'</em></h1><p>'+sub+'</p><div class="cover-actions">'+explore+chat+'</div>'+bookingConfidence()+'</div><div class="intro-photo">'+heroSlides()+stamp+'</div></div>')+
  allExperiences()+privateInvitation()+
  reviewBand()+wrap(heading('Before You Go',go('faq','Travel FAQ'+icon()))+faq.slice(0,3).map(([q,a])=>line(q,a)).join(''),'pad')

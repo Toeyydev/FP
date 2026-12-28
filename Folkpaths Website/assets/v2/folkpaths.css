@@ -835,17 +835,6 @@ body{min-width:0}
   & .launcher,& .launcher span{transition:none}
   & .launcher[aria-expanded=false]:not(:focus-visible):not(:hover){transform:none}
  }
- & .message-box{padding:20px;width:min(354px,100cqw - 28px);border:2px solid #281f18;border-radius:18px;color:#291d16;background:#fcfaf6;box-shadow:0 12px 42px #28130024;overflow-y:auto;max-height:calc(100dvh - 105px)}
- & .message-box h2{font:650 21px/1.3 var(--body);letter-spacing:-.02em;color:#291d16}
- & .message-box p{color:#654f40;margin:7px 0 15px;line-height:1.44;font-size:16px}
- & .message-box a{border:1px solid #dfd2c8;background:#fff;width:100%;display:flex;justify-content:flex-start;gap:13px;padding:10px 13px;border-radius:10px}
- & .message-box a+a{margin-top:9px}
- & .message-box a:hover{border-color:#a7351e;background:#fffcf5}
- & .message-box strong{display:block;font-size:18px;font-weight:650;line-height:1.28}
- & .message-box small{display:block;line-height:1.4;color:#654f40;font-size:14px}
- & .message-box .social-mark{width:25px;height:25px;color:#049c49}
- & .message-box [data-social=messenger] svg{color:#0866ff}
- & .message-box [data-social=instagram] svg{color:#df2459}
  & .preferences{border:1px solid var(--line);padding:28px;width:min(445px,100% - 36px);margin:auto;background:var(--paper);color:var(--ink);border-radius:var(--radius)}
  & .preferences::backdrop{background:#21120875}
  & .preferences h2{font-size:30px}
@@ -886,9 +875,6 @@ body{min-width:0}
   & .route-stop:last-child{padding-bottom:0;border-left-color:transparent}
  }
  @container (max-width:520px){
-  & .message-box{padding:16px}
-  & .message-box p{font-size:15px}
-  & .message-box a{min-height:59px}
  }
 }
 
@@ -1095,15 +1081,17 @@ body.phone-view #folk-new:not(.embedded) .messaging{right:calc(50% - 186px)}
 #folk-new .cover-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 #folk-new .cover-chat{min-height:46px;padding:15px 24px;border:1.5px solid var(--clay);border-radius:40px;font-size:clamp(15px,1.24cqw,17px);line-height:1.2;font-weight:550;text-align:center;text-decoration:none}
 #folk-new .cover-chat:hover{text-decoration:none;background:var(--tint)}
-#folk-new .hero-chat{position:relative;z-index:20}
+#folk-new .hero-chat{position:relative}
+#folk-new .hero-chat:has([aria-expanded=true]){z-index:7}
 #folk-new .cover-chat[aria-expanded=true]{background:var(--tint)}
-#folk-new .hero-menu{position:absolute;left:0;top:calc(100% + 8px);width:220px;background:#fff;border:1px solid #eadfc4;border-radius:18px;box-shadow:0 10px 30px #0000002e;overflow:hidden}
-#folk-new .hero-menu[hidden]{display:none}
-#folk-new .hero-menu a{display:flex;justify-content:flex-start;align-items:center;gap:12px;min-height:50px;padding:0 18px;font-size:15px;font-weight:600;color:#2b231f;text-decoration:none}
-#folk-new .hero-menu a+a{border-top:1px solid #eee3cf}
-#folk-new .hero-menu a:hover{background:#fbf4e6;text-decoration:none}
-#folk-new .hero-menu [data-social=whatsapp] svg,#folk-new .hero-menu [data-social=imessage] svg{color:#069c47}
-#folk-new .hero-menu [data-social=messenger] svg{color:#0866ff}
+#folk-new .app-list{width:220px;padding:0;background:#fff;border:1px solid #eadfc4;border-radius:18px;box-shadow:0 10px 30px #0000002e;overflow:hidden}
+#folk-new .app-list[hidden]{display:none}
+#folk-new .hero-menu{position:absolute;left:0;top:calc(100% + 8px)}
+#folk-new .app-list a{display:flex;justify-content:flex-start;align-items:center;gap:12px;min-height:50px;padding:0 18px;font-size:15px;font-weight:600;color:#2b231f;text-decoration:none}
+#folk-new .app-list a+a{border-top:1px solid #eee3cf}
+#folk-new .app-list a:hover{background:#fbf4e6;text-decoration:none}
+#folk-new .app-list [data-social=whatsapp] svg,#folk-new .app-list [data-social=imessage] svg{color:#069c47}
+#folk-new .app-list [data-social=messenger] svg{color:#0866ff}
 /* meeting point */
 #folk-new .meet-link{color:#A7351E;text-decoration:underline;font-weight:600}
 #folk-new .meet-photo{display:block;margin-top:14px}
