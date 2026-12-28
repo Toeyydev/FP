@@ -243,10 +243,10 @@ document.addEventListener('click', (event) => {
     }
   }
 
-  const chatLink = event.target.closest('a[href^="https://m.me/"], a[href^="https://ig.me/"]');
+  const chatLink = event.target.closest('a[href^="https://m.me/"], a[href^="https://ig.me/"], a[href^="sms:"]');
   if (chatLink) trackEvent('chat_click', {
     link_url: chatLink.href,
-    link_text: new URL(chatLink.href).hostname === 'm.me' ? 'Messenger' : 'Instagram',
+    link_text: chatLink.protocol === 'sms:' ? 'iMessage' : chatLink.hostname === 'm.me' ? 'Messenger' : 'Instagram',
     page_path: window.location.pathname
   });
 
