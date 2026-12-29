@@ -764,7 +764,9 @@ export default function AppClient({
     const hr = now.getUTCHours();
     const greet = hr < 12 ? t("greetMorning") : hr < 18 ? t("greetAfternoon") : t("greetEvening");
     const first = (displayName || "").trim().split(" ")[0] || displayName;
-    const dateLabel = now.toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", { weekday: "short", day: "numeric", month: "short" });
+    // Bangkok's date, asked for by name: `now` is already moved seven hours, and formatting it in
+    // a Bangkok phone's own time moved it again — from 17:00 Home showed tomorrow's date.
+    const dateLabel = new Date().toLocaleDateString(lang === "th" ? "th-TH" : "en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Bangkok" });
     return (
       <section className="guide-hero gh-slim">
         <h2>{greet}{first ? `, ${first}` : ""}</h2>
@@ -1447,6 +1449,13 @@ export default function AppClient({
       )}
 
       {role === "guide" && view === "schedule" && nextTourHero()}
+      {/* Is this guest mine? — the guide scans the ticket's barcode (/scan). */}
+      {role === "guide" && view === "schedule" && (
+        <a className="btn scan-open js-scan-open" href="/scan">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M7 9v6M11 9v6M14 9v6M17 9v6" /></svg>
+          {t("scanTicket")}
+        </a>
+      )}
       {role === "guide" && view === "schedule" && guideTodo()}
       {role === "guide" && view === "schedule" && (payDue.pending > 0 || payDue.approved > 0) && (
         <a className="needsyou" href="/pay">
