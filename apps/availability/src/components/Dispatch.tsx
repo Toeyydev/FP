@@ -240,7 +240,7 @@ export default function Dispatch() {
                     <div key={i} className="sched-card" style={{ cursor: "default" }}>
                       <div className="sched-when"><b style={{ fontSize: 18 }}>{i + 1}</b><span>{a.time}</span></div>
                       <div className="sched-mid"><b>{a.tourName}</b><div className="sched-sub">{a.guideId} {a.guideName}{a.pax != null ? ` · ${a.pax} pax` : ""}{a.note ? ` · ${a.note}` : ""}</div><div style={{ marginTop: 4 }}><StateTag a={a} />{a.arrived != null && a.pax ? <span className="ck js-arrived-count" style={{ marginLeft: 6, color: "#2e7d4f", fontWeight: 700 }}>มาแล้ว {a.arrived}/{a.pax}</span> : null}</div></div>
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <div className="sched-acts" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                         <a className="btn sm" href={`/job-sheet?guideId=${a.guideId}&date=${a.date}&slotIdx=${a.slotIdx}`}>Job sheet</a>
                         <a className="btn sm" title="This guide fell sick or was injured and someone else is finishing the tour — record the handover and move the fee" href={`/job-sheet?guideId=${a.guideId}&date=${a.date}&slotIdx=${a.slotIdx}&handover=1`}>🤒 Hand over…</a>
                         {!["ARRIVE", "START", "END", "COMPLETE"].includes(a.state) && <button className="btn sm" title="Split this tour across a second guide — each keeps their own job sheet" onClick={() => openSplit(a)}>Split</button>}

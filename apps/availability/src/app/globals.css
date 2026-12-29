@@ -905,7 +905,7 @@ a.dash-row:hover{background:var(--grey-bg)}
 
 /* ---- Leave on the operator board ---- */
 .cell.leave{background:#eceef1;background-image:repeating-linear-gradient(45deg,#eceef1,#eceef1 5px,#e2e5ea 5px,#e2e5ea 10px);cursor:not-allowed}
-.leave-badge{margin-left:8px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#fff;background:#9CA3AF;border-radius:999px;padding:2px 7px}
+.leave-badge{margin-left:8px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:#fff;background:#8D877B;border-radius:999px;padding:2px 7px}
 
 /* ---- Guide home "needs you" pay strip ---- */
 .needsyou{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--green-bg);
@@ -996,7 +996,7 @@ header.app{align-items:center;row-gap:10px}
 .avail-legend .al-free{background:#fff}
 .avail-legend .al-busy{background:#fde7e4;border-color:#f1b5ad;color:#b23b2e;font-weight:800}
 .avail-legend .al-booked{background:#e7eefb;border-color:#b9cdf3}
-.avail-legend .al-off{background:#eceef1;color:#6b7280;font-weight:800}
+.avail-legend .al-off{background:#ECE6D9;color:#62635B;font-weight:800}
 /* busy slot pills: a non-colour cue (strikethrough) so colour-blind guides can tell */
 .pill.busy{text-decoration:line-through;text-decoration-thickness:1.5px}
 
@@ -1581,7 +1581,7 @@ body:has(.op-layout) .wrap{max-width:1440px}
 /* Phones: every FolkOPS page fits 390px (owner rule 2026-10-16, scripts/e2e/responsive.mjs).
    html/body clip sideways overflow, so anything wider is CUT, not scrollable — a wide
    data table therefore scrolls inside its own box instead. */
-@media (max-width:640px){
+@media (max-width:1023px){
   .acct-table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch}
 }
 
@@ -1798,3 +1798,20 @@ header.app-guide .brand{display:none}
 a.btn{text-decoration:none}
 a.glink,.switchline button{color:var(--primary)}
 @media (max-width:480px){header.app-guide{gap:8px}header.app-guide .app-logo img{height:22px}}
+/* One look and one fit on every phone, 320 px up (scripts/e2e/responsive.mjs). */
+button,input,select,textarea{font-family:inherit}
+.btn.ico-btn,.nav .ico-btn{border-radius:999px}
+@media (max-width:480px){
+  .sched-card:has(.sched-acts){flex-wrap:wrap}
+  .sched-acts{width:100%}
+}
+@media (max-width:374px){
+  header.app{column-gap:6px}
+  header.app .app-logo img{height:18px}
+  header.app .btn.sm{padding-inline:9px}
+  header.app .chip{padding:0;gap:0}
+  header.app .chip .who,header.app .live{display:none}
+  header.app:not(.app-guide) .brand{flex-basis:100%}
+  .nav{gap:4px}
+  .nav .period{min-width:0;font-size:14px}
+}

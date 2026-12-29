@@ -208,12 +208,12 @@ export function InlineExtra({ bookingNo, row: given }: { bookingNo?: string | nu
   );
   if (c.reportSent) {
     return <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{chip}
-      {!chip && <label className="ups-row-closed" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 700, color: "#A1A1AA", whiteSpace: "nowrap" }}><input type="checkbox" disabled style={{ width: 16, height: 16, margin: 0 }} />ขายเพิ่ม · ส่งรายงานแล้ว</label>}
+      {!chip && <label className="ups-row-closed" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 700, color: "#8D877B", whiteSpace: "nowrap" }}><input type="checkbox" disabled style={{ width: 16, height: 16, margin: 0 }} />ขายเพิ่ม · ส่งรายงานแล้ว</label>}
     </span>;
   }
   if (!row || row.state !== "SELLABLE" || unit == null) return chip || null;
   const n = c.picks[row.bookingId] ?? 0, on = n > 0;
-  const step = { width: 44, height: 44, border: "1px solid #D4D4D8", borderRadius: 8, background: "#fff", fontSize: 18, fontWeight: 700, cursor: "pointer", color: "#18181B" } as const;
+  const step = { width: 44, height: 44, border: "1px solid #CFC8BA", borderRadius: 8, background: "#fff", fontSize: 18, fontWeight: 700, cursor: "pointer", color: "#272920" } as const;
   return (
     <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
       {chip}
@@ -226,7 +226,7 @@ export function InlineExtra({ bookingNo, row: given }: { bookingNo?: string | nu
           <button type="button" aria-label="One guest fewer" disabled={c.busy || n <= 1} onClick={() => c.setPick(row.bookingId, n - 1)} style={step}>−</button>
           <b aria-live="polite" style={{ minWidth: 18, textAlign: "center" }}>{n}</b>
           <button type="button" aria-label="One guest more" disabled={c.busy || n >= row.remaining} onClick={() => c.setPick(row.bookingId, n + 1)} style={step}>+</button>
-          <span style={{ color: "#71717A" }}>of {row.remaining}</span>
+          <span style={{ color: "#62635B" }}>of {row.remaining}</span>
         </span>
       )}
     </span>

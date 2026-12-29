@@ -44,7 +44,7 @@ type Detail = {
 const SWITCH_NAME: Record<ProductType, string> = {
   ROUTE_EXTENSION: "UPSELL_ROUTE_EXTENSION_ENABLED", NEW_TOUR: "UPSELL_FOOD_TOUR_ENABLED", JOIN_SOURCE_TOUR: "UPSELL_ONSITE_TOUR_ENABLED",
 };
-const C = { ink: "#18181B", soft: "#52525B", softer: "#5F5F67", brand: "#A7351E", line: "#E5E7EB", rule: "#F0F0F0", field: "#8A8A93", warn: "#6B4508" };
+const C = { ink: "#272920", soft: "#55564D", softer: "#62635B", brand: "#A7351E", line: "#E4DFD4", rule: "#F0F0F0", field: "#8A8A93", warn: "#6B4508" };
 const baht = (satang: number) => `฿${(satang / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
@@ -54,7 +54,7 @@ const TONE: Record<LiveStatus, { bg: string; fg: string; mark: string; text: str
   LIVE: { bg: "#EAF4EF", fg: "#0B6136", mark: "●", text: "Active · live" },
   SWITCH_OFF: { bg: "#FBF4E4", fg: C.warn, mark: "●", text: "Active · switch off" },
   NOT_ON_SALE_TODAY: { bg: "#FBF4E4", fg: C.warn, mark: "●", text: "Active · no version on sale today" },
-  INACTIVE: { bg: "#F4F4F5", fg: C.soft, mark: "○", text: "Inactive" },
+  INACTIVE: { bg: "#F7F1E5", fg: C.soft, mark: "○", text: "Inactive" },
 };
 function Status({ p }: { p: { status: LiveStatus } }) {
   const tone = TONE[p.status];
@@ -298,7 +298,7 @@ export function UpsellProductEdit({ code }: { code: string }) {
             Choose at least one eligible source tour{d.canEdit ? " and save" : ""} before {d.canEdit ? "you can activate" : "it can be activated"}. Until then no guide sees this product.
           </div>
         )}
-        {!d.canEdit && <div role="note" style={{ background: "#F4F4F5", borderRadius: 10, padding: "10px 14px", fontSize: 13.5, color: C.soft }}>Read only — an Admin changes these settings.</div>}
+        {!d.canEdit && <div role="note" style={{ background: "#F7F1E5", borderRadius: 10, padding: "10px 14px", fontSize: 13.5, color: C.soft }}>Read only — an Admin changes these settings.</div>}
         {d.locked && (
           <div role="note" style={{ background: "#FBF4E4", border: "1px solid #EADFC3", color: C.warn, borderRadius: 10, padding: "12px 14px", fontSize: 13.5 }}>
             v{d.latestVersion} has {d.latestSales} {d.latestSales === 1 ? "sale" : "sales"}, so it is locked. Saving creates <b>v{nextNo}</b>; those sales keep v{d.latestVersion}&rsquo;s rules.

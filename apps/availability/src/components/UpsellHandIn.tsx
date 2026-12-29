@@ -27,11 +27,11 @@ export type View = {
   history: { submissionNo: number; kind: string; expectedSatang: number; totalSatang: number; transferIds: string[]; slipIds: string[]; status: string; submittedAt: string; returnedReason: string | null; returnedAt: string | null; confirmedAt: string | null }[];
 };
 
-const C = { ink: "#18181B", soft: "#71717A", brand: "#A7351E", line: "#E5E7EB", warnBg: "#FBF4E4", warnLine: "#EADFC3", warnInk: "#5C3B06", okBg: "#EAF4EF", okLine: "#CBE5D6", okInk: "#0E5A33", badBg: "#FBEDEA", badLine: "#EFCFC7", badInk: "#8A2A1C" };
+const C = { ink: "#272920", soft: "#62635B", brand: "#A7351E", line: "#E4DFD4", warnBg: "#FBF4E4", warnLine: "#EADFC3", warnInk: "#5C3B06", okBg: "#EAF4EF", okLine: "#CBE5D6", okInk: "#0E5A33", badBg: "#FBEDEA", badLine: "#EFCFC7", badInk: "#8A2A1C" };
 const baht = (s: number) => `฿${(s / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const sent = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const btn = (primary: boolean) => ({ minHeight: 48, width: "100%", borderRadius: 10, border: `1px solid ${C.brand}`, background: primary ? C.brand : "#fff", color: primary ? "#fff" : C.brand, font: "inherit", fontSize: 15, fontWeight: 700, cursor: "pointer" }) as const;
-const field = { boxSizing: "border-box", width: "100%", minHeight: 44, border: "1px solid #A1A1AA", borderRadius: 8, padding: "8px 10px", font: "inherit", fontSize: 15, background: "#fff", color: C.ink } as const;
+const field = { boxSizing: "border-box", width: "100%", minHeight: 44, border: "1px solid #8D877B", borderRadius: 8, padding: "8px 10px", font: "inherit", fontSize: 15, background: "#fff", color: C.ink } as const;
 const label = { fontWeight: 700, fontSize: 14 } as const;
 
 async function call(url: string, init?: RequestInit) {
@@ -43,7 +43,7 @@ async function call(url: string, init?: RequestInit) {
 
 const TONE: Record<HandInTone, { bg: string; line: string; ink: string }> = {
   wait: { bg: C.warnBg, line: C.warnLine, ink: C.warnInk }, check: { bg: C.warnBg, line: C.warnLine, ink: C.warnInk },
-  bad: { bg: C.badBg, line: C.badLine, ink: C.badInk }, ok: { bg: C.okBg, line: C.okLine, ink: C.okInk }, off: { bg: "#F4F4F5", line: C.line, ink: C.soft },
+  bad: { bg: C.badBg, line: C.badLine, ink: C.badInk }, ok: { bg: C.okBg, line: C.okLine, ink: C.okInk }, off: { bg: "#F7F1E5", line: C.line, ink: C.soft },
 };
 const LEGACY_CLASS: Record<string, string> = { SUBMITTED: "ups-sent", CONFIRMED: "ups-confirmed", RETURNED: "ups-returned" };
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Asia/Bangkok", day: "numeric", month: "short" });
@@ -111,7 +111,7 @@ export default function UpsellHandIn({ jobSheetId }: { jobSheetId: string }) {
 
   const slipRow = (x: Slip) => {
     const out = x.status === "REMOVED", ok = x.confirmed;
-    const tone = out ? { background: "#F4F4F5", border: `1px solid ${C.line}`, color: C.soft } : ok ? { background: C.okBg, border: `1px solid ${C.okLine}`, color: C.okInk } : { background: "#fff", border: `1px solid ${C.line}`, color: C.ink };
+    const tone = out ? { background: "#F7F1E5", border: `1px solid ${C.line}`, color: C.soft } : ok ? { background: C.okBg, border: `1px solid ${C.okLine}`, color: C.okInk } : { background: "#fff", border: `1px solid ${C.line}`, color: C.ink };
     return (
       <li key={x.id} className="ups-slip" style={{ ...tone, borderRadius: 10, padding: "10px 12px", fontSize: 13.5, lineHeight: 1.5, overflowWrap: "anywhere" }}>
         <b>{ok ? "✓ " : ""}Slip {x.seq}</b> · uploaded {sent(x.uploadedAt)}{x.url ? <> · <a href={x.url} target="_blank" rel="noreferrer">view</a></> : null}
@@ -134,7 +134,7 @@ export default function UpsellHandIn({ jobSheetId }: { jobSheetId: string }) {
     );
   };
   const transferRow = (t: Transfer) => (
-    <li key={t.id} className="ups-transfer" style={{ background: t.status === "CONFIRMED" ? C.okBg : "#F4F4F5", border: `1px solid ${C.line}`, borderRadius: 10, padding: "10px 12px", fontSize: 13.5, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+    <li key={t.id} className="ups-transfer" style={{ background: t.status === "CONFIRMED" ? C.okBg : "#F7F1E5", border: `1px solid ${C.line}`, borderRadius: 10, padding: "10px 12px", fontSize: 13.5, lineHeight: 1.5, overflowWrap: "anywhere" }}>
       <b>{t.status === "CONFIRMED" ? "✓ " : ""}Transfer {t.seq}</b> · {baht(t.amountSatang)} · {sent(t.transferredAt)} · ref {t.bankRef} · to {t.toAccount}{t.status === "WITHDRAWN" ? ` · taken out: “${t.withdrawnReason}”` : ""}
     </li>
   );

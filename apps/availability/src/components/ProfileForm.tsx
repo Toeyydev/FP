@@ -178,7 +178,7 @@ export default function ProfileForm({ targetUserId, isGuideOwn = false }: { targ
               <label>{t(labelKey as Parameters<typeof t>[0])}{REQUIRED.has(k) ? <span style={{ color: "#c0392b" }}> *</span> : ""}</label>
               <input id={`fld-${k}`} required={REQUIRED.has(k)} value={form[k] ?? ""} readOnly={locked}
                 {...(k === "calendarEmail" ? { type: "email", placeholder: p.email ? `${t("calendarEmailBlank")} ${p.email}` : undefined } : {})}
-                style={missing.has(k) ? { borderColor: "#c0392b", background: "#fff6f5" } : locked ? { background: "#f3f4f6", color: "#555" } : undefined}
+                style={missing.has(k) ? { borderColor: "#c0392b", background: "#fff6f5" } : locked ? { background: "#F7F1E5", color: "#555" } : undefined}
                 onChange={(e) => { setForm({ ...form, [k]: e.target.value }); if (missing.has(k)) setMissing((prev) => { const n = new Set(prev); n.delete(k); return n; }); }} />
               {locked && <div className="fieldhelp">{t("fullNameLocked")}</div>}
             </div>
@@ -242,7 +242,7 @@ export default function ProfileForm({ targetUserId, isGuideOwn = false }: { targ
               <div className="note">
                 {t("lineConnectHint")}
                 {lineCode.addUrl && <a className="btn" style={{ display: "inline-block", margin: "10px 0 4px" }} href={lineCode.addUrl} target="_blank" rel="noreferrer">➕ Add Folkpaths on LINE</a>}
-                <div style={{ marginTop: 8, fontSize: 22, fontWeight: 800, letterSpacing: ".18em", fontFamily: '"Bricolage Grotesque"', color: "var(--ink)", background: "var(--grey-bg)", borderRadius: 10, padding: "8px 12px", textAlign: "center", userSelect: "all" }}>{lineCode.code}</div>
+                <div style={{ marginTop: 8, fontSize: 22, fontWeight: 800, letterSpacing: ".18em", color: "var(--ink)", background: "var(--grey-bg)", borderRadius: 10, padding: "8px 12px", textAlign: "center", userSelect: "all" }}>{lineCode.code}</div>
                 <div style={{ fontSize: 12, color: "var(--ink-soft)", marginTop: 8 }}>↳ Open the Folkpaths LINE chat and <b>send this code</b> — it connects automatically. (Don't type it here.)</div>
               </div>
             ) : (

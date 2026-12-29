@@ -68,7 +68,7 @@ type Detail = {
 const ORDER: Status[] = ["NEEDS_REVIEW", "READY_TO_ISSUE", "IN_PROGRESS", "NOT_REQUIRED", "LINKED"];
 const TONE: Record<Status, { bg: string; fg: string; line: string }> = {
   LINKED: { bg: "var(--green-bg)", fg: "var(--green)", line: "var(--green-line)" },
-  NOT_REQUIRED: { bg: "var(--grey-bg)", fg: "#52525b", line: "var(--line-strong)" },
+  NOT_REQUIRED: { bg: "var(--grey-bg)", fg: "#55564D", line: "var(--line-strong)" },
   READY_TO_ISSUE: { bg: "#EEF2FF", fg: "#3730A3", line: "#C7D2FE" },
   IN_PROGRESS: { bg: "var(--assign-bg)", fg: "var(--assign)", line: "var(--assign-line)" },
   NEEDS_REVIEW: { bg: "var(--danger-bg)", fg: "var(--danger)", line: "var(--danger-line)" },
