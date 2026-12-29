@@ -137,12 +137,12 @@ describe("guideTourDetails", () => {
       date: "2026-09-11", slotIdx: 0, time: "08:30", pax: 8, note: "Meet 15 min early", checkinState: "ARRIVE",
       tour: { id: "T-001", name: "Grand Palace", time: "08:30", meetingPoint: "MRT Sanam Chai Exit 1", itinerary: "Palace → Wat Pho", included: "Tickets", bring: "Water", meetingLat: 13.74, meetingLng: null, meetingRadiusM: null },
       // `id` is sent so the app can report this booking's no-shows precisely.
-      bookings: [{ id: "bk_1", customerName: "Emily Carter", confirmationCode: "FP-1", externalRef: "GYG1", pax: 2, source: "gyg", noShowPax: 1, phone: "+39333111222", tickets: "" }],
+      bookings: [{ id: "bk_1", customerName: "Emily Carter", confirmationCode: "FP-1", externalRef: "GYG1", pax: 2, source: "gyg", noShowPax: 1, arrivedAt: null, phone: "+39333111222", tickets: "" }],
     });
     // assignedGuideId is read to work out a split guide's share, and never sent.
     const select = prismaMock.booking.findMany.mock.calls[0][0].select;
     // phone is now selected and sent; the OTA relay email still is not, and never should be.
-    expect(Object.keys(select).sort()).toEqual(["assignedGuideId", "confirmationCode", "customerName", "externalRef", "id", "isPrivate", "noShowPax", "pax", "phone", "rateTitle", "source", "status"]);
+    expect(Object.keys(select).sort()).toEqual(["arrivedAt", "assignedGuideId", "confirmationCode", "customerName", "externalRef", "id", "isPrivate", "noShowPax", "pax", "phone", "rateTitle", "source", "status"]);
     expect(Object.keys(select)).not.toContain("email");
     expect(prismaMock.checkin.findFirst.mock.calls[0][0]).toEqual({ where: { guideId: "G-001", date: "2026-09-11", slotIdx: 0 }, orderBy: { at: "desc" }, select: { type: true } });
   });
