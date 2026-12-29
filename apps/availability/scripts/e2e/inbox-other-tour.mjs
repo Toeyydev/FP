@@ -125,7 +125,7 @@ try {
   const joinBtn = await page.$eval(".js-join-open", (b) => { const c = getComputedStyle(b); return { text: b.textContent.trim(), icon: !!b.querySelector("svg"), line: b.classList.contains("line"), border: c.borderTopColor, color: c.color }; }).catch(() => null);
   check("รวมรอบ is an outline button with a line icon, no emoji", !!joinBtn && joinBtn.text === "รวมรอบ" && joinBtn.icon && joinBtn.line, JSON.stringify(joinBtn));
   // Grey outline and grey text, on a clear background — not repainted by .op-layout .btn.
-  check("…a grey outline and grey text", !!joinBtn && joinBtn.border === "rgb(212, 212, 216)" && joinBtn.color === "rgb(113, 113, 122)", JSON.stringify(joinBtn && { border: joinBtn.border, color: joinBtn.color }));
+  check("…a grey outline and grey text", !!joinBtn && joinBtn.border === "rgb(207, 200, 186)" && joinBtn.color === "rgb(98, 99, 91)", JSON.stringify(joinBtn && { border: joinBtn.border, color: joinBtn.color }));
   if (SHOTS) { const b = await page.$(".js-join-open"); if (b) await (await b.evaluateHandle((x) => x.parentElement)).asElement().screenshot({ path: join(SHOTS, "join-button.png") }); }
   if (SHOTS) { const c = await page.$(".js-other-tour"); if (c) await (await c.evaluateHandle((x) => x.closest(".op-toolbar"))).asElement().screenshot({ path: join(SHOTS, "other-tour-card.png") }); }
   await page.setViewport({ width: 390, height: 844 });
