@@ -10,7 +10,7 @@ type View =
   | { state: "OPEN"; tourName: string; date: string; time: string | null; unitPriceSatang: number; seatsLeft: number; maxGuests: number; productName: string }
   | { state: "CLOSED"; message: string };
 
-export const G = { ink: "#18181B", soft: "#52525B", brand: "#0E3B2E", line: "#D4D4D8", warnBg: "#FBF4E4", warnLine: "#EADFC3", warnInk: "#5C3B06", okBg: "#EAF4EF", okLine: "#CBE5D6", okInk: "#0E5A33", badBg: "#FBEDEA", badLine: "#EFCFC7", badInk: "#8A2A1C" };
+export const G = { ink: "#272920", soft: "#55564D", brand: "#A7351E", line: "#CFC8BA", warnBg: "#FBF4E4", warnLine: "#EADFC3", warnInk: "#5C3B06", okBg: "#EAF4EF", okLine: "#CBE5D6", okInk: "#0E5A33", badBg: "#FBEDEA", badLine: "#EFCFC7", badInk: "#8A2A1C" };
 export const baht = (s: number) => `฿${(s / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 export const dateLabel = (d: string) => new Date(`${d}T12:00:00+07:00`).toLocaleDateString("en-GB", { timeZone: "Asia/Bangkok", weekday: "short", day: "numeric", month: "short" });
 const newKey = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`);
@@ -91,7 +91,7 @@ export default function GuestWalkIn({ token }: { token: string }) {
           <label htmlFor="g-contact" style={label}>Phone or email <small style={{ fontWeight: 500, color: G.soft }}>optional · only if you want the office to reach you</small></label>
           <input id="g-contact" value={contact} maxLength={120} autoComplete="tel" onChange={(e) => setContact(e.target.value)} style={input} />
         </div>
-        <div style={{ ...box("#F4F4F5", "#E4E4E7", G.ink), display: "flex", justifyContent: "space-between", fontSize: 18, fontWeight: 800 }}><span>Pay your guide in cash</span><span className="js-guest-total">{baht(total)}</span></div>
+        <div style={{ ...box("#F7F1E5", "#E4E4E7", G.ink), display: "flex", justifyContent: "space-between", fontSize: 18, fontWeight: 800 }}><span>Pay your guide in cash</span><span className="js-guest-total">{baht(total)}</span></div>
         <p style={{ ...box(G.warnBg, G.warnLine, G.warnInk), margin: 0 }} className="js-guest-rule"><b>Registration only — your seat is confirmed after your guide receives the cash.</b> Show the next screen to your guide and pay {baht(total)} in cash.<br /><small>ลงทะเบียนเท่านั้น ที่นั่งยืนยันเมื่อไกด์ได้รับเงินสดแล้ว</small></p>
         <button type="button" className="js-guest-register" onClick={() => void submit()} disabled={busy} style={primary}>{busy ? "Registering…" : "Register"}</button>
       </>}

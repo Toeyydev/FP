@@ -18,7 +18,7 @@ import { EXTRA, InlineExtra, baht, readPending, useUpsellJob, type Product, type
 // What the guest is shown is a payment confirmation only — "ยืนยันการชำระเงินเท่านั้น" (owner,
 // 20 Nov 2026): the official receipt lives in PEAK.
 
-const C = { ink: "#18181B", soft: "#71717A", brand: "#0E3B2E", line: "#E5E7EB", warnBg: "#FBF4E4", warnLine: "#EADFC3", warnInk: "#5C3B06", okBg: "#EAF4EF", okLine: "#CBE5D6", okInk: "#0E5A33", badBg: "#FBEDEA", badLine: "#EFCFC7", badInk: "#8A2A1C" };
+const C = { ink: "#272920", soft: "#62635B", brand: "#A7351E", line: "#E4DFD4", warnBg: "#FBF4E4", warnLine: "#EADFC3", warnInk: "#5C3B06", okBg: "#EAF4EF", okLine: "#CBE5D6", okInk: "#0E5A33", badBg: "#FBEDEA", badLine: "#EFCFC7", badInk: "#8A2A1C" };
 const at = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", " ·");
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" });
 /** The sale's PEAK sync status, short, for the guide's own list (never shown to the guest). */
@@ -31,7 +31,7 @@ const btn = (primary: boolean) => ({
   minHeight: 48, width: "100%", borderRadius: 10, border: `1px solid ${C.brand}`, background: primary ? C.brand : "#fff",
   color: primary ? "#fff" : C.brand, font: "inherit", fontSize: 15, fontWeight: 700, cursor: "pointer",
 }) as const;
-const plain = { minHeight: 44, width: "100%", borderRadius: 10, border: "1px solid #D4D4D8", background: "#fff", color: C.ink, font: "inherit", fontSize: 14, fontWeight: 600, cursor: "pointer" } as const;
+const plain = { minHeight: 44, width: "100%", borderRadius: 10, border: "1px solid #CFC8BA", background: "#fff", color: C.ink, font: "inherit", fontSize: 14, fontWeight: 600, cursor: "pointer" } as const;
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
 /**
@@ -215,14 +215,14 @@ function WalkInSell() {
   const max = p.guestsLeft;
   const total = p.pricingBasis === "PER_GROUP" ? p.unitPriceSatang : p.unitPriceSatang * guests;
   const set = (v: Partial<typeof view>) => c.setView({ ...view, ...v });
-  const stepBtn = { width: 48, height: 48, border: "1px solid #D4D4D8", borderRadius: 10, background: "#fff", fontSize: 22, fontWeight: 700, cursor: "pointer", color: C.ink } as const;
+  const stepBtn = { width: 48, height: 48, border: "1px solid #CFC8BA", borderRadius: 10, background: "#fff", fontSize: 22, fontWeight: 700, cursor: "pointer", color: C.ink } as const;
   return <>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
       <div>
         <h3 id="ups-h" style={{ margin: 0, fontSize: 15 }}>Walk-in seat — joins this tour</h3>
         <div style={{ fontSize: 13, color: C.soft, marginTop: 2 }}>{p.name} · a new guest joins the whole tour you are giving now{c.x.jobRef ? ` · ${c.x.jobRef}` : ""}</div>
       </div>
-      <button type="button" aria-label="Close" onClick={() => c.setView({ kind: "block" })} style={{ width: 44, height: 44, flex: "none", border: "1px solid #D4D4D8", borderRadius: 10, background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <button type="button" aria-label="Close" onClick={() => c.setView({ kind: "block" })} style={{ width: 44, height: 44, flex: "none", border: "1px solid #CFC8BA", borderRadius: 10, background: "#fff", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={C.ink} strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
@@ -232,17 +232,17 @@ function WalkInSell() {
         <label htmlFor="ups-guests" style={{ fontWeight: 700, fontSize: 14 }}>New guests <small style={{ fontWeight: 500, color: C.soft }}>แขกใหม่</small></label>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <button type="button" aria-label="One guest fewer" disabled={guests <= 1} onClick={() => set({ guests: guests - 1, error: undefined })} style={stepBtn}>−</button>
-          <input id="ups-guests" type="number" readOnly value={guests} style={{ width: 72, height: 48, boxSizing: "border-box", textAlign: "center", border: "1px solid #D4D4D8", borderRadius: 10, font: "inherit", fontSize: 20, fontWeight: 800, background: "#F7F7F5", color: C.ink }} />
+          <input id="ups-guests" type="number" readOnly value={guests} style={{ width: 72, height: 48, boxSizing: "border-box", textAlign: "center", border: "1px solid #CFC8BA", borderRadius: 10, font: "inherit", fontSize: 20, fontWeight: 800, background: "#FFFDF8", color: C.ink }} />
           <button type="button" aria-label="One guest more" disabled={guests >= max} onClick={() => set({ guests: guests + 1, error: undefined })} style={stepBtn}>+</button>
         </div>
         <div className="ups-seats" style={{ fontSize: 12.5, color: C.soft }}>Seats left on this job: {max} of {p.seatsPerGuide} ({p.jobPax} guests now) · ที่นั่งว่าง {max}</div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <label htmlFor="ups-lead" style={{ fontWeight: 700, fontSize: 14 }}>Lead guest’s name <small style={{ fontWeight: 500, color: C.soft }}>optional · ไม่บังคับ</small></label>
-        <input id="ups-lead" value={lead} maxLength={120} autoComplete="off" onChange={(e) => set({ lead: e.target.value })} placeholder="Leave empty if the guest prefers" style={{ minHeight: 48, border: "1px solid #D4D4D8", borderRadius: 10, padding: "0 12px", font: "inherit", fontSize: 15 }} />
+        <input id="ups-lead" value={lead} maxLength={120} autoComplete="off" onChange={(e) => set({ lead: e.target.value })} placeholder="Leave empty if the guest prefers" style={{ minHeight: 48, border: "1px solid #CFC8BA", borderRadius: 10, padding: "0 12px", font: "inherit", fontSize: 15 }} />
         <div style={{ fontSize: 12.5, color: C.soft }}>Shown on the guest list. Empty: “Walk-in · Sale Ref”.</div>
       </div>
-      <div style={{ background: "#F4F4F5", borderRadius: 10, padding: 12, fontVariantNumeric: "tabular-nums" }}>
+      <div style={{ background: "#F7F1E5", borderRadius: 10, padding: 12, fontVariantNumeric: "tabular-nums" }}>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 17, fontWeight: 800 }}><span>Collect from the guest</span><span className="ups-total">{baht(total)}</span></div>
       </div>
       <p style={{ margin: 0, fontSize: 13 }}>They are added to this job’s guest list. Nothing is added to the price. The cash belongs to Folkpaths.</p>
@@ -295,7 +295,7 @@ function SaleEdit({ saleNo }: { saleNo: string }) {
               <span>{text ?? "…"}</span>
             </label>
             <label htmlFor={`ups-rev-${saleNo}`} style={{ fontWeight: 700, fontSize: 13.5 }}>What happened?</label>
-            <input id={`ups-rev-${saleNo}`} value={reason} onChange={(e) => setReason(e.target.value)} style={{ minHeight: 44, border: "1px solid #A1A1AA", borderRadius: 8, padding: "8px 10px", font: "inherit" }} placeholder="e.g. ticked the wrong guest" />
+            <input id={`ups-rev-${saleNo}`} value={reason} onChange={(e) => setReason(e.target.value)} style={{ minHeight: 44, border: "1px solid #8D877B", borderRadius: 8, padding: "8px 10px", font: "inherit" }} placeholder="e.g. ticked the wrong guest" />
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" onClick={close} style={plain}>Cancel</button>
               <button type="button" className="ups-reversal-send" disabled={busy || !agree || reason.trim().length < 5} onClick={() => void submit()} style={{ ...plain, background: C.badInk, color: "#fff", borderColor: C.badInk }}>Send to Admin</button>

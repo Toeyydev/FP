@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from "react";
 type Card = { open: true; url: string; svg: string; expiresAt: string; unitPriceSatang: number; seatsLeft: number; productName: string } | { open: false; reason: string; message: string };
 type Reg = { id: string; reference: string; guests: number; totalSatang: number; unitPriceSatang: number; leadName: string | null; contact: string | null; createdAt: string; validUntil: string; state: "WAITING" | "PAID" | "REFUNDED" | "CANCELLED" | "ENDED"; endedBecause: string | null; saleNo: string | null };
 
-const C = { ink: "#18181B", soft: "#52525B", brand: "#0E3B2E", line: "#E5E7EB", warnBg: "#FBF4E4", warnLine: "#EADFC3", warnInk: "#5C3B06", okBg: "#EAF4EF", okLine: "#CBE5D6", okInk: "#0E5A33", badBg: "#FBEDEA", badLine: "#EFCFC7", badInk: "#8A2A1C" };
+const C = { ink: "#272920", soft: "#55564D", brand: "#A7351E", line: "#E4DFD4", warnBg: "#FBF4E4", warnLine: "#EADFC3", warnInk: "#5C3B06", okBg: "#EAF4EF", okLine: "#CBE5D6", okInk: "#0E5A33", badBg: "#FBEDEA", badLine: "#EFCFC7", badInk: "#8A2A1C" };
 const baht = (s: number) => `฿${(s / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" });
 const btn = (primary: boolean) => ({ minHeight: 44, width: "100%", borderRadius: 10, border: `1px solid ${C.brand}`, background: primary ? C.brand : "#fff", color: primary ? "#fff" : C.brand, font: "inherit", fontSize: 15, fontWeight: 700, cursor: "pointer" }) as const;

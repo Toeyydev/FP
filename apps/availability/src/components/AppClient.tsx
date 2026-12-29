@@ -1310,6 +1310,8 @@ export default function AppClient({
   return (
     <div className="wrap">
       <header className={role === "guide" ? "app app-guide" : "app"}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {role === "guide" && <span className="app-logo"><img src="/folkpaths-logo.svg" alt="Folkpaths" width={138} height={26} /></span>}
         <div className="brand"><div className="kicker">{t("kicker")}</div><h1>{t("appTitle")}</h1></div>
         <div className="spacer" />
         <div className="live"><span className="dot" /><span>{changed ? `${t("updated")} ${clock}` : `${t("live")} · ${clock}`}</span></div>

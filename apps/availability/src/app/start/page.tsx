@@ -69,6 +69,8 @@ export default function StartPage() {
       <AuthHeader />
       <InAppNotice />
       <InstallPrompt />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <div className="login-logo"><img src="/folkpaths-logo-stacked.svg" alt="Folkpaths" width={150} height={106} /></div>
       <section id="authView" className="panel">
         <div className="auth-card">
           {(
@@ -128,7 +130,6 @@ export default function StartPage() {
           )}
         </div>
       </section>
-      <div className="login-logo">FolkOPS</div>
 
       {sent && (
         <div className="scrim show">

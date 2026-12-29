@@ -101,7 +101,8 @@ export function OperatorNav({ active, children }: { active?: string; children?: 
     <div className="op-side">
       <nav className="op-nav" aria-label="Sections">
         <a href="/" className="op-brand" title="Home">
-          <b>FolkOPS</b>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/folkpaths-logo.svg" alt="Folkpaths" width={132} height={25} />
           <span>Operations</span>
         </a>
         {GROUPS.map((g, gi) => (

@@ -18,7 +18,7 @@ export const viewport: Viewport = {
   // "cover" makes iOS expose the safe-area insets (env(safe-area-inset-*)) so the
   // bottom nav / sheets clear the iPhone notch + home indicator in standalone PWA.
   viewportFit: "cover",
-  themeColor: "#7e3a2c",
+  themeColor: "#a7351e",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
@@ -29,7 +29,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&family=Lora:wght@500;600&family=DM+Sans:wght@400;600;700&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;500;600;700;800&family=Lora:wght@500;600;700&family=DM+Sans:wght@400;600;700&display=swap"
           rel="stylesheet"
         />
       </head>

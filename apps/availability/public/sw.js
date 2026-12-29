@@ -2,7 +2,7 @@
 // ORIGINAL request to fetch() so redirects (e.g. auth → /start) work natively;
 // a previous version re-fetched the URL string with redirect:follow, which made
 // Chrome reject the redirected response and break every page load.
-const CACHE = "folkpath-v7";
+const CACHE = "folkpath-v8";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (event) => {

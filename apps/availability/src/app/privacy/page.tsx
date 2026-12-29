@@ -15,9 +15,9 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <main style={{ maxWidth: 760, margin: "0 auto", padding: "40px 24px 72px", color: "#17251F", fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif", lineHeight: 1.6 }}>
+    <main style={{ maxWidth: 760, margin: "0 auto", padding: "40px 24px 72px", color: "var(--ink)", lineHeight: 1.6 }}>
       <header style={{ marginBottom: 36 }}>
-        <p style={{ margin: 0, fontSize: 13, fontWeight: 700, letterSpacing: 1, color: "#B45309", textTransform: "uppercase" }}>Folkpaths</p>
+        <p style={{ margin: 0, fontSize: 13, fontWeight: 700, letterSpacing: 1, color: "var(--primary)", textTransform: "uppercase" }}>Folkpaths</p>
         <h1 style={{ margin: "8px 0 4px", fontSize: 32, lineHeight: 1.25 }}>ประกาศความเป็นส่วนตัว · Privacy Notice</h1>
         <p style={{ margin: 0, color: "#68756E", fontSize: 15 }}>สำหรับผู้สมัครมัคคุเทศก์ FolkOPS · For FolkOPS guide applicants</p>
         <p style={{ margin: "6px 0 0", color: "#849089", fontSize: 13 }}>เวอร์ชันประกาศ / Notice version: {NOTICE_VERSION}</p>

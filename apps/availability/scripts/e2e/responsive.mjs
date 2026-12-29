@@ -1,4 +1,5 @@
-// Every FolkOPS page at phone width (390 px): nothing makes the PAGE scroll sideways. Wide
+// Every FolkOPS page at every phone width (320, 360, 390, 430 px) and a tablet (768 px):
+// nothing makes the PAGE scroll sideways, and every page uses the one house style. Wide
 // data tables may scroll inside their own box; the page itself must fit. Owner rule
 // 2026-10-16: "ทุกอย่างจะต้อง responsive". In a real browser against a real server and DB.
 //
@@ -106,8 +107,12 @@ await seed();
 const server = await startServer();
 const browser = await puppeteer.launch({ executablePath: browserPath(), headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
 const sheet = (d) => `/job-sheet?guideId=${G}&date=${d}&slotIdx=0`;
-const OPS = ["/dashboard", "/bookings", "/board", "/jobs", "/job-order", "/process", "/guides", "/tours", "/blocked-slots", "/calendar-sync", "/payments", "/payments?view=advances", "/payment-batches", "/payment-slips", "/expense-review", "/peak-sync", "/accounting-logs", "/reports", "/tour-log", "/admin", "/admin/create-job-sheets", "/meeting-points", "/product-map", "/tour-details", sheet(TODAY), sheet(PAST)];
-const GUIDE = ["/", "/?view=week", "/profile", "/pay", sheet(TODAY), sheet(PAST)];
+const OPS = ["/dashboard", "/bookings", "/board", "/jobs", "/job-order", "/process", "/guides", "/tours", "/blocked-slots", "/calendar-sync", "/payments", "/payments?view=advances", "/payment-batches", "/payment-slips", "/expense-review", "/peak-sync", "/accounting-logs", "/reports", "/tour-log", "/admin", "/admin/create-job-sheets", "/meeting-points", "/product-map", "/tour-details", "/today", "/bank-transfers", "/upsell-cash", "/admin/certificates", "/admin/historical-evidence", "/admin/organize-drive", "/admin/restore-bookings", "/admin/signature", "/admin/upsell-products", sheet(TODAY), sheet(PAST)];
+const GUIDE = ["/", "/?view=week", "/profile", "/pay", "/scan", sheet(TODAY), sheet(PAST)];
+const PUBLIC = ["/start", "/forgot", "/privacy", "/request"];
+// Smallest phone still sold (iPhone SE 1st gen / small Android), common Android, iPhone, the
+// largest phones, and a tablet held upright.
+const WIDTHS = [320, 360, 390, 430, 768];
 const ONLY = (process.env.RESPONSIVE_ONLY ?? "").split(",").filter(Boolean);
 // html/body clip sideways overflow (globals.css), so a page that is too wide does not
 // scroll — it is CUT. What counts is any element reaching past the screen's right edge
@@ -130,20 +135,52 @@ const measure = (page) => page.evaluate(() => {
   }
   return { over: worst, culprits: out.slice(0, 12) };
 });
+// One look everywhere: body text in DM Sans, headings in Lora, buttons as pills, and
+// nothing a finger cannot read (under 10 px).
+const style = (page) => page.evaluate(() => {
+  const out = new Set();
+  const seen = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
+  const name = (el) => `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/)[0] : ""}`;
+  if (!/^"?DM Sans/.test(getComputedStyle(document.body).fontFamily)) out.add(`body font ${getComputedStyle(document.body).fontFamily.slice(0, 30)}`);
+  for (const el of document.querySelectorAll("h1")) if (seen(el) && !/^"?Lora/.test(getComputedStyle(el).fontFamily)) out.add(`${name(el)} heading not Lora`);
+  for (const el of document.querySelectorAll(".btn")) if (seen(el) && parseFloat(getComputedStyle(el).borderTopLeftRadius) < 14) out.add(`${name(el)} button not a pill`);
+  for (const el of document.querySelectorAll("body *")) {
+    if (!seen(el) || !/mono/i.test(getComputedStyle(el).fontFamily) === false) continue;
+    const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    if (!own) continue;
+    const s = getComputedStyle(el);
+    if (parseFloat(s.fontSize) < 10) out.add(`${name(el)} text ${s.fontSize}`);
+    if (!/DM Sans|Lora/.test(s.fontFamily)) out.add(`${name(el)} font ${s.fontFamily.slice(0, 24)}`);
+  }
+  return [...out].slice(0, 10);
+});
 try {
-  for (const [who, email, pages] of [["admin", "admin-rs@example.test", OPS], ["guide", "g951@example.test", GUIDE]]) {
+  for (const [who, email, pages] of [["admin", "admin-rs@example.test", OPS], ["guide", "g951@example.test", GUIDE], ["visitor", "", PUBLIC]]) {
     const page = await browser.newPage();
-    await page.setViewport({ width: 390, height: 844 });
-    await page.setCookie(await sessionCookie(email));
+    await page.setViewport({ width: WIDTHS[0], height: 800 });
+    if (email) await page.setCookie(await sessionCookie(email));
     for (const path of pages) {
       if (ONLY.length && !ONLY.some((o) => path.startsWith(o))) continue;
       try {
+        await page.setViewport({ width: WIDTHS[0], height: 800 });
         await page.goto(`${BASE}${path}`, { waitUntil: "networkidle0", timeout: 30000 });
-        await new Promise((r) => setTimeout(r, 600));
-        const m = await measure(page);
-        check(`${who} ${path} fits a phone`, m.over <= 1, m.over > 1 ? `${m.over}px cut off · ${m.culprits.join(" ")}` : "");
-        if (process.env.RESPONSIVE_DEEP && m.over > 1) console.log((await page.evaluate(readFileSync(process.env.RESPONSIVE_DEEP, "utf8"))).join("\n"));
-        if (SHOTS && (m.over > 1 || process.env.RESPONSIVE_SHOT_ALL)) await page.screenshot({ path: join(SHOTS, `responsive-${who}${path.replace(/[^a-z0-9]+/gi, "-")}.png`), fullPage: !!process.env.RESPONSIVE_SHOT_ALL });
+        const bad = [];
+        for (const w of WIDTHS) {
+          await page.setViewport({ width: w, height: 800 });
+          await new Promise((r) => setTimeout(r, w === WIDTHS[0] ? 600 : 250));
+          const m = await measure(page);
+          if (m.over > 1) bad.push(`${w}px: ${m.over}px cut off · ${m.culprits.join(" ")}`);
+          if (SHOTS && (m.over > 1 || process.env.RESPONSIVE_SHOT_ALL)) await page.screenshot({ path: join(SHOTS, `responsive-${who}${path.replace(/[^a-z0-9]+/gi, "-")}-${w}.png`), fullPage: !!process.env.RESPONSIVE_SHOT_ALL });
+          if (process.env.RESPONSIVE_DEEP && m.over > 1) console.log((await page.evaluate(readFileSync(process.env.RESPONSIVE_DEEP, "utf8"))).join("\n"));
+        }
+        check(`${who} ${path} fits every phone (${WIDTHS.join(", ")} px)`, bad.length === 0, bad.join(" | "));
+        // The top bar is one row on the smallest phone — nothing drops to a second line.
+        await page.setViewport({ width: WIDTHS[0], height: 800 });
+        await new Promise((r) => setTimeout(r, 200));
+        const tops = await page.evaluate(() => { const h = document.querySelector("header.app"); if (!h) return []; const ys = [...h.children].filter((c) => c.getBoundingClientRect().width > 0 && !c.classList.contains("brand") && !c.classList.contains("spacer")).map((c) => { const r = c.getBoundingClientRect(); return Math.round(r.top + r.height / 2); }); return [Math.min(...ys), Math.max(...ys)]; });
+        check(`${who} ${path} top bar is one row at ${WIDTHS[0]} px`, tops.length === 0 || tops[1] - tops[0] <= 12, tops.join("–"));
+        const st = await style(page);
+        check(`${who} ${path} is in the house style`, st.length === 0, st.join(" · "));
       } catch (e) { check(`${who} ${path} loads`, false, String(e).slice(0, 200)); }
     }
     await page.close();
