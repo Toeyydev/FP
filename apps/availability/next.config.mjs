@@ -60,7 +60,8 @@ const nextConfig = {
           },
           {
             key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(self), payment=()",
+            // The camera is for this site only: a guide scans a guest's ticket (/scan).
+            value: "camera=(self), microphone=(), geolocation=(self), payment=()",
           },
           {
             key: "Content-Security-Policy",

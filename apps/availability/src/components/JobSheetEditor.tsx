@@ -1214,6 +1214,8 @@ export default function JobSheetEditor() {
               <div>
                 <h3>Your customers ({sheet.bookings.length}){noShowTotal > 0 ? <span style={{ color: "var(--danger)", fontWeight: 700 }}> · {noShowTotal} no-show</span> : null}<span className="js-arrived-count" style={{ color: "#2e7d4f", fontWeight: 700 }}> · มาแล้ว {arrivedPax}/{bookedTotal}</span></h3>
                 <GuestCounts rows={sheet.bookings} sync={bookingSync} />
+                {/* Today, a guest's barcode answers "is this one mine?" faster than the list (/scan). */}
+                {role === "GUIDE" && sheet.date === todayBKKstr && <a className="btn sm js-scan-open" href="/scan" style={{ display: "inline-block", margin: "2px 0 8px", textDecoration: "none" }}>สแกนตั๋วลูกค้า</a>}
                 {ro && !canMarkNoShow && <div style={{ fontSize: 11.5, color: "var(--ink-soft)", margin: "2px 0 6px" }}>{!checkedIn ? "Check in to report no-shows." : "No-show reporting is open for 30 minutes after the tour starts."}</div>}
                 {sheet.bookings.length ? (
                   <ol className="gs-cust">

@@ -52,7 +52,8 @@ export default function BottomNav({ role }: { role?: string }) {
     { href: "/blocked-slots", label: "Block slots", icon: "calendar" },
     { href: "/admin", label: "Accounts", icon: "user" },
   ];
-  const active = (href: string) => href === "/" ? pathname === "/" : pathname.startsWith(href.split("?")[0]);
+  // "/?view=week" is Home's own address too: it is lit on Home only, not on every page.
+  const active = (href: string) => { const base = href.split("?")[0]; return base === "/" ? pathname === "/" : pathname.startsWith(base); };
 
   return (
     <>

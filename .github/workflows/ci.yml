@@ -268,6 +268,16 @@ jobs:
           AUTH_SECRET: ci-build-only-not-a-real-secret
           E2E_SCREEN_DIR: ${{ runner.temp }}/historical-evidence-screens/guest-arrived
 
+      # Scan a guest's ticket: Chrome's fake camera shows a QR code made in the test; the app's
+      # own reader reads it and the guide is told "your guest" at 390px; a typed number names
+      # the other guide; with no camera a photo is read.
+      - name: Scan a guest's ticket in a real browser
+        run: node scripts/e2e/scan-ticket.mjs
+        env:
+          SKIP_ENV_VALIDATION: "1"
+          AUTH_SECRET: ci-build-only-not-a-real-secret
+          E2E_SCREEN_DIR: ${{ runner.temp }}/historical-evidence-screens/scan-ticket
+
       # Receipts on expense rows: a guide adds two files at 390px and is told about a
       # duplicate; the office adds and removes with a reason; an accountant only reads.
       # Google is faked at the network layer (drive-fake.cjs).
