@@ -1,5 +1,5 @@
-// Scan a ticket, check the guest in — on the guide's own open job (FolkOPS Mobile's job
-// screen). The server decides everything: the booking must be live, on THIS departure, and in
+// Scan a ticket, check the guest in — on the guide's own open job (the job sheet in the
+// guide's web app, and FolkOPS Mobile's job screen). The server decides everything: the booking must be live, on THIS departure, and in
 // this guide's share of it. A guest's arrival is one fact, Booking.arrivedAt (the "มาแล้ว"
 // tick the job sheet and the office's Today screens already read), so a scan, a typed number
 // and a manual tick all write the same field and a ticket can never count twice.
@@ -96,6 +96,8 @@ export async function checkInTicket(o: {
   /** false = never check in on the first read; always ask the guide to confirm (the switch
    *  that stays off in production until real OTA tickets have been read). */
   auto: boolean;
+  /** Where it was sent from, for the audit log: FolkOPS Mobile or the guide's web app. */
+  via?: "mobile" | "web";
   actorId: string | null;
   actorRole: string;
 }, nowMs: number = Date.now()): Promise<CheckinResult> {
@@ -172,10 +174,10 @@ export async function checkInTicket(o: {
   const noShowPax = pax > 0 ? pax - present : 0;
   let partialSaved = true;
   if (noShowPax > 0 || b.noShowPax > 0) {
-    const r = await recordNoShow({ guideId, date, slotIdx, bookingNo: bookingRef(b.externalRef, b.confirmationCode), noShowPax, tourId, operator: false, actorId: o.actorId, actorRole: o.actorRole, via: `mobile-${o.method}` }, nowMs);
+    const r = await recordNoShow({ guideId, date, slotIdx, bookingNo: bookingRef(b.externalRef, b.confirmationCode), noShowPax, tourId, operator: false, actorId: o.actorId, actorRole: o.actorRole, via: `${o.via ?? "mobile"}-${o.method}` }, nowMs);
     partialSaved = r.ok || noShowPax === 0;
   }
-  await audit({ actorId: o.actorId, actorRole: o.actorRole, action: "booking.arrived", entityType: "Booking", entityId: b.id, detail: { guideId, date, slotIdx, bookingNo: bookingRef(b.externalRef, b.confirmationCode), previous: null, arrivedAt: at.toISOString(), presentPax: present, bookedPax: pax, by: `mobile-${o.method}`, method: o.method } });
+  await audit({ actorId: o.actorId, actorRole: o.actorRole, action: "booking.arrived", entityType: "Booking", entityId: b.id, detail: { guideId, date, slotIdx, bookingNo: bookingRef(b.externalRef, b.confirmationCode), previous: null, arrivedAt: at.toISOString(), presentPax: present, bookedPax: pax, by: `${o.via ?? "mobile"}-${o.method}`, method: o.method } });
   return { ok: true, answer: { kind: "CHECKED_IN", guest: { ...card(b), arrivedAt: at.toISOString() }, presentPax: present, noShowPax, partialSaved } };
 }
 

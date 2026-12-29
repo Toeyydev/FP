@@ -26,6 +26,7 @@ import { approvalView, JOB_SHEET_ROLE_NOTE_TH } from "@/lib/jobsheet-approval";
 import CertificateReference from "@/components/CertificateReference";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import TicketBadge from "@/components/TicketBadge";
+import dynamic from "next/dynamic";
 import SeparateGuideDialog from "@/components/SeparateGuideDialog";
 import type { RoundGuide } from "@/lib/round-guides";
 import MoveDepartureDialog from "@/components/MoveDepartureDialog";
@@ -53,6 +54,8 @@ import { fixedItemOf, isAdvanceRow, operatorRowProblems, shownAs, type ReportRow
 import type { GuideAdvanceCard as GuideAdvanceCardData } from "@/lib/advances/guide-card";
 import { advanceMemo, returnMemo } from "@/lib/bank-memo";
 import { ceDate } from "@/lib/ce-date";
+// The scanner (camera + barcode reader) loads only when a guide opens it.
+const TicketScanner = dynamic(() => import("@/components/TicketScanner"), { ssr: false });
 
 const UNIT_OPTIONS = ["คน", "เที่ยว", "ครั้ง"];
 
@@ -169,6 +172,7 @@ export default function JobSheetEditor() {
   const [round, setRound] = useState<RoundGuide[]>([]); // every guide at this time — operators only
   const [separateOpen, setSeparateOpen] = useState(false); // แยกไกด์ (components/SeparateGuideDialog)
   const [arrivals, setArrivals] = useState<Record<string, string>>({});
+  const [scanOpen, setScanOpen] = useState(false);
   // Row id → the files behind that expense row (lib/expense-attachments).
   const [attachments, setAttachments] = useState<Record<string, AttachmentView[]>>({});
   // Operator review (owner 2026-11-15): each fixed item's PEAK account and the review history.
@@ -1214,8 +1218,14 @@ export default function JobSheetEditor() {
               <div>
                 <h3>Your customers ({sheet.bookings.length}){noShowTotal > 0 ? <span style={{ color: "var(--danger)", fontWeight: 700 }}> · {noShowTotal} no-show</span> : null}<span className="js-arrived-count" style={{ color: "#2e7d4f", fontWeight: 700 }}> · มาแล้ว {arrivedPax}/{bookedTotal}</span></h3>
                 <GuestCounts rows={sheet.bookings} sync={bookingSync} />
-                {/* Today, a guest's barcode answers "is this one mine?" faster than the list (/scan). */}
-                {role === "GUIDE" && sheet.date === todayBKKstr && <a className="btn sm js-scan-open" href="/scan" style={{ display: "inline-block", margin: "2px 0 8px", textDecoration: "none" }}>สแกนตั๋วลูกค้า</a>}
+                {/* Today the guide scans each guest's ticket here: the server checks it against this
+                    departure and ticks "มาแล้ว" (components/TicketScanner, lib/ticket-checkin). */}
+                {role === "GUIDE" && (sheet.date === todayBKKstr || (checkedIn && canMarkArrived)) && <button type="button" className="btn sm js-scan-open" onClick={() => setScanOpen(true)} style={{ display: "inline-block", margin: "2px 0 8px" }}>สแกนตั๋วเช็กอิน · Scan ticket</button>}
+                {scanOpen && <TicketScanner job={{ date: sheet.date, slotIdx: sheet.slotIdx }} onClose={() => setScanOpen(false)} onArrived={(c) => {
+                  setArrivals((m) => ({ ...m, [c.bookingNo.trim()]: c.arrivedAt }));
+                  // Some of the group did not come: the sheet's own rows changed on the server.
+                  if (c.noShowChanged) void load();
+                }} />}
                 {ro && !canMarkNoShow && <div style={{ fontSize: 11.5, color: "var(--ink-soft)", margin: "2px 0 6px" }}>{!checkedIn ? "Check in to report no-shows." : "No-show reporting is open for 30 minutes after the tour starts."}</div>}
                 {sheet.bookings.length ? (
                   <ol className="gs-cust">

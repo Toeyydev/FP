@@ -1768,3 +1768,13 @@ body:has(.op-layout) .wrap{max-width:1440px}
 .scan-find{display:flex;gap:8px;margin:0}
 .scan-find input{flex:1;min-width:0;height:56px;padding:0 16px;border:1px solid #8d877b;border-radius:10px;background:#fff;color:var(--si);font-family:inherit;font-size:17px}
 .scan-find .scan-btn{width:auto;flex:none;font-size:17px}
+/* On a job sheet the scanner opens over the sheet; closing it leaves the guide where they were. */
+.scan.scan-over{position:fixed;inset:0;z-index:300;overflow-y:auto;overscroll-behavior:contain;min-height:0}
+button.scan-back{border:0;background:none;font:inherit;cursor:pointer}
+.scan-card.again .scan-head{background:#c9650f;color:#fff}
+.scan-count{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 2px;font-size:17px;color:var(--ss)}
+.scan-count output{font-size:38px;font-weight:700;color:var(--si);min-width:1.4em;text-align:center;font-variant-numeric:tabular-nums}
+.scan-count button{width:56px;height:56px;border-radius:50%;border:2px solid var(--sc);background:#fff;color:var(--sc);font-size:28px;line-height:1;cursor:pointer}
+.scan-count button:disabled{opacity:.35;cursor:default}
+.scan-count button:focus-visible{outline:3px solid #df9c30;outline-offset:3px}
+.scan-card .scan-body .scan-btn{margin-top:6px}

@@ -2,11 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ScanAnswer, ScanKind } from "@/lib/ticket-scan";
+import type { CheckinAnswer, CheckinGuest } from "@/lib/ticket-checkin";
 
 // Scan a guest's ticket (a guide's request, 29 Dec 2026). The camera opens as the page does;
 // the first barcode it reads is looked up and the answer fills the screen in large type:
 // your guest, another guide's (and whose), or nobody's yet. A number or a name can be typed
 // instead, and a phone whose browser gives no live camera takes a photo.
+//
+// On a job sheet (`job`) it is the check-in: it opens over the sheet, the server checks the
+// ticket against that departure (lib/ticket-checkin), a one-guest ticket is checked in and a
+// group asks how many came, then it closes and the sheet's list shows the tick.
 // In the look of www.folkpaths.com (owner, 29 Dec 2026) — globals.css `.scan`.
 
 type Read = (src: HTMLVideoElement | HTMLCanvasElement) => Promise<string | null>;
@@ -21,6 +26,11 @@ const LOOK: Record<ScanKind, { tone: "ok" | "no" | "wait"; head: string }> = {
   OTHER_DAY: { tone: "wait", head: "ไม่ใช่วันนี้" },
   CANCELLED: { tone: "no", head: "บุ๊คกิ้งนี้ยกเลิกแล้ว" },
 };
+const bkkClock = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
+/** How long the green "checked in" stays up before the scanner closes itself. */
+const CLOSE_AFTER_MS = 1600;
+export type ScanJob = { date: string; slotIdx: number };
+export type ScanCheckedIn = { bookingNo: string; arrivedAt: string; noShowChanged: boolean };
 const thaiDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "short" });
 
 /** The phone's own barcode reader where it has one (Android); else ours (lib/barcode-decode). */
@@ -54,7 +64,7 @@ async function phoneReader(): Promise<Read | null> {
   }
 }
 
-export default function TicketScanner({ home }: { home: string }) {
+export default function TicketScanner({ home, job, onClose, onArrived }: { home?: string; job?: ScanJob; onClose?: () => void; onArrived?: (c: ScanCheckedIn) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
   const run = useRef(0); // each camera start gets a number; a newer one ends the older loop
@@ -63,6 +73,16 @@ export default function TicketScanner({ home }: { home: string }) {
   const [result, setResult] = useState<{ read: string; answers: ScanAnswer[] } | null>(null);
   const [note, setNote] = useState("");
   const [q, setQ] = useState("");
+  // On a job sheet: what the server decided about the last ticket, and the count being confirmed.
+  const [checkin, setCheckin] = useState<{ read: string; typed: boolean; answer: CheckinAnswer } | null>(null);
+  const [present, setPresent] = useState(1);
+  const closing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The sheet re-renders as ticks land; the camera must not restart with it, so what the
+  // sheet passes in is read through a ref and only the departure itself is a dependency.
+  const cb = useRef({ onClose, onArrived });
+  cb.current = { onClose, onArrived };
+  const jobDate = job?.date ?? null, jobSlot = job?.slotIdx ?? null;
+  useEffect(() => () => { if (closing.current) clearTimeout(closing.current); }, []);
 
   const stop = useCallback(() => {
     run.current++;
@@ -71,9 +91,37 @@ export default function TicketScanner({ home }: { home: string }) {
     if (video.current) video.current.srcObject = null;
   }, []);
 
-  const ask = useCallback(async (text: string, typed: boolean) => {
+  const ask = useCallback(async (text: string, typed: boolean, presentPax?: number) => {
     stop();
     setBusy(true); setNote(""); setCam("starting");
+    if (jobDate !== null && jobSlot !== null) {
+      try {
+        const res = await fetch("/api/jobsheet/guest-checkin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: jobDate, slotIdx: jobSlot, text, method: typed ? "typed" : "scan", ...(presentPax ? { presentPax } : {}) }) });
+        // fetch resolves on a refusal and follows a sign-in redirect: only a real answer counts.
+        const d = res.ok && (res.headers.get("content-type") ?? "").includes("json") ? await res.json().catch(() => null) : null;
+        const answer = d?.ok ? (d.answer as CheckinAnswer) : null;
+        if (!answer?.kind) {
+          setNote(res.status === 429 ? "สแกนถี่เกินไป รอสักครู่แล้วลองใหม่" : res.status === 401 || res.redirected ? "หมดเวลาเข้าระบบ เข้าสู่ระบบใหม่อีกครั้ง" : res.status === 404 ? "งานนี้ไม่อยู่ในตารางของคุณแล้ว" : "ยังไม่ได้เช็กอิน — ลองอีกครั้ง");
+          setCheckin(null); setCam("off");
+          return;
+        }
+        setCheckin({ read: text, typed, answer });
+        if (answer.kind === "CONFIRM") setPresent(Math.max(1, answer.guest.pax));
+        if ((answer.kind === "CHECKED_IN" || answer.kind === "ALREADY") && answer.guest.arrivedAt) {
+          cb.current.onArrived?.({ bookingNo: answer.guest.bookingNo, arrivedAt: answer.guest.arrivedAt, noShowChanged: answer.kind === "CHECKED_IN" && answer.noShowPax > 0 && answer.partialSaved });
+        }
+        // Checked in: the green stays a moment, then the sheet is back, ready for the next guest.
+        if (answer.kind === "CHECKED_IN") closing.current = setTimeout(() => cb.current.onClose?.(), CLOSE_AFTER_MS);
+        try { navigator.vibrate?.(answer.kind === "CHECKED_IN" ? 60 : [40, 60, 40]); } catch { /* not every phone vibrates */ }
+      } catch {
+        // No answer at all: nothing was confirmed, and the screen must not look as if it was.
+        setNote("เน็ตหลุด ยังไม่ได้เช็กอิน — ลองอีกครั้ง หรือติ๊ก “มาแล้ว” ในรายชื่อ");
+        setCheckin(null); setCam("off");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     try {
       const res = await fetch("/api/scan", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, typed }) });
       // fetch resolves on a refusal and follows a sign-in redirect: only a real answer counts.
@@ -91,12 +139,13 @@ export default function TicketScanner({ home }: { home: string }) {
     } finally {
       setBusy(false);
     }
-  }, [stop]);
+  }, [stop, jobDate, jobSlot]);
 
   const start = useCallback(async () => {
     stop();
     const mine = run.current;
-    setResult(null); setNote(""); setCam("starting");
+    if (closing.current) { clearTimeout(closing.current); closing.current = null; }
+    setResult(null); setCheckin(null); setNote(""); setCam("starting");
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera here");
       const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false });
@@ -155,15 +204,78 @@ export default function TicketScanner({ home }: { home: string }) {
   const typed = q.trim();
   const many = (result?.answers.length ?? 0) > 1;
 
+  const a = checkin?.answer ?? null;
+  const guestCard = (g: CheckinGuest, tone: string, head: string, kind: string, extra?: React.ReactNode) => {
+    const cut = Math.max(0, g.bookingNo.length - 4);
+    return (
+      <section className={`scan-card ${tone} js-scan-answer`} data-kind={kind}>
+        <div className="scan-head">{head}</div>
+        <div className="scan-body">
+          <div className="scan-name">{g.name || "—"}</div>
+          <div className="scan-pax">{g.pax} คน · {thaiDay(g.date)} · {g.time}</div>
+          {g.bookingNo && <div className="scan-ref">{g.bookingNo.slice(0, cut)}<b>{g.bookingNo.slice(cut)}</b></div>}
+          {g.tour && <div className="scan-tour">{g.tour}</div>}
+          <div className="scan-ref">ไกด์ <b>{g.guide}</b></div>
+          {extra}
+        </div>
+      </section>
+    );
+  };
+
   return (
-    <main className="scan">
+    <main className={job ? "scan scan-over" : "scan"} role={job ? "dialog" : undefined} aria-modal={job ? true : undefined} aria-label={job ? "สแกนตั๋วลูกค้า" : undefined}>
       <div className="scan-in">
         <div className="scan-top">
-          <a className="scan-back" href={home}>‹ กลับ</a>
-          <h1>สแกนตั๋วลูกค้า</h1>
+          {job ? <button type="button" className="scan-back js-scan-close" onClick={onClose}>‹ กลับ</button> : <a className="scan-back" href={home}>‹ กลับ</a>}
+          <h1>{job ? "สแกนเช็กอิน" : "สแกนตั๋วลูกค้า"}</h1>
         </div>
 
-        {!result && (
+        {a && (
+          <div aria-live="assertive">
+            {a.kind === "CHECKED_IN" && guestCard(a.guest, "ok", "✓ เช็กอินแล้ว", a.kind, <>
+              <div className="scan-who">มา<b>{a.presentPax} คน</b>{a.noShowPax > 0 ? ` · ไม่มา ${a.noShowPax} คน` : ""}</div>
+              {a.noShowPax > 0 && !a.partialSaved && <div className="scan-ref js-scan-partial">จำนวนที่ไม่มายังไม่ถูกบันทึก — บันทึกได้หลังทัวร์เริ่ม</div>}
+            </>)}
+            {a.kind === "CONFIRM" && guestCard(a.guest, "ok", a.guest.pax > 1 ? "ลูกค้าของคุณ — มากี่คน?" : "ลูกค้าของคุณ", a.kind, <>
+              {a.guest.pax > 1 && (
+                <div className="scan-count">
+                  <button type="button" className="js-scan-less" aria-label="ลดจำนวน" disabled={present <= 1 || busy} onClick={() => setPresent((n) => Math.max(1, n - 1))}>−</button>
+                  <output className="js-scan-present" aria-label="จำนวนที่มา">{present}</output><span>/ {a.guest.pax} คน</span>
+                  <button type="button" className="js-scan-more" aria-label="เพิ่มจำนวน" disabled={present >= a.guest.pax || busy} onClick={() => setPresent((n) => Math.min(a.guest.pax, n + 1))}>+</button>
+                </div>
+              )}
+              <button type="button" className="scan-btn js-scan-confirm" disabled={busy} onClick={() => void ask(a.guest.bookingNo, !!checkin?.typed, a.guest.pax > 1 ? present : 1)}>{busy ? "กำลังบันทึก…" : `เช็กอิน ${a.guest.pax > 1 ? present : 1} คน`}</button>
+            </>)}
+            {a.kind === "ALREADY" && guestCard(a.guest, "again", "เช็กอินไปแล้ว", a.kind, <div className="scan-who">เช็กอินครั้งแรกเวลา<b>{a.guest.arrivedAt ? bkkClock(a.guest.arrivedAt) : "—"}</b></div>)}
+            {a.kind === "NOT_OPEN" && guestCard(a.guest, "wait", a.why === "closed" ? "ปิดรับเช็กอินแล้ว" : "เช็กอินตัวคุณก่อน", a.kind, <div className="scan-who">{a.why === "closed" ? "เกิน 30 นาทีหลังเวลาเริ่มทัวร์" : "กด Check in ที่จุดนัดพบก่อน แล้วสแกนใหม่"}{a.why === "closed" && <b>แจ้งออฟฟิศ</b>}</div>)}
+            {a.kind === "CHOOSE" && (
+              <section className="scan-card none js-scan-answer" data-kind={a.kind}>
+                <div className="scan-head">เลือกลูกค้า</div>
+                <div className="scan-body">
+                  {a.guests.map((g) => <button key={g.bookingNo} type="button" className="scan-btn line js-scan-pick" disabled={busy} onClick={() => void ask(g.bookingNo, true)}>{g.name || g.bookingNo} · {g.pax} คน</button>)}
+                </div>
+              </section>
+            )}
+            {(a.kind === "WRONG" || a.kind === "CANCELLED") && (
+              <section className="scan-card no js-scan-answer" data-kind={a.kind}>
+                <div className="scan-head">{a.kind === "WRONG" ? "✕ ไม่ใช่ลูกค้าของรอบนี้" : "✕ บุ๊คกิ้งนี้ยกเลิกแล้ว"}</div>
+                <div className="scan-body"><div className="scan-who">{a.kind === "WRONG" ? "ตั๋วนี้เป็นของไกด์คนอื่น หรือของรอบอื่น — ยังไม่ได้เช็กอิน" : "ยังไม่ได้เช็กอิน"}<b>แจ้งออฟฟิศ</b></div></div>
+              </section>
+            )}
+            {a.kind === "UNKNOWN" && (
+              <section className="scan-card none js-scan-answer" data-kind={a.kind}>
+                <div className="scan-head">ไม่พบในระบบ</div>
+                <div className="scan-body">
+                  {!checkin?.typed && <div className="scan-ref">อ่านได้ <b>{(checkin?.read ?? "").slice(0, 80)}</b></div>}
+                  <div className="scan-who">ยังไม่ได้เช็กอิน — สแกนใหม่ หรือพิมพ์ 4 ตัวท้ายของเลขบุ๊คกิ้ง / ชื่อลูกค้า</div>
+                </div>
+              </section>
+            )}
+            {a.kind !== "CHECKED_IN" && <button type="button" className="scan-btn line js-scan-next" disabled={busy} onClick={() => void start()}>สแกนใหม่</button>}
+          </div>
+        )}
+
+        {!result && !a && (
           <>
             <div className={`scan-cam js-scan-cam${cam === "on" ? " on" : ""}`} hidden={cam === "off"}>
               <video ref={video} playsInline muted autoPlay />
@@ -216,7 +328,7 @@ export default function TicketScanner({ home }: { home: string }) {
         )}
 
         <form className="scan-find" onSubmit={(e) => { e.preventDefault(); if (typed.length >= 3 && !busy) void ask(typed, true); }}>
-          <input id="scan-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="พิมพ์ 4 ตัวท้าย หรือชื่อ" aria-label="พิมพ์ 4 ตัวท้ายของเลขบุ๊คกิ้ง หรือชื่อลูกค้า" autoComplete="off" autoCapitalize="characters" enterKeyHint="search" maxLength={60} />
+          <input id="scan-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="พิมพ์ 4 ตัวท้าย หรือชื่อ" disabled={a?.kind === "CHECKED_IN"} aria-label="พิมพ์ 4 ตัวท้ายของเลขบุ๊คกิ้ง หรือชื่อลูกค้า" autoComplete="off" autoCapitalize="characters" enterKeyHint="search" maxLength={60} />
           <button type="submit" className="scan-btn line js-scan-find" disabled={typed.length < 3 || busy}>ค้นหา</button>
         </form>
       </div>

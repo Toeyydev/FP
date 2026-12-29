@@ -36,6 +36,8 @@ const OUTBOUND = join(appDir, ".e2e-outbound.log");
 writeFileSync(OUTBOUND, "");
 const PASSWORD = "e2e-password-not-real-1";
 const MINE = "GYGTESTA7K2P", THEIRS = "GYGTESTB9X4M";
+// The check-in scenario: a one-guest ticket and a group of three on the guide's own job.
+const SOLO = "GYGTESTC3N7T", SOLO_CODE = "FOLK-T900000011", GROUP = "GYGTESTD8V2K";
 
 const prisma = new PrismaClient();
 const results = [];
@@ -66,10 +68,15 @@ function cameraFilm(text, file) {
 const work = mkdtempSync(join(tmpdir(), "scan-ticket-"));
 const FILM = join(work, "ticket.y4m"), PHOTO = join(work, "ticket.png");
 cameraFilm(MINE, FILM);
+// A second camera, for the job sheet: it sees the ticket as Bókun prints it (the product code).
+const FILM2 = join(work, "ticket2.y4m");
+cameraFilm(SOLO_CODE, FILM2);
 await QRCode.toFile(PHOTO, MINE, { width: 700, margin: 4 });
 
 // ── data (invented) ──────────────────────────────────────────────────────────
 const TODAY = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+// Tomorrow's job, already checked in: arrivals are open whatever time this test runs.
+const TOMORROW = new Date(Date.now() + 31 * 3600 * 1000).toISOString().slice(0, 10);
 async function seed() {
   const tables = ["AuditLog", "Notification", "Booking", "Assignment", "Checkin", "JobSheet", "RefreshToken", "User", "Tour"];
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`);
@@ -83,6 +90,10 @@ async function seed() {
   await prisma.assignment.create({ data: { guideId: "G-972", date: TODAY, slotIdx: 0, tourId: "T-901", pax: 2 } });
   await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: TODAY, slotIdx: 0, pax: 4, customerName: "Anna Sample", externalRef: MINE, confirmationCode: "FOLK-T900000001", status: "ASSIGNED", assignedGuideId: "G-971" } });
   await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-901", date: TODAY, slotIdx: 0, pax: 2, customerName: "David Example", externalRef: THEIRS, confirmationCode: "FOLK-T900000002", status: "ASSIGNED", assignedGuideId: "G-972" } });
+  await prisma.assignment.create({ data: { guideId: "G-971", date: TOMORROW, slotIdx: 0, tourId: "T-900", pax: 4 } });
+  await prisma.checkin.create({ data: { guideId: "G-971", date: TOMORROW, slotIdx: 0, tourId: "T-900", type: "ARRIVE" } });
+  await prisma.booking.create({ data: { source: "GetYourGuide", tourId: "T-900", date: TOMORROW, slotIdx: 0, pax: 1, customerName: "Chai Sample", externalRef: SOLO, confirmationCode: SOLO_CODE, status: "ASSIGNED", assignedGuideId: "G-971", phone: "+10000000011" } });
+  await prisma.booking.create({ data: { source: "Viator", tourId: "T-900", date: TOMORROW, slotIdx: 0, pax: 3, customerName: "Dara Sample", externalRef: GROUP, confirmationCode: "FOLK-T900000012", status: "ASSIGNED", assignedGuideId: "G-971" } });
 }
 
 // ── server ───────────────────────────────────────────────────────────────────
@@ -198,6 +209,102 @@ try {
     check("a photo of the barcode is read → ลูกค้าของคุณ", /ลูกค้าของคุณ/.test(await answer(p2, "MINE")));
     check("no page error without a camera", errs.length === 0, errs.join(" | ").slice(0, 300));
     await p2.close();
+  }
+
+  // ── Check-in from the job sheet: the scanner opens over the sheet, the ticket is checked
+  //    against this departure, and the sheet's own list shows the tick. ──
+  {
+    const b2 = await puppeteer.launch({ executablePath: browserPath(), headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${FILM2}`] });
+    try {
+      const p3 = await b2.newPage();
+      const errs = [];
+      p3.on("pageerror", (e) => errs.push(String(e)));
+      await p3.setViewport({ width: 390, height: 844 });
+      await p3.setCookie(cookie);
+      await p3.evaluateOnNewDocument(() => { try { delete window.BarcodeDetector; } catch {} });
+      const sheetUrl = `${BASE}/job-sheet?guideId=G-971&date=${TOMORROW}&slotIdx=0`;
+      await p3.goto(sheetUrl, { waitUntil: "networkidle0" });
+      await p3.waitForSelector(".js-scan-open", { timeout: 20000 });
+      const btn = await p3.$eval(".js-scan-open", (x) => ({ tag: x.tagName, text: x.innerText, h: x.getBoundingClientRect().height }));
+      check("job sheet: a Scan button in the guest list, not a link to another page", btn.tag === "BUTTON" && /สแกนตั๋วเช็กอิน/.test(btn.text), JSON.stringify(btn));
+      const arrivedOf = (name) => p3.evaluate((n) => { const li = [...document.querySelectorAll(".gs-cust li")].find((x) => x.innerText.includes(n)); const l = li?.querySelector("label.js-arrived"); return l ? { on: l.querySelector("input").checked, text: l.innerText.replace(/\s+/g, " ") } : null; }, name);
+      const count0 = await p3.$eval(".js-arrived-count", (x) => x.textContent);
+
+      // 1. The camera reads a one-guest ticket (Bókun's product code).
+      await p3.click(".js-scan-open");
+      const confirm = await answer(p3, "CONFIRM");
+      check("scan: own guest → name, booking number, tour, date and time, party size, guide", /Chai Sample/.test(confirm) && confirm.includes(SOLO) && /Riverside Temples/.test(confirm) && /1 คน/.test(confirm) && /08:30/.test(confirm) && /Anong Example/.test(confirm), confirm);
+      check("…and no phone number", !/\+1000/.test(confirm));
+      check("the scanner is an overlay on the same page", p3.url() === sheetUrl && (await p3.$eval(".scan", (x) => getComputedStyle(x).position)) === "fixed");
+      check("automatic check-in is off: nothing saved until the guide confirms", (await prisma.booking.findFirst({ where: { externalRef: SOLO } }))?.arrivedAt === null);
+      check("confirm step fits a phone", await fits(p3));
+      if (SHOTS) await p3.screenshot({ path: join(SHOTS, "checkin-confirm-390.png") });
+      await p3.click(".js-scan-confirm");
+      const done = await answer(p3, "CHECKED_IN");
+      check("confirmed → green เช็กอินแล้ว", /เช็กอินแล้ว/.test(done) && /Chai Sample/.test(done), done);
+      if (SHOTS) await p3.screenshot({ path: join(SHOTS, "checkin-done-390.png") });
+      await p3.waitForSelector(".scan", { hidden: true, timeout: 8000 });
+      const solo = await arrivedOf("Chai Sample");
+      check("the scanner closes itself and the list shows the tick with its time", !!solo?.on && /\d{2}:\d{2}/.test(solo.text), JSON.stringify(solo));
+      const count1 = await p3.$eval(".js-arrived-count", (x) => x.textContent);
+      check("the arrived count moved without leaving the page", count0 !== count1 && p3.url() === sheetUrl, `${count0} → ${count1}`);
+      const row = await prisma.booking.findFirst({ where: { externalRef: SOLO } });
+      const log = await prisma.auditLog.findFirst({ where: { action: "booking.arrived" }, orderBy: { createdAt: "desc" } });
+      check("saved on the booking, with guide, time and method in the audit log", !!row?.arrivedAt && log?.detail?.method === "scan" && log?.detail?.by === "web-scan" && log?.detail?.guideId === "G-971", JSON.stringify(log?.detail));
+
+      // 2. The same ticket again.
+      await p3.click(".js-scan-open");
+      const again = await answer(p3, "ALREADY");
+      check("the same ticket again → orange เช็กอินไปแล้ว with the first time", /เช็กอินไปแล้ว/.test(again) && /\d{2}:\d{2}/.test(again), again);
+      const tone = await p3.$eval('.js-scan-answer[data-kind="ALREADY"] .scan-head', (x) => getComputedStyle(x).backgroundColor);
+      check("…in orange", tone === "rgb(201, 101, 15)", tone);
+      check("…and the booking still has its first time", (await prisma.booking.findFirst({ where: { externalRef: SOLO } }))?.arrivedAt?.getTime() === row?.arrivedAt?.getTime());
+      check("…once in the audit log", (await prisma.auditLog.count({ where: { action: "booking.arrived" } })) === 1);
+      if (SHOTS) await p3.screenshot({ path: join(SHOTS, "checkin-already-390.png") });
+
+      // 3. Manual lookup of a group, two of three present.
+      await p3.type("#scan-q", "dara");
+      await p3.click(".js-scan-find");
+      const group = await answer(p3, "CONFIRM");
+      check("typed name: a group asks how many came", /มากี่คน/.test(group) && /Dara Sample/.test(group) && (await p3.$eval(".js-scan-present", (x) => x.textContent)) === "3", group);
+      await p3.click(".js-scan-less");
+      await p3.click(".js-scan-confirm");
+      const part = await answer(p3, "CHECKED_IN");
+      check("two of three checked in; the one absent is named as not saved before the start", /มา ?2 คน/.test(part) && /ไม่มา 1 คน/.test(part) && (await p3.$(".js-scan-partial")) !== null, part);
+      if (SHOTS) await p3.screenshot({ path: join(SHOTS, "checkin-group-390.png") });
+      await p3.waitForSelector(".scan", { hidden: true, timeout: 8000 });
+      check("the group is ticked in the list", !!(await arrivedOf("Dara Sample"))?.on);
+
+      // 4. Another guide's guest, by its whole number.
+      await p3.click(".js-scan-open");
+      await answer(p3, "ALREADY"); // the camera still sees the first ticket
+      await p3.type("#scan-q", THEIRS);
+      await p3.click(".js-scan-find");
+      const wrong = await answer(p3, "WRONG");
+      const screen = await p3.$eval(".scan", (x) => x.innerText);
+      check("another guide's guest → red, refused, with no name and no guide", /ไม่ใช่ลูกค้าของรอบนี้/.test(wrong) && !/David|Boon/.test(screen), wrong);
+      check("…and that booking is untouched", (await prisma.booking.findFirst({ where: { externalRef: THEIRS } }))?.arrivedAt === null);
+      if (SHOTS) await p3.screenshot({ path: join(SHOTS, "checkin-wrong-390.png") });
+
+      // 5. No answer from the server: nothing is confirmed.
+      await p3.setOfflineMode(true);
+      await p3.$eval("#scan-q", (i) => { i.value = ""; });
+      await p3.click("#scan-q", { clickCount: 3 });
+      await p3.keyboard.press("Backspace");
+      await p3.type("#scan-q", "anything");
+      await p3.click(".js-scan-find");
+      await p3.waitForSelector(".scan-note", { timeout: 15000 });
+      const off = await p3.$eval(".scan", (x) => x.innerText);
+      check("offline: says not checked in, offers retry, shows no green", /ยังไม่ได้เช็กอิน/.test(off) && (await p3.$('.js-scan-answer[data-kind="CHECKED_IN"]')) === null && (await p3.$(".js-scan-retry")) !== null, off.replace(/\s+/g, " ").slice(0, 200));
+      await p3.setOfflineMode(false);
+      await p3.click(".js-scan-close");
+      await p3.waitForSelector(".scan", { hidden: true, timeout: 5000 });
+      check("กลับ closes the scanner and leaves the guide on the sheet", p3.url() === sheetUrl);
+      check("no page error on the job sheet", errs.length === 0, errs.join(" | ").slice(0, 300));
+    } finally {
+      await b2.close();
+    }
   }
 
   const outbound = readFileSync(OUTBOUND, "utf8").trim();
