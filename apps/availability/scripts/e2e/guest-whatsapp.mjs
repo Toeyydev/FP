@@ -1,7 +1,7 @@
 // The historical evidence page in a real browser, against a real server and database.
 //
 // Proves, on the two screens a guide opens on their phone (tour details, job sheet):
-//   1. a guest with a readable number gets a "WhatsApp" button linking wa.me/<digits>,
+//   1. a guest with a readable number gets a WhatsApp logo button linking wa.me/<digits>,
 //      big enough to tap (≥ 44 px), with the number beside it
 //   2. a Thai local number is linked as 66…; a number with no country code gets no button
 //   3. on a split departure a guide gets buttons only for their own guests, never the
@@ -111,7 +111,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const data = await seed();
 const server = await startServer();
 const browser = await puppeteer.launch({ executablePath: browserPath(), headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
-const buttons = (page) => page.$$eval('a[href^="https://wa.me/"]', (as) => as.map((a) => { const r = a.getBoundingClientRect(); return { href: a.getAttribute("href"), text: a.textContent.trim(), label: a.getAttribute("aria-label"), h: r.height, target: a.getAttribute("target"), next: (a.nextElementSibling?.textContent ?? "").trim() }; }));
+const buttons = (page) => page.$$eval('a[href^="https://wa.me/"]', (as) => as.map((a) => { const r = a.getBoundingClientRect(); return { href: a.getAttribute("href"), text: a.textContent.trim(), label: a.getAttribute("aria-label"), h: r.height, w: r.width, logo: a.querySelector("svg") ? getComputedStyle(a).color : "", target: a.getAttribute("target"), next: (a.nextElementSibling?.textContent ?? "").trim() }; }));
 try {
   for (const [path, label] of [[`/tour-details?date=${DATE}&slotIdx=0`, "tour details"], [`/job-sheet?guideId=G-901&date=${DATE}&slotIdx=0`, "job sheet"]]) {
     const page = await browser.newPage();
@@ -126,8 +126,8 @@ try {
     check(`${label}: loads without a crash`, errors.length === 0, errors.join(" | ").slice(0, 200));
     check(`${label}: exactly the two readable numbers get a button — Thai local as 66…, the Viator-labelled one as international`,
       JSON.stringify(hrefs) === JSON.stringify(["https://wa.me/15550100123", "https://wa.me/66810100777"]), hrefs.join(","));
-    check(`${label}: the button says WhatsApp, is at least 44 px tall, opens without a new tab, and shows the number`,
-      b.length === 2 && b.every((x) => /WhatsApp/.test(x.text) && x.h >= 44 && x.target === null && /^\+\d+$/.test(x.next)), JSON.stringify(b));
+    check(`${label}: the button is the green WhatsApp logo with no word, named for screen readers, at least 44 px each way, opens without a new tab, and shows the number`,
+      b.length === 2 && b.every((x) => x.text === "" && x.logo === "rgb(37, 211, 102)" && /^WhatsApp /.test(x.label ?? "") && x.h >= 44 && x.w >= 44 && x.target === null && /^\+\d+$/.test(x.next)), JSON.stringify(b));
     const text = await page.evaluate(() => document.body.innerText);
     check(`${label}: the other guide's guest number is nowhere on the page`, !text.includes("0100 888") && !text.includes("49151") && !b.some((x) => x.href.includes("4915")));
     check(`${label}: no button for the cancelled booking`, !b.some((x) => x.href.includes("39333")));
