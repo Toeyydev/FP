@@ -5,7 +5,7 @@
 //   • navigations → network-first but fall back to the last-cached page after a short
 //     wait, so a cold/slow server never blocks the paint. Data (/api) is never cached,
 //     so it always loads fresh and auth/redirects stay correct on a normal load.
-const CACHE = "folkpath-v29";
+const CACHE = "folkpath-v30";
 const OFFLINE = "/offline.html";
 const NAV_TIMEOUT = 3500; // ms to wait for the server before painting the cached page
 

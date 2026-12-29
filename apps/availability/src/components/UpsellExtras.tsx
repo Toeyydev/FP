@@ -18,7 +18,7 @@ import { EXTRA, InlineExtra, baht, readPending, useUpsellJob, type Product, type
 // What the guest is shown is a payment confirmation only — "ยืนยันการชำระเงินเท่านั้น" (owner,
 // 20 Nov 2026): the official receipt lives in PEAK.
 
-const C = { ink: "#18181B", soft: "#71717A", brand: "#0E3B2E", line: "#E5E7EB", warnBg: "#FBF4E4", warnLine: "#EADFC3", warnInk: "#5C3B06", okBg: "#EAF4EF", okLine: "#CBE5D6", okInk: "#0E5A33", badBg: "#FBEDEA", badLine: "#EFCFC7", badInk: "#8A2A1C" };
+const C = { ink: "#18181B", soft: "#71717A", brand: "#A7351E", line: "#E5E7EB", warnBg: "#FBF4E4", warnLine: "#EADFC3", warnInk: "#5C3B06", okBg: "#EAF4EF", okLine: "#CBE5D6", okInk: "#0E5A33", badBg: "#FBEDEA", badLine: "#EFCFC7", badInk: "#8A2A1C" };
 const at = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).replace(",", " ·");
 const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit" });
 /** The sale's PEAK sync status, short, for the guide's own list (never shown to the guest). */

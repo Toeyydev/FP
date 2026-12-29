@@ -44,7 +44,7 @@ type Detail = {
 const SWITCH_NAME: Record<ProductType, string> = {
   ROUTE_EXTENSION: "UPSELL_ROUTE_EXTENSION_ENABLED", NEW_TOUR: "UPSELL_FOOD_TOUR_ENABLED", JOIN_SOURCE_TOUR: "UPSELL_ONSITE_TOUR_ENABLED",
 };
-const C = { ink: "#18181B", soft: "#52525B", softer: "#5F5F67", brand: "#0E3B2E", line: "#E5E7EB", rule: "#F0F0F0", field: "#8A8A93", warn: "#6B4508" };
+const C = { ink: "#18181B", soft: "#52525B", softer: "#5F5F67", brand: "#A7351E", line: "#E5E7EB", rule: "#F0F0F0", field: "#8A8A93", warn: "#6B4508" };
 const baht = (satang: number) => `฿${(satang / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const shortDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
