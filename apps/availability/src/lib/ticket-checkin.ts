@@ -5,7 +5,8 @@
 // and a manual tick all write the same field and a ticket can never count twice.
 //
 // What is never done here: nothing is sent to Bókun or the OTA, and a booking that is not this
-// guide's is answered with no guest details at all.
+// guide's is never checked in — the guide is told whose guest it is instead (name, party,
+// time and the guide; no phone, no email).
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { SLOT_TIMES } from "@/lib/slots";
@@ -15,6 +16,7 @@ import { guideShare } from "@/lib/guide-schedule";
 import { isPrivateJob, jobTourName } from "@/lib/private-tour";
 import { NO_SHOW_WINDOW_MS, recordNoShow, slotStartMs } from "@/lib/guide-lifecycle";
 import { LIVE_STATUSES, scanTokens } from "@/lib/ticket-scan";
+import { lookupTicket } from "@/lib/ticket-lookup";
 
 /** A typed search needs this many characters before it matches part of a number or a name. */
 export const MIN_TYPED = 3;
@@ -48,12 +50,27 @@ export type CheckinAnswer =
   | { kind: "NOT_OPEN"; guest: CheckinGuest; why: "before-checkin" | "closed" }
   /** Typed text fits several of the guide's own guests — pick one. */
   | { kind: "CHOOSE"; guests: CheckinGuest[] }
-  /** Red: a real, live booking — but not on this guide's departure. No details. */
-  | { kind: "WRONG" }
+  /** Red: a real, live booking — but not on this guide's departure. Never checked in. `where`
+   *  says whose guest it is (owner, 30 Dec 2026: "ให้รู้ว่าแขกของไกด์คนไหน"), so the guide can
+   *  send the guest to the right group; absent when FolkOPS cannot say. */
+  | { kind: "WRONG"; where?: WrongWhere }
   /** The booking was cancelled. No details. */
   | { kind: "CANCELLED" }
   /** Nothing in FolkOPS matches what was read. */
   | { kind: "UNKNOWN" };
+
+/** Where a guest who is not on this departure belongs. Never a phone or an email. */
+export type WrongWhere = {
+  name: string;
+  pax: number | null;
+  tour: string | null;
+  date: string | null;
+  time: string | null;
+  /** The guide who has them; null when nobody has yet, or the booking is for another day. */
+  guide: string | null;
+  /** True when it is this guide's own guest, on another of their departures. */
+  yours: boolean;
+};
 
 export type CheckinResult = { ok: true; answer: CheckinAnswer } | { ok: false; status: 404; error: "not-assigned" } | { ok: false; status: 400; error: "bad-count" };
 
@@ -137,10 +154,15 @@ export async function checkInTicket(o: {
   }
 
   if (!mine.length) {
-    // Not this guide's. Say only what kind of "no" it is — never whose guest, never a name.
+    // Not this guide's: never checked in. The audit log keeps no name.
     const kind = named.some((r) => LIVE_STATUSES.includes(r.status)) ? "WRONG" : named.some((r) => r.status === "CANCELLED") ? "CANCELLED" : "UNKNOWN";
     await audit({ actorId: o.actorId, actorRole: o.actorRole, action: "booking.scan_refused", entityType: "Booking", detail: { guideId, date, slotIdx, result: kind, by: o.method, ...(kind === "UNKNOWN" ? { shape: scanShape(o.text) } : {}) } });
-    return { ok: true, answer: { kind } };
+    if (kind !== "WRONG") return { ok: true, answer: { kind } };
+    // Whose guest, by the rule the office's own screens use (lib/ticket-lookup). Only for a code
+    // read whole — a typed fragment never reaches another guide's list.
+    const found = (await lookupTicket({ text: o.text, typed: false, viewerGuideId: guideId }, nowMs)).find((a) => a.kind !== "CANCELLED");
+    const where: WrongWhere | undefined = found && { name: found.name, pax: found.pax, tour: found.tour, date: found.date, time: found.time, guide: found.guide, yours: found.kind === "MINE" };
+    return { ok: true, answer: where ? { kind, where } : { kind } };
   }
 
   const b = mine[0];

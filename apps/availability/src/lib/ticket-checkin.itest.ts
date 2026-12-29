@@ -97,15 +97,16 @@ describe("a guide scanning a ticket on their open job", () => {
     expect(await prisma.auditLog.count({ where: { action: "booking.arrived" } })).toBe(1);
   });
 
-  it("refuses another guide's guest and shows nothing about them", async () => {
+  it("refuses another guide's guest and says which guide has them — no phone, no email", async () => {
+    await prisma.booking.updateMany({ where: { externalRef: "GYGTESTB9X4M" }, data: { assignedGuideId: B, phone: "+10000000002", email: "david@example.test" } });
     const a = await answer("GYGTESTB9X4M");
-    expect(a).toEqual({ kind: "WRONG" });
+    expect(a).toEqual({ kind: "WRONG", where: { name: "David Example", pax: 2, tour: "Old Town Food Walk", date: DAY, time: "08:30", guide: "Boon Example", yours: false } });
     expect(await arrived("FOLK-T900000002")).toBeNull();
     expect(JSON.stringify(await prisma.auditLog.findMany({ where: { action: "booking.scan_refused" } }))).not.toMatch(/David|GYGTESTB9X4M/);
   });
 
-  it("refuses the guide's own guest from another departure", async () => {
-    expect(await answer("GYGTESTC1L8Q")).toEqual({ kind: "WRONG" });
+  it("refuses the guide's own guest from another departure, and says it is theirs at the other time", async () => {
+    expect(await answer("GYGTESTC1L8Q")).toEqual({ kind: "WRONG", where: expect.objectContaining({ name: "Erin Example", time: "13:30", yours: true, guide: null }) });
     expect(await arrived("FOLK-T900000004")).toBeNull();
   });
 
@@ -152,6 +153,7 @@ describe("looking a guest up by hand", () => {
     const a = await answer("ple", { method: "typed" });
     expect(a.kind === "CHOOSE" && a.guests.map((g) => g.name)).toEqual(["Anna Sample", "Carlos Example"]);
     expect(await answer("David", { method: "typed" })).toEqual({ kind: "UNKNOWN" });
+    expect(await answer("9X4M", { method: "typed" }), "a typed fragment never reaches another guide's list").toEqual({ kind: "UNKNOWN" });
   });
 
   it("a manual tick writes the same arrival, marked manual", async () => {
@@ -172,7 +174,7 @@ describe("unticking and the guest list", () => {
   it("the job screen's guest list carries each guest's check-in time", async () => {
     await answer("FOLK-T900000001");
     const d = await guideTourDetails(A, DAY, 0, { ownShareOnly: true });
-    expect(d?.bookings.map((b) => [b.customerName, b.arrivedAt])).toEqual([["Anna Sample", new Date(BEFORE).toISOString()], ["Carlos Example", null]]);
+    expect(d?.bookings.map((b) => [b.customerName, b.arrivedAt]).sort((x, y) => String(x[0]).localeCompare(String(y[0])))).toEqual([["Anna Sample", new Date(BEFORE).toISOString()], ["Carlos Example", null]]);
   });
 });
 

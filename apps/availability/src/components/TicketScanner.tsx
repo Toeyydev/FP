@@ -256,10 +256,26 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
                 </div>
               </section>
             )}
-            {(a.kind === "WRONG" || a.kind === "CANCELLED") && (
+            {a.kind === "WRONG" && (
               <section className="scan-card no js-scan-answer" data-kind={a.kind}>
-                <div className="scan-head">{a.kind === "WRONG" ? "✕ ไม่ใช่ลูกค้าของรอบนี้" : "✕ บุ๊คกิ้งนี้ยกเลิกแล้ว"}</div>
-                <div className="scan-body"><div className="scan-who">{a.kind === "WRONG" ? "ตั๋วนี้เป็นของไกด์คนอื่น หรือของรอบอื่น — ยังไม่ได้เช็กอิน" : "ยังไม่ได้เช็กอิน"}<b>แจ้งออฟฟิศ</b></div></div>
+                <div className="scan-head">✕ ไม่ใช่ลูกค้าของรอบนี้</div>
+                <div className="scan-body">
+                  {a.where && <>
+                    <div className="scan-name">{a.where.name || "—"}</div>
+                    <div className="scan-pax">{a.where.pax != null ? `${a.where.pax} คน` : ""}{a.where.date ? ` · ${thaiDay(a.where.date)}` : ""}{a.where.time ? ` · ${a.where.time}` : ""}</div>
+                    {a.where.tour && <div className="scan-tour">{a.where.tour}</div>}
+                  </>}
+                  {a.where?.guide ? <div className="scan-who js-scan-guide">แขกของไกด์<b>{a.where.guide}</b></div>
+                    : a.where?.yours ? <div className="scan-who js-scan-guide">แขกของคุณ แต่เป็นอีกรอบ<b>{a.where.time ?? "—"}</b></div>
+                    : <div className="scan-who">{a.where ? "ยังไม่มีไกด์ หรือไม่ใช่วันนี้" : "ตั๋วนี้เป็นของไกด์คนอื่น หรือของรอบอื่น"}<b>แจ้งออฟฟิศ</b></div>}
+                  <div className="scan-ref">ยังไม่ได้เช็กอิน</div>
+                </div>
+              </section>
+            )}
+            {a.kind === "CANCELLED" && (
+              <section className="scan-card no js-scan-answer" data-kind={a.kind}>
+                <div className="scan-head">✕ บุ๊คกิ้งนี้ยกเลิกแล้ว</div>
+                <div className="scan-body"><div className="scan-who">ยังไม่ได้เช็กอิน<b>แจ้งออฟฟิศ</b></div></div>
               </section>
             )}
             {a.kind === "UNKNOWN" && (

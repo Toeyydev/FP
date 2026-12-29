@@ -152,6 +152,8 @@ export async function guideTourDetails(guideId: string, date: string, slotIdx: n
     prisma.tour.findUnique({ where: { id: assignment.tourId } }),
     prisma.booking.findMany({
       where: { tourId: assignment.tourId, date, slotIdx, status: { in: ["OFFERED", "ASSIGNED", "PENDING"] } },
+      // A fixed order: without it the list reshuffles each time a guest is checked in.
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       // assignedGuideId and isPrivate are read to work out the guide's share, never sent.
       // `id` is sent: the app needs it to report per-booking no-shows precisely.
       // `arrivedAt` is sent: when the guest was checked in (scan or tick), so the list shows it.
