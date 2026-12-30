@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
   // addGuide: the guide is not on the tour yet — put them on it as one more guide (at most
   // MAX_GUIDES_PER_TOUR), then give them these bookings. For when every guide already on the
   // tour would go over the seat cap (1 Jan 2027: two guides nearly full, a party of 2 waiting).
-  const parsed = z.object({ bookingIds: z.array(z.string().min(1)).min(1).max(50), guideId: z.string().min(1), addGuide: z.boolean().optional(), overCap: z.boolean().optional() }).safeParse(await req.json().catch(() => null));
+  const parsed = z.object({ bookingIds: z.array(z.string().min(1)).min(1).max(50), guideId: z.string().min(1), addGuide: z.boolean().optional(), outside: z.boolean().optional(), overCap: z.boolean().optional() }).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
   const ids = [...new Set(parsed.data.bookingIds)];
   const { guideId } = parsed.data;
@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
     // Private and join-in guests at one time are two tours: the first guide of either is added here.
     const kinds = await prisma.booking.findMany({ where: { date, slotIdx, status: { in: LIVE }, id: { notIn: ids } }, select: { isPrivate: true } });
     const ownTour = bookings.every((b) => b.isPrivate) || kinds.some((b) => b.isPrivate);
-    const reasons = await directAssignBlockers({ guideId, date, slotIdx, tourId }, { joining: true, ownTour });
+    const reasons = await directAssignBlockers({ guideId, date, slotIdx, tourId }, { joining: true, ownTour, outside: parsed.data.outside });
     if (reasons.length) return NextResponse.json({ error: "not-assignable", reasons, detail: reasons.join(" · ") }, { status: 409 });
     if (adding > PAX_PER_GUIDE && !overCap) return NextResponse.json({ error: "over-cap", detail: `${adding} guests is over ${PAX_PER_GUIDE} for one guide — Split.` }, { status: 400 });
   }

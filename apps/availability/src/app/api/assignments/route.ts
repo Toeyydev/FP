@@ -66,6 +66,8 @@ const postSchema = z.object({
   // Put the guide on a tour still to come WITHOUT an offer to accept (agreed by phone,
   // or the LINE accept not reaching us). See lib/manual-assign.
   direct: z.boolean().optional(),
+  // With direct: the guide is an outside (one-off) guide the operator chose on purpose.
+  outside: z.boolean().optional(),
 });
 
 function isOps(role?: string) {
@@ -79,7 +81,7 @@ export async function POST(req: NextRequest) {
   }
   const parsed = postSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "bad body" }, { status: 400 });
-  const { guideId, date, slotIdx, tourId, pax, note, direct } = parsed.data;
+  const { guideId, date, slotIdx, tourId, pax, note, direct, outside } = parsed.data;
 
   // RECORDING A TOUR THAT ALREADY RAN.
   //
@@ -126,7 +128,7 @@ export async function POST(req: NextRequest) {
   }
 
   if (direct) {
-    const reasons = await directAssignBlockers({ guideId, date, slotIdx, tourId });
+    const reasons = await directAssignBlockers({ guideId, date, slotIdx, tourId }, { outside });
     if (reasons.length) return NextResponse.json({ error: "not-assignable", reasons }, { status: 409 });
     const r = await directAssign({ guideId, date, slotIdx, tourId, pax, note }, { id: session!.user!.id ?? null, role: session!.user!.role ?? null });
     return NextResponse.json({ ok: true, assigned: true, direct: true, bookings: r.bookings, offersClosed: r.offersClosed });

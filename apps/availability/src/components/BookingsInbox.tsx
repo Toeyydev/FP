@@ -1,5 +1,6 @@
 "use client";
 
+import { NEW_GUIDE, OUTSIDE_LABEL, OutsideGuideFields, createOutsideGuide, outsideReady, type OutsideDraft } from "@/components/OutsideGuide";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { AuthHeader } from "@/components/AuthHeader";
 import { OperatorNav } from "@/components/OperatorNav";
@@ -50,6 +51,8 @@ export default function BookingsInbox() {
   const [monthFilter, setMonthFilter] = useState(""); // YYYY-MM filter for the inbox
   const [guides, setGuides] = useState<{ guideId: string; displayName: string; online: boolean; languages: string; external: boolean }[]>([]);
   const [grpGuide, setGrpGuide] = useState<Record<string, string>>({});
+  // An outside guide typed in on a card (key = the card's key, or the first waiting booking's id).
+  const [outside, setOutside] = useState<Record<string, OutsideDraft>>({});
   const [addPick, setAddPick] = useState<Record<string, string>>({}); // first waiting booking id -> guide to add
   const [availMap, setAvailMap] = useState<Record<string, string[]>>({}); // "date|slot" -> available guideIds
   const [openDates, setOpenDates] = useState<Record<string, boolean>>({});
@@ -168,12 +171,31 @@ export default function BookingsInbox() {
   // still refuses a clash, leave, a blocked day or a slot someone already has.
   // A tour several guides share: give its waiting bookings to one of them (owner, 22 Nov 2026).
   const [placing, setPlacing] = useState("");
+  /** The outside guide typed on a card gets a guide number and joins the list, chosen. */
+  async function makeOutside(k: string): Promise<{ guideId: string; name: string } | null> {
+    const c = await createOutsideGuide(outside[k]);
+    if (!c.ok) { setMsg(`Not assigned: ${c.reason}`); return null; }
+    setGuides((g) => [...g, { guideId: c.guideId, displayName: c.name, online: false, languages: "", external: true }]);
+    return c;
+  }
+
   async function placeGroup(items: Booking[], guideId: string, name: string, addGuide = false, overTo = 0) {
     // Over the seat cap is the office's call (owner, 25 Dec 2026) — asked once, then sent as such.
     if (overTo && !confirm(`${guideId} ${name} จะดูแล ${overTo} pax — เกิน ${CAP} คนต่อไกด์\n\nยืนยันให้ลูกค้ากลุ่มนี้กับ ${name}?`)) return;
-    if (addGuide && !confirm(`Add ${guideId} ${name} to this tour as one more guide, with ${items.reduce((s, b) => s + (b.pax ?? 0), 0)} pax?\n\nNo offer to accept — use this when the guide has agreed. They get the tour in their schedule and are told.`)) return;
+    const isNew = guideId === NEW_GUIDE;
+    let isOutside = isNew || guides.find((g) => g.guideId === guideId)?.external === true;
+    if (isNew) name = (outside[items[0].id]?.fullName ?? "").trim();
+    if (addGuide && !confirm(isOutside
+      ? `Add the outside guide ${name} to this tour as one more guide, with ${items.reduce((s, b) => s + (b.pax ?? 0), 0)} pax?\n\nNo offer and no message — an outside guide has no FolkOPS account.`
+      : `Add ${guideId} ${name} to this tour as one more guide, with ${items.reduce((s, b) => s + (b.pax ?? 0), 0)} pax?\n\nNo offer to accept — use this when the guide has agreed. They get the tour in their schedule and are told.`)) return;
     setPlacing(guideId);
-    const r = await fetch("/api/bookings/place", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bookingIds: items.map((b) => b.id), guideId, ...(addGuide ? { addGuide: true } : {}), ...(overTo ? { overCap: true } : {}) }) });
+    if (isNew) {
+      const c = await makeOutside(items[0].id);
+      if (!c) { setPlacing(""); return; }
+      guideId = c.guideId; name = c.name; isOutside = true;
+      setAddPick((x) => ({ ...x, [items[0].id]: c.guideId }));
+    }
+    const r = await fetch("/api/bookings/place", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bookingIds: items.map((b) => b.id), guideId, ...(addGuide ? { addGuide: true } : {}), ...(addGuide && isOutside ? { outside: true } : {}), ...(overTo ? { overCap: true } : {}) }) });
     const d = await r.json().catch(() => ({}));
     setPlacing("");
     if (!r.ok) { setMsg(`Not given: ${d.detail ?? `error ${r.status}`}`); return; }
@@ -185,10 +207,19 @@ export default function BookingsInbox() {
   async function assignGroup(key: string, items: Booking[], guideId: string) {
     const date = items[0].date!; const slotIdx = items[0].slotIdx!; const tourId = groupTourId(items);
     const pax = items.reduce((s, b) => s + (b.pax ?? 0), 0) || undefined;
-    const g = guides.find((x) => x.guideId === guideId);
-    if (!confirm(`Assign ${guideId}${g ? ` ${g.displayName}` : ""} to ${SLOTS[slotIdx]?.start ?? ""} on ${date} directly?\n\nNo offer is sent to accept — use this when the guide has already agreed. They get the tour in their schedule.${(pax ?? 0) > CAP ? `\n\n${pax} pax is over the ${CAP}-pax cap.` : ""}`)) return;
+    let g = guides.find((x) => x.guideId === guideId);
+    const isNew = guideId === NEW_GUIDE;
+    const isOutside = isNew || g?.external === true;
+    const who = isNew ? `the outside guide ${(outside[key]?.fullName ?? "").trim()}` : `${guideId}${g ? ` ${g.displayName}` : ""}`;
+    if (!confirm(`Assign ${who} to ${SLOTS[slotIdx]?.start ?? ""} on ${date} directly?\n\n${isOutside ? "No offer and no message — an outside guide has no FolkOPS account." : "No offer is sent to accept — use this when the guide has already agreed. They get the tour in their schedule."}${(pax ?? 0) > CAP ? `\n\n${pax} pax is over the ${CAP}-pax cap.` : ""}`)) return;
+    if (isNew) {
+      const c = await makeOutside(key);
+      if (!c) return;
+      guideId = c.guideId; g = { guideId: c.guideId, displayName: c.name, online: false, languages: "", external: true };
+      setGrpGuide((x) => ({ ...x, [key]: c.guideId }));
+    }
     const note = `${items.length} booking(s): ${items.map((b) => bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—").join(", ")}`.slice(0, 280);
-    const r = await fetch("/api/assignments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ guideId, date, slotIdx, tourId, pax: pax && pax <= 50 ? pax : undefined, note, direct: true }) });
+    const r = await fetch("/api/assignments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ guideId, date, slotIdx, tourId, pax: pax && pax <= 50 ? pax : undefined, note, direct: true, ...(isOutside ? { outside: true } : {}) }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { setMsg(Array.isArray(d.reasons) && d.reasons.length ? `Not assigned: ${d.reasons.join(" · ")}` : "Assign failed."); return; }
     setMsg(`✓ Assigned ${guideId}${g ? ` · ${g.displayName}` : ""} — ${SLOTS[slotIdx]?.start ?? ""} ${date}.`);
@@ -552,13 +583,17 @@ export default function BookingsInbox() {
                                   const free = (g: { guideId: string }) => !availMap[slotKey] || availMap[slotKey].includes(g.guideId);
                                   const list = guides.filter((g) => !g.external && !on.has(g.guideId));
                                   const name = guides.find((g) => g.guideId === pick)?.displayName ?? pick;
+                                  const pickedOutside = guides.some((g) => g.guideId === pick && g.external);
                                   return (
                                     <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
                                       <select className="search js-add-guide" style={{ flex: "none", width: 168 }} value={pick} onChange={(e) => setAddPick((x) => ({ ...x, [k]: e.target.value }))} title={`Add one more guide to this tour (up to ${MAX_GUIDES_PER_TOUR})`}>
                                         <option value="">+ Add a guide…</option>
                                         {[...list.filter(free), ...list.filter((g) => !free(g))].map((g) => <option key={g.guideId} value={g.guideId}>{g.online ? "🟢" : "⚪"} {g.guideId} · {g.displayName}{free(g) ? "" : " — not marked free"}</option>)}
+                                        {pickedOutside && <option value={pick}>{pick} · {name} (ไกด์นอก)</option>}
+                                        <option value={NEW_GUIDE}>{OUTSIDE_LABEL}</option>
                                       </select>
-                                      {pick && <button className="btn sm primary js-add-guide-go" disabled={!!placing || waitingPax > CAP} onClick={() => placeGroup(waiting, pick, name, true)}>{placing === pick ? "Adding…" : `Add & give ${waitingPax} pax`}</button>}
+                                      {pick === NEW_GUIDE && <OutsideGuideFields label="this tour" value={outside[k]} disabled={!!placing} onChange={(v) => setOutside((o) => ({ ...o, [k]: v }))} />}
+                                      {pick && <button className="btn sm primary js-add-guide-go" disabled={!!placing || waitingPax > CAP || (pick === NEW_GUIDE && !outsideReady(outside[k]))} onClick={() => placeGroup(waiting, pick, name, true)}>{placing === pick ? "Adding…" : `Add & give ${waitingPax} pax`}</button>}
                                     </span>
                                   );
                                 })()}
@@ -585,18 +620,21 @@ export default function BookingsInbox() {
                                     const list = guides.filter((g) => !g.external);
                                     return [...list.filter(free), ...list.filter((g) => !free(g))].map((g) => <option key={g.guideId} value={g.guideId}>{g.online ? "🟢" : "⚪"} {g.guideId} · {g.displayName}{free(g) ? "" : " — not marked free"}</option>);
                                   })()}
+                                  {guides.filter((g) => g.external && g.guideId === grpGuide[key]).map((g) => <option key={g.guideId} value={g.guideId}>{g.guideId} · {g.displayName} (ไกด์นอก)</option>)}
+                                  <option value={NEW_GUIDE}>{OUTSIDE_LABEL}</option>
                                 </select>
+                                {grpGuide[key] === NEW_GUIDE && <OutsideGuideFields label={`${SLOTS[slotIdx]?.start ?? ""} on ${date}`} value={outside[key]} onChange={(v) => setOutside((o) => ({ ...o, [key]: v }))} />}
                                 {grpGuide[key]
                                   ? <>
-                                      <button className="btn sm primary" onClick={() => offerGroup(key, items, grpGuide[key])}>📨 Offer to guide</button>
-                                      <button className="btn sm" title="Put this guide on the tour now, without an offer to accept — for a job already agreed by phone or LINE" onClick={() => assignGroup(key, items, grpGuide[key])}>{pax > CAP ? "Assign directly (over cap)" : "Assign directly"}</button>
+                                      {!guides.some((g) => g.external && g.guideId === grpGuide[key]) && grpGuide[key] !== NEW_GUIDE && <button className="btn sm primary" onClick={() => offerGroup(key, items, grpGuide[key])}>📨 Offer to guide</button>}
+                                      <button disabled={grpGuide[key] === NEW_GUIDE && !outsideReady(outside[key])} className="btn sm js-assign-direct" title="Put this guide on the tour now, without an offer to accept — for a job already agreed by phone or LINE" onClick={() => assignGroup(key, items, grpGuide[key])}>{pax > CAP ? "Assign directly (over cap)" : "Assign directly"}</button>
                                     </>
                                   : <button className="btn sm primary" onClick={() => offerGroup(key, items)}>📣 Offer all</button>}
                                 {pax > CAP && <button className="btn sm" title="Split this over-capacity slot across several guides instead" onClick={() => openSplit(items)}>Split across guides</button>}
                                 <button className="btn sm line js-join-open" title="รวมรอบ — put these guests on a tour another guide already runs (e.g. one 14:00 guest onto the 13:30 departure)" onClick={() => setJoinFor({ date, slotIdx, tourId, items })}><MergeIcon />รวมรอบ</button>
                               </>
                             )}
-                            <button className="btn sm" title="Export this tour's job sheet as a PDF (Save as PDF in the print dialog)" onClick={() => openJobSheetPdf(items, assignedGuide || grpGuide[key])}>📄 Job sheet PDF</button>
+                            <button className="btn sm" title="Export this tour's job sheet as a PDF (Save as PDF in the print dialog)" onClick={() => openJobSheetPdf(items, assignedGuide || (grpGuide[key] === NEW_GUIDE ? "" : grpGuide[key]))}>📄 Job sheet PDF</button>
                             {assignedGuide
                               ? <a className="btn sm" href={`/job-sheet?guideId=${assignedGuide}&date=${date}&slotIdx=${slotIdx}`}>Job sheet</a>
                               : <button className="btn sm danger" title="Delete this job and its bookings" onClick={() => deleteGroup(items)}>🗑</button>}
