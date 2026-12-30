@@ -10,8 +10,9 @@ export const RATE_KIND_LABEL: Record<RateKind, string> = {
   UNKNOWN: "not recognised",
 };
 
-/** Rate titles verified (in Bókun's rate configuration) to be a guided experience without tickets. Empty until one is. */
-export const GUIDED_TITLES: readonly string[] = [];
+/** Rate titles verified to be a guided experience without tickets (lower case).
+ *  "Only for you" — the private rate — has no tickets included (owner, 31 Dec 2026). */
+export const GUIDED_TITLES: readonly string[] = ["only for you"];
 const NEGATED = /\b(no|not|without|excluding|excluded|excludes?|excl\.?|except)\b[^.]*\btickets?\b|\btickets?\s+(are\s+)?not\s+included\b/i;
 const TICKETS_INCLUDED = /\b(with|incl(?:uding|udes|uded)?)\s+(all\s+)?(the\s+)?(entrance\s+|entry\s+|admission\s+)?tickets?\b|\btickets?\s+(are\s+)?included\b/i;
 
