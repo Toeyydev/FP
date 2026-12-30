@@ -31,6 +31,8 @@ type Done = { kind: "recorded"; guideId: string; name: string } | { kind: "share
 const nextDay = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10);
 const dLong = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
+const NEW_GUIDE = "__new";
+
 export default function RecordPastTourDialog({ date, onClose, onChanged }: { date: string; onClose: () => void; onChanged: () => void }) {
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [guides, setGuides] = useState<Guide[]>([]);
@@ -38,6 +40,8 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
   const [tourPick, setTourPick] = useState<Record<number, string>>({});
   const [error, setError] = useState("");
   const [pick, setPick] = useState<Record<number, string>>({});
+  // An outside guide who is not in FolkOPS yet: typed in here, per slot (pick = NEW_GUIDE).
+  const [outside, setOutside] = useState<Record<number, { fullName: string; phone: string }>>({});
   const [busy, setBusy] = useState<number | null>(null);
   const [done, setDone] = useState<Record<number, Done>>({});
   const [failed, setFailed] = useState<Record<number, string>>({});
@@ -74,10 +78,25 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
   }, [close]);
 
   async function record(s: Slot) {
-    const guideId = pick[s.slotIdx];
+    let guideId = pick[s.slotIdx];
     const chosenTour = tourPick[s.slotIdx];
     if (!guideId || (s.unmappedIds.length && !chosenTour)) return;
     setBusy(s.slotIdx); setFailed((f) => ({ ...f, [s.slotIdx]: "" }));
+    let guideName = guides.find((g) => g.guideId === guideId)?.name ?? guideId;
+    if (guideId === NEW_GUIDE) {
+      // The outside guide gets their guide number first; if recording then fails they stay
+      // chosen in the list, so pressing again does not make a second one.
+      const o = outside[s.slotIdx];
+      try {
+        const c = await fetch("/api/guides/one-off", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fullName: o?.fullName ?? "", phone: o?.phone.trim() || undefined }) });
+        const cd = await c.json().catch(() => ({}));
+        if (!c.ok || !cd.guideId) { setFailed((f) => ({ ...f, [s.slotIdx]: (cd.reasons ?? []).join(" · ") || `Could not add the guide (${c.status})` })); setBusy(null); return; }
+        const made = { guideId: String(cd.guideId), name: String(cd.name), external: true };
+        guideId = made.guideId; guideName = made.name;
+        setGuides((g) => [...g, made]);
+        setPick((p) => ({ ...p, [s.slotIdx]: made.guideId }));
+      } catch { setFailed((f) => ({ ...f, [s.slotIdx]: "Connection problem — nothing was recorded" })); setBusy(null); return; }
+    }
     const note = `Recorded after the tour: ${s.bookings.map((b) => b.ref).join(", ")}`.slice(0, 280);
     try {
       // Connect the tour first: the bookings that came with no product name get the
@@ -90,7 +109,7 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
       const r = await fetch("/api/assignments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ guideId, date, slotIdx: s.slotIdx, tourId, pax: s.pax > 0 && s.pax <= 50 ? s.pax : undefined, note, direct: true }) });
       const d = await r.json().catch(() => ({}));
       if (r.ok && (d.recorded || d.assigned)) {
-        setDone((x) => ({ ...x, [s.slotIdx]: { kind: "recorded", guideId, name: guides.find((g) => g.guideId === guideId)?.name ?? guideId } }));
+        setDone((x) => ({ ...x, [s.slotIdx]: { kind: "recorded", guideId, name: guideName } }));
         // The bookings are connected now: show the tour they got, not "Tour not connected".
         if (s.unmappedIds.length) {
           const t = tours.find((x) => x.id === chosenTour);
@@ -156,7 +175,7 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
 
   const startSharing = (s: Slot) => {
     const have = s.staffedBy.map((g) => g.guideId);
-    const guides = have.length ? [...have, ""] : [pick[s.slotIdx] ?? "", ""];
+    const guides = have.length ? [...have, ""] : [pick[s.slotIdx] === NEW_GUIDE ? "" : pick[s.slotIdx] ?? "", ""];
     setMoving(null); setCancelling(null);
     setSharing({ slotIdx: s.slotIdx, guides, fixed: have.length, place: Object.fromEntries(s.bookings.map((b) => [b.id, Math.max(0, have.indexOf(b.guideId ?? ""))])) });
   };
@@ -321,8 +340,17 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
                     <select aria-label={`Guide for ${s.time}`} className="search" style={{ flex: "1 1 200px", minWidth: 0 }} value={pick[s.slotIdx] ?? ""} onChange={(e) => setPick((p) => ({ ...p, [s.slotIdx]: e.target.value }))} disabled={busy !== null}>
                       <option value="">Who guided this tour?</option>
                       {guides.map((g) => <option key={g.guideId} value={g.guideId}>{g.guideId} · {g.name}{g.external ? " (one-off)" : ""}</option>)}
+                      {isPast && <option value={NEW_GUIDE}>+ ไกด์นอก · Outside guide, not on the list…</option>}
                     </select>
-                    <button className="btn sm primary" onClick={() => record(s)} disabled={!pick[s.slotIdx] || (s.unmappedIds.length > 0 && !tourPick[s.slotIdx]) || busy !== null}>{busy === s.slotIdx ? "Recording…" : "Record guide"}</button>
+                    {pick[s.slotIdx] === NEW_GUIDE && (
+                      <div className="js-outside-guide" style={{ flex: "1 1 100%", display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <input aria-label={`Outside guide's full name for ${s.time}`} className="search" style={{ flex: "2 1 180px", minWidth: 0 }} placeholder="Full name · ชื่อ-นามสกุล *" autoComplete="off" value={outside[s.slotIdx]?.fullName ?? ""} disabled={busy !== null}
+                          onChange={(e) => setOutside((o) => ({ ...o, [s.slotIdx]: { phone: o[s.slotIdx]?.phone ?? "", fullName: e.target.value } }))} />
+                        <input aria-label={`Outside guide's phone for ${s.time}`} className="search" style={{ flex: "1 1 120px", minWidth: 0 }} placeholder="Phone · เบอร์โทร" inputMode="tel" autoComplete="off" value={outside[s.slotIdx]?.phone ?? ""} disabled={busy !== null}
+                          onChange={(e) => setOutside((o) => ({ ...o, [s.slotIdx]: { fullName: o[s.slotIdx]?.fullName ?? "", phone: e.target.value } }))} />
+                      </div>
+                    )}
+                    <button className="btn sm primary js-record" onClick={() => record(s)} disabled={!pick[s.slotIdx] || (pick[s.slotIdx] === NEW_GUIDE && (outside[s.slotIdx]?.fullName ?? "").trim().length < 2) || (s.unmappedIds.length > 0 && !tourPick[s.slotIdx]) || busy !== null}>{busy === s.slotIdx ? "Recording…" : "Record guide"}</button>
                     <button className="btn sm ghost" onClick={() => closeBookings(s)} disabled={busy !== null} title="The tour did not really run with a guide — archive its bookings">Didn&rsquo;t run…</button>
                     <button className="btn sm ghost js-move-open" onClick={() => setMoving({ slotIdx: s.slotIdx, date: nextDay(date), to: 0 })} disabled={busy !== null} title="The guest changed to another date or time — move the booking there">Move…</button>
                     <button className="btn sm ghost js-cancel-open" onClick={() => { setMoving(null); setCancelling({ slotIdx: s.slotIdx, ids: new Set() }); }} disabled={busy !== null} title="The guest cancelled — mark the booking Cancelled">Cancelled…</button>
