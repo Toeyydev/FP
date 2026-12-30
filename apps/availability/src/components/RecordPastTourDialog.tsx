@@ -70,6 +70,9 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
     } catch { setError("Could not reach the server"); setSlots([]); }
   }, [date]);
   useEffect(() => { load(); }, [load]);
+  // "+ Add another guide" on a tour just recorded: the day is reloaded so the first guide
+  // is the fixed first row, then the form opens.
+  const [shareAfterLoad, setShareAfterLoad] = useState<number | null>(null);
 
   const close = useCallback(() => { if (busy !== null) return; if (changed) onChanged(); onClose(); }, [busy, changed, onChanged, onClose]);
   useEffect(() => {
@@ -178,6 +181,14 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
     setShareOutside({});
     setSharing({ slotIdx: s.slotIdx, guides, fixed: have.length, place: Object.fromEntries(s.bookings.map((b) => [b.id, Math.max(0, have.indexOf(b.guideId ?? ""))])) });
   };
+  useEffect(() => {
+    if (shareAfterLoad === null) return;
+    const s = (slots ?? []).find((x) => x.slotIdx === shareAfterLoad);
+    if (!s?.staffedBy.length) return;
+    setShareAfterLoad(null);
+    startSharing(s);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slots, shareAfterLoad]);
   async function recordShared(s: Slot) {
     if (!sharing || sharing.slotIdx !== s.slotIdx) return;
     const chosenTour = tourPick[s.slotIdx];
@@ -302,6 +313,8 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }} aria-live="polite">
                     <span className="badge active">✓ Recorded {d.guideId} · {d.name}</span>
                     <a className="btn sm" href={`/job-sheet?guideId=${encodeURIComponent(d.guideId)}&date=${date}&slotIdx=${s.slotIdx}`}>Open job sheet →</a>
+                    {/* One guide first; a second one is added only after, on purpose (owner 2026-12-31). */}
+                    {isPast && <button className="btn sm ghost js-share-open" onClick={() => { setShareAfterLoad(s.slotIdx); load(); }} disabled={busy !== null} title="This tour ran with more than one guide — add the next one, and who each booking went with">+ Add another guide</button>}
                   </div>
                 ) : d?.kind === "shared" ? (
                   <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }} aria-live="polite">
@@ -360,7 +373,6 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
                     <button className="btn sm ghost" onClick={() => closeBookings(s)} disabled={busy !== null} title="The tour did not really run with a guide — archive its bookings">Didn&rsquo;t run…</button>
                     <button className="btn sm ghost js-move-open" onClick={() => setMoving({ slotIdx: s.slotIdx, date: nextDay(date), to: 0 })} disabled={busy !== null} title="The guest changed to another date or time — move the booking there">Move…</button>
                     <button className="btn sm ghost js-cancel-open" onClick={() => { setMoving(null); setCancelling({ slotIdx: s.slotIdx, ids: new Set() }); }} disabled={busy !== null} title="The guest cancelled — mark the booking Cancelled">Cancelled…</button>
-                    {isPast && <button className="btn sm ghost js-share-open" onClick={() => startSharing(s)} disabled={busy !== null} title="This tour ran with more than one guide — record each, and who each booking went with">+ Add another guide</button>}
                   </div>
                 )}
                 {failed[s.slotIdx] && <Note tone="danger">{failed[s.slotIdx]}</Note>}
