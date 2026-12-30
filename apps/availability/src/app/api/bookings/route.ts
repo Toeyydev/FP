@@ -184,7 +184,12 @@ export async function GET(req: NextRequest) {
     // Private and join-in at one time are two tours with two guides. While nobody runs this
     // booking's own tour, it gets its own guide here (api/bookings/place, addGuide): an offer is
     // for a whole time and would be refused.
-    const otherKind = !mine && !needsGuide && !onTour.length && !!b.tourId && b.date != null && b.slotIdx != null && b.status === "PENDING"
+    //
+    // "Assigned" with no guide counts as waiting too: a booking moved to another round keeps the
+    // status of the round it left, and nobody guides it here (30 Dec 2026 — a private party moved
+    // to 08:30 beside the join-in group had only the two whole-time buttons, both refused).
+    const waitingHere = b.status === "PENDING" || (b.status === "ASSIGNED" && !b.assignedGuideId);
+    const otherKind = !mine && !needsGuide && !onTour.length && !!b.tourId && b.date != null && b.slotIdx != null && waitingHere
       && (at.some((a) => b.isPrivate || isPrivateTourId(a.tourId)) || bookings.some((x) => x.id !== b.id && x.date === b.date && x.slotIdx === b.slotIdx && x.tourId !== b.tourId && x.isPrivate !== b.isPrivate));
     if (otherKind) return { guideId: null, guide: null, needsGuide: [], groupFull: false, otherTourGuide: null };
     const other = mine || needsGuide ? undefined : at[0];

@@ -26,7 +26,7 @@ const NAME = "Example : Grand Palace , Wat Pho & Wat Arun";
 const req = (url: string, body: unknown) => new NextRequest(url, { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
 const update = async (body: Record<string, unknown>) => { const r = await POST(req("http://test.local/api/bookings", { action: "update", ...body })); return { status: r.status, body: await r.json() }; };
 const place = async (id: string, guideId: string) => { const r = await PLACE(req("http://test.local/api/bookings/place", { bookingIds: [id], guideId, addGuide: true })); return { status: r.status, body: await r.json() }; };
-const inbox = async () => (await (await GET(new NextRequest("http://test.local/api/bookings"))).json()).bookings as { externalRef: string; guideId: string | null; needsGuide: unknown[] | null }[];
+const inbox = async () => (await (await GET(new NextRequest("http://test.local/api/bookings"))).json()).bookings as { externalRef: string; guideId: string | null; needsGuide: unknown[] | null; otherTourGuide?: unknown }[];
 const arrive = (ref: string, t: string, isPrivate: boolean, pax = 2) => importParsed(
   { externalId: `EX-${ref}`, externalRef: ref, confirmationCode: `CODE-${ref}`, customerName: `Guest ${ref}`, date: DATE, pax, productName: NAME, rateTitle: isPrivate ? "Private only your group - excluded entrance tickets" : "Standard rate", startTime: t, slotIdx: at(t) },
   { source: "GetYourGuide", cancelled: false, via: "webhook" });
@@ -117,6 +117,21 @@ describe("private and join-in at 08:30", () => {
     expect([await sheetRefs("G-961"), await sheetRefs("G-962")]).toEqual([["EXPRIV"], ["EXJOIN"]]);
     await reconcileAssignedBookings(true);
     expect([await sheetRefs("G-961"), await sheetRefs("G-962")]).toEqual([["EXPRIV"], ["EXJOIN"]]);
+  });
+  it("a private party moved here from another round, still marked Assigned with no guide, gets its own guide", async () => {
+    await arrive("EXJOIN", "08:30", false);
+    await prisma.assignment.create({ data: { guideId: "G-962", date: DATE, slotIdx: at("08:30"), tourId: "T-001", pax: 2 } });
+    await prisma.booking.update({ where: { id: (await row("EXJOIN")).id }, data: { status: "OFFERED" } });
+    await arrive("EXPRIV", "10:30", true);
+    // The office moves it to 08:30; it carries a stale "Assigned" and no guide.
+    await prisma.booking.update({ where: { id: (await row("EXPRIV")).id }, data: { slotIdx: at("08:30"), tourId: "T-010", status: "ASSIGNED", datePinned: true } });
+    const card = (await inbox()).find((b) => b.externalRef === "EXPRIV");
+    expect(card, "offered its own guide, not the whole-time buttons").toMatchObject({ guideId: null, needsGuide: [], otherTourGuide: null });
+    const r = await place((await row("EXPRIV")).id, "G-961");
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(await jobs()).toEqual([["G-961", "T-010", "08:30"], ["G-962", "T-001", "08:30"]]);
+    expect(await sheetRefs("G-961")).toEqual(["EXPRIV"]);
+    expect(await row("EXJOIN"), "the join-in guide keeps their guest").toMatchObject({ assignedGuideId: "G-962" });
   });
   it("a join-in booking arriving later goes to the join-in guide, never the private one", async () => {
     await arrive("EXPRIV", "08:30", true); await arrive("EXJOIN", "08:30", false);
