@@ -62,6 +62,7 @@ async function seed() {
   // 08:30: three bookings, no guide. 13:30: one big booking, one guide recorded already.
   const open = [await mk("E2E-SG-1", 0, 4), await mk("E2E-SG-2", 0, 3), await mk("E2E-SG-3", 0, 2)];
   const big = await mk("E2E-SG-BIG", 2, 15, "ASSIGNED");
+  await mk("E2E-SG-OUT", 7, 8); // 18:30: ran with an outside guide who is not in FolkOPS
   await prisma.assignment.create({ data: { guideId: "G-972", date: DAY, slotIdx: 2, tourId: "T-900", pax: 15 } });
   return { open, big };
 }
@@ -145,6 +146,25 @@ try {
   await page.waitForFunction(() => /13:30 is now shared by G-972 Ploy Example and G-973 Mai Example/i.test(document.querySelector(".modal")?.innerText ?? ""), { timeout: 20000 });
   check("the colleague has a job of their own with no booking; the first guide keeps theirs", (await jobs(2)) === "G-972:15,G-973:null", await jobs(2));
   check("the big booking stays with the first guide", (await prisma.booking.findUniqueOrThrow({ where: { id: data.big.id } })).assignedGuideId === "G-972");
+
+  // 3 — an outside guide who is not on the list: typed in, gets a guide number and the job.
+  const sel = 'select[aria-label="Guide for 18:30"]';
+  await page.waitForSelector(sel, { timeout: 15000 });
+  await page.select(sel, "__new");
+  await page.waitForSelector(".js-outside-guide");
+  const recBtn = async () => page.evaluate(() => [...document.querySelectorAll(".recpast-slot")].find((x) => /18:30/.test(x.innerText)).querySelector(".js-record").disabled);
+  check("an outside guide cannot be recorded before their name is typed", await recBtn());
+  await page.type('input[aria-label="Outside guide\'s full name for 18:30"]', "Somchai Example");
+  await page.type('input[aria-label="Outside guide\'s phone for 18:30"]', "0800000000");
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "outside-guide-form.png") });
+  check("the form fits a phone screen", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.evaluate(() => [...document.querySelectorAll(".recpast-slot")].find((x) => /18:30/.test(x.innerText)).querySelector(".js-record").click());
+  await page.waitForFunction(() => /Recorded G-974 · Somchai Example/i.test(document.querySelector(".modal")?.innerText ?? ""), { timeout: 20000 });
+  const out = await prisma.user.findUnique({ where: { guideId: "G-974" } });
+  check("the outside guide has a guide number, no login and is never offered work", !!out && out.external && out.offerBlocked && !out.passwordHash && out.phone === "0800000000", JSON.stringify(out && { e: out.external, o: out.offerBlocked }));
+  check("they hold the 18:30 job with its booking", (await jobs(7)) === "G-974:8" && (await prisma.booking.findFirstOrThrow({ where: { externalRef: "E2E-SG-OUT" } })).status === "ASSIGNED", await jobs(7));
+  check("they have a job sheet", (await prisma.jobSheet.count({ where: { guideId: "G-974", date: DAY, slotIdx: 7 } })) === 1);
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "outside-guide-done.png") });
   check("nobody was notified", (await prisma.notification.count()) === 0);
   check("both are on record as shared, not notified", (await prisma.auditLog.count({ where: { action: "assign.recorded_past_shared" } })) === 2);
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "shared-guides-done.png") });
