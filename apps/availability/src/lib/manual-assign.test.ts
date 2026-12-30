@@ -27,4 +27,9 @@ describe("manualAssignBlockers", () => {
     expect(manualAssignBlockers({ ...ok, guide: { role: "OPERATOR", state: "ACTIVE", external: false } })).toEqual(["G-900 is not a guide"]);
     expect(manualAssignBlockers({ ...ok, staffedBy: ["G-900"] })).toEqual(["G-900 already has this tour"]);
   });
+  it("an outside guide the operator chose on purpose can be put on the tour", () => {
+    const outside = { ...ok, guide: { role: "GUIDE", state: "ACTIVE", external: true } };
+    expect(manualAssignBlockers(outside)).toEqual(["G-900 is a one-off guide and is not booked again"]);
+    expect(manualAssignBlockers({ ...outside, allowExternal: true })).toEqual([]);
+  });
 });

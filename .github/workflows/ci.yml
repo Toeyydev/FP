@@ -296,6 +296,14 @@ jobs:
           AUTH_SECRET: ci-build-only-not-a-real-secret
           E2E_SCREEN_DIR: ${{ runner.temp }}/historical-evidence-screens/split-new-bookings
 
+      # An outside guide typed on a Bookings card (tour still to come) and as the second guide of a past tour.
+      - name: Outside guide on any job in a real browser
+        run: node scripts/e2e/outside-guide.mjs
+        env:
+          SKIP_ENV_VALIDATION: "1"
+          AUTH_SECRET: ci-build-only-not-a-real-secret
+          E2E_SCREEN_DIR: ${{ runner.temp }}/historical-evidence-screens/outside-guide
+
       # Jobs → Upcoming assigned jobs: 20 days ahead listed and found by name, offers not, two guides' sheets.
       - name: Upcoming assigned jobs in a real browser
         run: node scripts/e2e/upcoming-assigned.mjs

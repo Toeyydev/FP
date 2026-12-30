@@ -18,7 +18,8 @@ type Actor = { id: string | null; role: string | null };
 /** joining: one more guide on a tour that already has guides (api/bookings/place, add a guide). */
 /** ownTour: beside other guides at this time, on a tour nobody runs yet — a private party, or the
  *  join-in group beside one (lib/bookings tourForKind). */
-type DirectAssignOpts = { joining?: boolean; ownTour?: boolean };
+/** outside: the operator chose an outside (one-off) guide on purpose. */
+type DirectAssignOpts = { joining?: boolean; ownTour?: boolean; outside?: boolean };
 
 const todayBkk = () => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
 
@@ -38,6 +39,7 @@ export async function directAssignBlockers(i: DirectAssignInput, opts: DirectAss
   const r = manualAssignBlockers({
     guideId: i.guideId, date: i.date, today: todayBkk(), guide: g ? { role: g.role, state: g.state, external: !!g.external } : null, tourExists: !!tour,
     dateBlocked: !!blocked, onLeave: !!leave, staffedBy: opts.joining ? staffedBy.filter((x) => x === i.guideId) : staffedBy, clashSlotIdx: clash?.slotIdx ?? null,
+    allowExternal: opts.outside === true,
   });
   // One guide for the whole time would take the private and the join-in guests together.
   if (!opts.joining && crowdsPrivate(await prisma.booking.findMany({ where: { date: i.date, slotIdx: i.slotIdx, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } }, select: { isPrivate: true } }))) r.push(`${MIXED_REASON} (Split across guides)`);
@@ -91,9 +93,11 @@ export async function directAssign(i: DirectAssignInput, actor: Actor, opts: Dir
   // calendar invitation comes from Google. (A slot the guide already holds is refused
   // by the blockers, so this is always news to them.)
   const [g, tour] = await Promise.all([
-    prisma.user.findUnique({ where: { guideId }, select: { displayName: true } }),
+    prisma.user.findUnique({ where: { guideId }, select: { displayName: true, external: true } }),
     prisma.tour.findUnique({ where: { id: tourId }, select: { name: true, meetingPoint: true } }),
   ]);
+  // An outside guide has no login, phone app or LINE with us: there is nobody to tell.
+  if (g?.external) return { bookings: booked.count, offersClosed: open.length };
   const n = directAssignmentNotice({ guideName: g?.displayName ?? null, tourName: tour?.name ?? tourId, meetingPoint: tour?.meetingPoint ?? null, date, slotIdx, pax: i.pax ?? null });
   try {
     await notifyGuide(guideId, n.message, n.title, n.body, undefined, { url: `/tour-details?date=${date}&slotIdx=${slotIdx}`, email: false });

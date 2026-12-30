@@ -6,7 +6,8 @@
 // otherwise it runs with nobody on the system and the guide goes unpaid.
 //
 // The rules an accept enforces still apply here: a real, active guide; not a one-off
-// guide (never rebooked, owner rule); not a blocked day; not on approved leave; not a
+// guide unless the operator chose "outside guide" on purpose (they are never sent an
+// offer, owner rule — but an outside guide can be put on a tour, owner 2026-12-30); not a blocked day; not on approved leave; not a
 // tour at a clashing time that day; and not a slot somebody already has.
 //
 // Pure: the route (api/assignments, direct) loads the facts and writes the result.
@@ -24,6 +25,8 @@ export type ManualAssignFacts = {
   staffedBy: string[];
   /** The guide's own tour that day at a clashing time, if any. */
   clashSlotIdx: number | null;
+  /** The operator named an outside guide on purpose (never by an offer) — owner 2026-12-30. */
+  allowExternal?: boolean;
 };
 
 /** Every reason the guide cannot be put on this tour directly — all at once. */
@@ -33,7 +36,7 @@ export function manualAssignBlockers(f: ManualAssignFacts): string[] {
   if (!f.guide || f.guide.role !== "GUIDE") r.push(`${f.guideId} is not a guide`);
   else {
     if (f.guide.state !== "ACTIVE") r.push(`${f.guideId} is not active`);
-    if (f.guide.external) r.push(`${f.guideId} is a one-off guide and is not booked again`);
+    if (f.guide.external && !f.allowExternal) r.push(`${f.guideId} is a one-off guide and is not booked again`);
   }
   if (!f.tourExists) r.push("Unknown tour");
   if (f.dateBlocked) r.push("This day is blocked");

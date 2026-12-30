@@ -1,5 +1,6 @@
 "use client";
 
+import { NEW_GUIDE, OUTSIDE_LABEL, OutsideGuideFields, createOutsideGuide, outsideReady, type OutsideDraft } from "@/components/OutsideGuide";
 import { useCallback, useEffect, useState } from "react";
 import { Note } from "@/components/PeakPaymentDialog";
 import { SLOTS, SLOTS_BY_TIME } from "@/lib/slots";
@@ -31,8 +32,6 @@ type Done = { kind: "recorded"; guideId: string; name: string } | { kind: "share
 const nextDay = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) + 86400_000).toISOString().slice(0, 10);
 const dLong = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
-const NEW_GUIDE = "__new";
-
 export default function RecordPastTourDialog({ date, onClose, onChanged }: { date: string; onClose: () => void; onChanged: () => void }) {
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [guides, setGuides] = useState<Guide[]>([]);
@@ -41,7 +40,9 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
   const [error, setError] = useState("");
   const [pick, setPick] = useState<Record<number, string>>({});
   // An outside guide who is not in FolkOPS yet: typed in here, per slot (pick = NEW_GUIDE).
-  const [outside, setOutside] = useState<Record<number, { fullName: string; phone: string }>>({});
+  const [outside, setOutside] = useState<Record<number, OutsideDraft>>({});
+  // The same, for the rows of the more-than-one-guide form (key = row).
+  const [shareOutside, setShareOutside] = useState<Record<number, OutsideDraft>>({});
   const [busy, setBusy] = useState<number | null>(null);
   const [done, setDone] = useState<Record<number, Done>>({});
   const [failed, setFailed] = useState<Record<number, string>>({});
@@ -83,19 +84,16 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
     if (!guideId || (s.unmappedIds.length && !chosenTour)) return;
     setBusy(s.slotIdx); setFailed((f) => ({ ...f, [s.slotIdx]: "" }));
     let guideName = guides.find((g) => g.guideId === guideId)?.name ?? guideId;
+    let isOutside = guides.find((g) => g.guideId === guideId)?.external === true;
     if (guideId === NEW_GUIDE) {
       // The outside guide gets their guide number first; if recording then fails they stay
       // chosen in the list, so pressing again does not make a second one.
-      const o = outside[s.slotIdx];
-      try {
-        const c = await fetch("/api/guides/one-off", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fullName: o?.fullName ?? "", phone: o?.phone.trim() || undefined }) });
-        const cd = await c.json().catch(() => ({}));
-        if (!c.ok || !cd.guideId) { setFailed((f) => ({ ...f, [s.slotIdx]: (cd.reasons ?? []).join(" · ") || `Could not add the guide (${c.status})` })); setBusy(null); return; }
-        const made = { guideId: String(cd.guideId), name: String(cd.name), external: true };
-        guideId = made.guideId; guideName = made.name;
-        setGuides((g) => [...g, made]);
-        setPick((p) => ({ ...p, [s.slotIdx]: made.guideId }));
-      } catch { setFailed((f) => ({ ...f, [s.slotIdx]: "Connection problem — nothing was recorded" })); setBusy(null); return; }
+      const c = await createOutsideGuide(outside[s.slotIdx]);
+      if (!c.ok) { setFailed((f) => ({ ...f, [s.slotIdx]: c.reason })); setBusy(null); return; }
+      const made = { guideId: c.guideId, name: c.name, external: true };
+      guideId = made.guideId; guideName = made.name; isOutside = true;
+      setGuides((g) => [...g, made]);
+      setPick((p) => ({ ...p, [s.slotIdx]: made.guideId }));
     }
     const note = `Recorded after the tour: ${s.bookings.map((b) => b.ref).join(", ")}`.slice(0, 280);
     try {
@@ -106,7 +104,7 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
         if (!u.ok) { setFailed((f) => ({ ...f, [s.slotIdx]: `Could not connect the tour (${u.status}) — nothing was recorded` })); setBusy(null); return; }
       }
       const tourId = s.tours[0]?.id ?? chosenTour;
-      const r = await fetch("/api/assignments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ guideId, date, slotIdx: s.slotIdx, tourId, pax: s.pax > 0 && s.pax <= 50 ? s.pax : undefined, note, direct: true }) });
+      const r = await fetch("/api/assignments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ guideId, date, slotIdx: s.slotIdx, tourId, pax: s.pax > 0 && s.pax <= 50 ? s.pax : undefined, note, direct: true, ...(isOutside ? { outside: true } : {}) }) });
       const d = await r.json().catch(() => ({}));
       if (r.ok && (d.recorded || d.assigned)) {
         setDone((x) => ({ ...x, [s.slotIdx]: { kind: "recorded", guideId, name: guideName } }));
@@ -177,13 +175,15 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
     const have = s.staffedBy.map((g) => g.guideId);
     const guides = have.length ? [...have, ""] : [pick[s.slotIdx] === NEW_GUIDE ? "" : pick[s.slotIdx] ?? "", ""];
     setMoving(null); setCancelling(null);
+    setShareOutside({});
     setSharing({ slotIdx: s.slotIdx, guides, fixed: have.length, place: Object.fromEntries(s.bookings.map((b) => [b.id, Math.max(0, have.indexOf(b.guideId ?? ""))])) });
   };
   async function recordShared(s: Slot) {
     if (!sharing || sharing.slotIdx !== s.slotIdx) return;
     const chosenTour = tourPick[s.slotIdx];
-    const ids = sharing.guides;
-    if (ids.some((g) => !g) || new Set(ids).size !== ids.length) { setFailed((f) => ({ ...f, [s.slotIdx]: "Choose a different guide in each row" })); return; }
+    const ids = [...sharing.guides];
+    if (ids.some((g, i) => !g || (g === NEW_GUIDE && !outsideReady(shareOutside[i])))) { setFailed((f) => ({ ...f, [s.slotIdx]: "Choose a guide in each row — an outside guide needs a name" })); return; }
+    if (new Set(ids.filter((g) => g !== NEW_GUIDE)).size !== ids.filter((g) => g !== NEW_GUIDE).length) { setFailed((f) => ({ ...f, [s.slotIdx]: "Choose a different guide in each row" })); return; }
     if (s.unmappedIds.length && !chosenTour) { setFailed((f) => ({ ...f, [s.slotIdx]: "Choose the tour first" })); return; }
     setBusy(s.slotIdx); setFailed((f) => ({ ...f, [s.slotIdx]: "" }));
     try {
@@ -191,11 +191,22 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
         const u = await fetch("/api/bookings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "update", id, tourId: chosenTour }) });
         if (!u.ok) { setFailed((f) => ({ ...f, [s.slotIdx]: `Could not connect the tour (${u.status}) — nothing was recorded` })); setBusy(null); return; }
       }
+      // Outside guides get their guide number first; they then stay chosen in their row, so
+      // pressing again after a failure does not make them a second time.
+      const names: Record<string, string> = {};
+      for (let i = 0; i < ids.length; i++) {
+        if (ids[i] !== NEW_GUIDE) continue;
+        const c = await createOutsideGuide(shareOutside[i]);
+        if (!c.ok) { setFailed((f) => ({ ...f, [s.slotIdx]: c.reason })); setBusy(null); return; }
+        ids[i] = c.guideId; names[c.guideId] = c.name;
+        setGuides((g) => [...g, { guideId: c.guideId, name: c.name, external: true }]);
+        setSharing((x) => (x ? { ...x, guides: x.guides.map((v, k) => (k === i ? c.guideId : v)) } : x));
+      }
       const groups = ids.map((guideId, i) => ({ guideId, bookingIds: s.bookings.filter((b) => (sharing.place[b.id] ?? 0) === i).map((b) => b.id) }));
       const r = await fetch("/api/assignments/past", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ date, slotIdx: s.slotIdx, tourId: s.tours[0]?.id ?? chosenTour, groups }) });
       const d = await r.json().catch(() => ({}));
       if (r.ok && d.ok) {
-        const named = (d.guides as { guideId: string; pax: number | null }[]).map((g) => ({ ...g, name: guides.find((x) => x.guideId === g.guideId)?.name ?? s.staffedBy.find((x) => x.guideId === g.guideId)?.name ?? g.guideId }));
+        const named = (d.guides as { guideId: string; pax: number | null }[]).map((g) => ({ ...g, name: names[g.guideId] ?? guides.find((x) => x.guideId === g.guideId)?.name ?? s.staffedBy.find((x) => x.guideId === g.guideId)?.name ?? g.guideId }));
         setTouched(true);
         if (s.staffedBy.length) { await load(); setNotice(`✓ ${s.time} is now shared by ${named.map((g) => `${g.guideId} ${g.name}`).join(" and ")}. Nobody was notified.`); }
         else setDone((x) => ({ ...x, [s.slotIdx]: { kind: "shared", guides: named } }));
@@ -208,16 +219,18 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
     <div className="js-share-form" style={{ display: "grid", gap: 8 }}>
       <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>This tour ran with more than one guide · ทัวร์นี้มีไกด์มากกว่า 1 คน. Each guide gets their own job and job sheet; choose who each booking went with. Nobody is notified.</span>
       {sharing.guides.map((g, i) => (
-        <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <div key={i} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <b style={{ fontSize: 12.5, minWidth: 54 }}>Guide {i + 1}</b>
           <select aria-label={`Guide ${i + 1} for ${s.time}`} className="search" style={{ flex: 1, minWidth: 0 }} value={g} disabled={busy !== null || i < sharing.fixed}
             onChange={(e) => setSharing({ ...sharing, guides: sharing.guides.map((x, k) => (k === i ? e.target.value : x)) })}>
             <option value="">Choose the guide…</option>
             {guides.map((x) => <option key={x.guideId} value={x.guideId}>{x.guideId} · {x.name}{x.external ? " (one-off)" : ""}</option>)}
             {i < sharing.fixed && !guides.some((x) => x.guideId === g) && <option value={g}>{g} · {s.staffedBy.find((x) => x.guideId === g)?.name ?? g}</option>}
+            {i >= sharing.fixed && <option value={NEW_GUIDE}>{OUTSIDE_LABEL}</option>}
           </select>
           {i >= Math.max(2, sharing.fixed) && <button type="button" className="btn sm ghost" disabled={busy !== null} aria-label={`Remove guide ${i + 1}`}
-            onClick={() => setSharing({ ...sharing, guides: sharing.guides.filter((_, k) => k !== i), place: Object.fromEntries(Object.entries(sharing.place).map(([id, k]) => [id, k === i ? 0 : k > i ? k - 1 : k])) })}>×</button>}
+            onClick={() => { setShareOutside((o) => Object.fromEntries(Object.entries(o).filter(([k]) => Number(k) !== i).map(([k, v]) => [Number(k) > i ? Number(k) - 1 : Number(k), v]))); setSharing({ ...sharing, guides: sharing.guides.filter((_, k) => k !== i), place: Object.fromEntries(Object.entries(sharing.place).map(([id, k]) => [id, k === i ? 0 : k > i ? k - 1 : k])) }); }}>×</button>}
+          {g === NEW_GUIDE && <OutsideGuideFields label={`guide ${i + 1} at ${s.time}`} value={shareOutside[i]} disabled={busy !== null} onChange={(v) => setShareOutside((o) => ({ ...o, [i]: v }))} />}
         </div>
       ))}
       {sharing.guides.length < 4 && <button type="button" className="btn sm ghost" style={{ justifySelf: "start" }} disabled={busy !== null} onClick={() => setSharing({ ...sharing, guides: [...sharing.guides, ""] })}>+ Guide</button>}
@@ -228,14 +241,14 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
               <span style={{ flex: 1, minWidth: 0 }}>{b.ref} ×{b.pax ?? "?"} · {b.source}</span>
               <select aria-label={`Guide for booking ${b.ref}`} className="search" style={{ flex: "0 0 130px", width: 130 }} value={sharing.place[b.id] ?? 0} disabled={busy !== null}
                 onChange={(e) => setSharing({ ...sharing, place: { ...sharing.place, [b.id]: Number(e.target.value) } })}>
-                {sharing.guides.map((g, i) => <option key={i} value={i}>Guide {i + 1}{g ? ` · ${g}` : ""}</option>)}
+                {sharing.guides.map((g, i) => <option key={i} value={i}>Guide {i + 1}{g ? ` · ${g === NEW_GUIDE ? "ไกด์นอก" : g}` : ""}</option>)}
               </select>
             </label>
           ))}
         </div>
       )}
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <button className="btn sm primary js-share-confirm" onClick={() => recordShared(s)} disabled={busy !== null || sharing.guides.some((g) => !g)}>{busy === s.slotIdx ? "Recording…" : `Record ${sharing.guides.length} guides`}</button>
+        <button className="btn sm primary js-share-confirm" onClick={() => recordShared(s)} disabled={busy !== null || sharing.guides.some((g, i) => !g || (g === NEW_GUIDE && !outsideReady(shareOutside[i])))}>{busy === s.slotIdx ? "Recording…" : `Record ${sharing.guides.length} guides`}</button>
         <button className="btn sm ghost" onClick={() => setSharing(null)} disabled={busy !== null}>Back</button>
       </div>
       {s.staffedBy.length > 0 && failed[s.slotIdx] && <Note tone="danger">{failed[s.slotIdx]}</Note>}
@@ -340,17 +353,10 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
                     <select aria-label={`Guide for ${s.time}`} className="search" style={{ flex: "1 1 200px", minWidth: 0 }} value={pick[s.slotIdx] ?? ""} onChange={(e) => setPick((p) => ({ ...p, [s.slotIdx]: e.target.value }))} disabled={busy !== null}>
                       <option value="">Who guided this tour?</option>
                       {guides.map((g) => <option key={g.guideId} value={g.guideId}>{g.guideId} · {g.name}{g.external ? " (one-off)" : ""}</option>)}
-                      {isPast && <option value={NEW_GUIDE}>+ ไกด์นอก · Outside guide, not on the list…</option>}
+                      <option value={NEW_GUIDE}>{OUTSIDE_LABEL}</option>
                     </select>
-                    {pick[s.slotIdx] === NEW_GUIDE && (
-                      <div className="js-outside-guide" style={{ flex: "1 1 100%", display: "flex", gap: 8, flexWrap: "wrap" }}>
-                        <input aria-label={`Outside guide's full name for ${s.time}`} className="search" style={{ flex: "2 1 180px", minWidth: 0 }} placeholder="Full name · ชื่อ-นามสกุล *" autoComplete="off" value={outside[s.slotIdx]?.fullName ?? ""} disabled={busy !== null}
-                          onChange={(e) => setOutside((o) => ({ ...o, [s.slotIdx]: { phone: o[s.slotIdx]?.phone ?? "", fullName: e.target.value } }))} />
-                        <input aria-label={`Outside guide's phone for ${s.time}`} className="search" style={{ flex: "1 1 120px", minWidth: 0 }} placeholder="Phone · เบอร์โทร" inputMode="tel" autoComplete="off" value={outside[s.slotIdx]?.phone ?? ""} disabled={busy !== null}
-                          onChange={(e) => setOutside((o) => ({ ...o, [s.slotIdx]: { fullName: o[s.slotIdx]?.fullName ?? "", phone: e.target.value } }))} />
-                      </div>
-                    )}
-                    <button className="btn sm primary js-record" onClick={() => record(s)} disabled={!pick[s.slotIdx] || (pick[s.slotIdx] === NEW_GUIDE && (outside[s.slotIdx]?.fullName ?? "").trim().length < 2) || (s.unmappedIds.length > 0 && !tourPick[s.slotIdx]) || busy !== null}>{busy === s.slotIdx ? "Recording…" : "Record guide"}</button>
+                    {pick[s.slotIdx] === NEW_GUIDE && <OutsideGuideFields label={s.time} value={outside[s.slotIdx]} disabled={busy !== null} onChange={(v) => setOutside((o) => ({ ...o, [s.slotIdx]: v }))} />}
+                    <button className="btn sm primary js-record" onClick={() => record(s)} disabled={!pick[s.slotIdx] || (pick[s.slotIdx] === NEW_GUIDE && !outsideReady(outside[s.slotIdx])) || (s.unmappedIds.length > 0 && !tourPick[s.slotIdx]) || busy !== null}>{busy === s.slotIdx ? "Recording…" : "Record guide"}</button>
                     <button className="btn sm ghost" onClick={() => closeBookings(s)} disabled={busy !== null} title="The tour did not really run with a guide — archive its bookings">Didn&rsquo;t run…</button>
                     <button className="btn sm ghost js-move-open" onClick={() => setMoving({ slotIdx: s.slotIdx, date: nextDay(date), to: 0 })} disabled={busy !== null} title="The guest changed to another date or time — move the booking there">Move…</button>
                     <button className="btn sm ghost js-cancel-open" onClick={() => { setMoving(null); setCancelling({ slotIdx: s.slotIdx, ids: new Set() }); }} disabled={busy !== null} title="The guest cancelled — mark the booking Cancelled">Cancelled…</button>
