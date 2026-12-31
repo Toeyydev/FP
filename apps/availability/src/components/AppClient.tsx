@@ -1,5 +1,6 @@
 "use client";
 
+import { tourPickLabel } from "@/lib/tour-label";
 import { FIXED_ITEMS } from "@/lib/guide-fixed-expenses";
 import { DEFAULT_EXPENSES } from "@/lib/jobsheet";
 import { signOut } from "next-auth/react";
@@ -1219,7 +1220,7 @@ export default function AppClient({
             </div>
             <div><label className="fl">{t("tour")}</label>
               <select value={fTour} onChange={(e) => setFTour(e.target.value)}>
-                {(ref?.tours ?? []).map((x) => <option key={x.id} value={x.id}>{x.id} · {x.name} ({x.time})</option>)}
+                {(ref?.tours ?? []).map((x) => <option key={x.id} value={x.id}>{tourPickLabel(x)}</option>)}
               </select>
             </div>
             <div><label className="fl">{t("sendTo")}</label>
@@ -1277,7 +1278,7 @@ export default function AppClient({
         <div className="mbody">
           <div><label className="fl">{t("tour")}</label>
             <select value={fTour} onChange={(e) => setFTour(e.target.value)}>
-              {(ref?.tours ?? []).map((x) => <option key={x.id} value={x.id}>{x.id} · {x.name} ({x.time})</option>)}
+              {(ref?.tours ?? []).map((x) => <option key={x.id} value={x.id}>{tourPickLabel(x)}</option>)}
             </select>
           </div>
           <div><label className="fl">{t("paxOpt")}</label><input type="number" min={0} value={fPax} onChange={(e) => setFPax(e.target.value)} placeholder="e.g. 4" /></div>

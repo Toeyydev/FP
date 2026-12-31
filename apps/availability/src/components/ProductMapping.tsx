@@ -1,10 +1,11 @@
 "use client";
 
+import { tourPickLabel } from "@/lib/tour-label";
 import { useCallback, useEffect, useState } from "react";
 import { AuthHeader } from "@/components/AuthHeader";
 import { OperatorNav } from "@/components/OperatorNav";
 
-type Tour = { id: string; name: string };
+type Tour = { id: string; name: string; time?: string | null };
 type Map = { id: string; productKey: string; productName: string; tourId: string; tourName: string };
 type Unmapped = { name: string; count: number };
 
@@ -38,7 +39,7 @@ export default function ProductMapping() {
   const tourSelect = (name: string) => (
     <select className="search" value={pick[name] ?? ""} onChange={(e) => setPick((p) => ({ ...p, [name]: e.target.value }))} style={{ minWidth: 200 }}>
       <option value="">Choose tour…</option>
-      {tours.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+      {tours.map((t) => <option key={t.id} value={t.id}>{tourPickLabel(t)}</option>)}
     </select>
   );
 

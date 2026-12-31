@@ -1,5 +1,6 @@
 "use client";
 
+import { tourPickLabel } from "@/lib/tour-label";
 import { NEW_GUIDE, OUTSIDE_LABEL, OutsideGuideFields, createOutsideGuide, outsideReady, type OutsideDraft } from "@/components/OutsideGuide";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { AuthHeader } from "@/components/AuthHeader";
@@ -489,7 +490,7 @@ export default function BookingsInbox() {
               </select>
               <select className="search" style={{ flex: "none", width: 180 }} value={m.tourId} onChange={(e) => setM({ ...m, tourId: e.target.value })}>
                 <option value="">Tour…</option>
-                {tours.map((t) => <option key={t.id} value={t.id}>{t.id} · {t.name}</option>)}
+                {tours.map((t) => <option key={t.id} value={t.id}>{tourPickLabel(t)}</option>)}
               </select>
               <input className="search" style={{ flex: "none", width: 140 }} type="date" title="Tour date" value={m.date} onChange={(e) => setM({ ...m, date: e.target.value })} />
               <select className="search" style={{ flex: "none", width: 90 }} value={m.slotIdx} onChange={(e) => setM({ ...m, slotIdx: Number(e.target.value) })}>
@@ -536,7 +537,7 @@ export default function BookingsInbox() {
                       <td>
                         <select className="search" defaultValue={b.tourId ?? ""} onChange={(e) => post({ action: "update", id: b.id, tourId: e.target.value }).then(load)}>
                           <option value="">— tour —</option>
-                          {tours.map((t) => <option key={t.id} value={t.id}>{t.id} · {t.name}</option>)}
+                          {tours.map((t) => <option key={t.id} value={t.id}>{tourPickLabel(t)}</option>)}
                         </select>
                       </td>
                       <td>
@@ -762,7 +763,7 @@ export default function BookingsInbox() {
                 <label>Payment<select value={str(detail.paymentStatus) || "unpaid"} onChange={(e) => setField("paymentStatus", e.target.value)}>
                   {["unpaid", "deposit", "paid"].map((s) => <option key={s} value={s}>{s}</option>)}</select></label>
                 <label>Tour<select value={str(detail.tourId)} onChange={(e) => setField("tourId", e.target.value)}>
-                  <option value="">—</option>{tours.map((t) => <option key={t.id} value={t.id}>{t.id} · {t.name}</option>)}</select></label>
+                  <option value="">—</option>{tours.map((t) => <option key={t.id} value={t.id}>{tourPickLabel(t)}</option>)}</select></label>
                 <label>Date<input type="date" value={str(detail.date)} onChange={(e) => setField("date", e.target.value)} /></label>
                 <label>Slot<select value={Number(detail.slotIdx ?? 0)} onChange={(e) => setField("slotIdx", Number(e.target.value))}>
                   {SLOTS_BY_TIME.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}</select></label>

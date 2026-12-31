@@ -1,5 +1,6 @@
 "use client";
 
+import { tourPickLabel } from "@/lib/tour-label";
 import { useCallback, useEffect, useState } from "react";
 import { SLOTS } from "@/lib/slots";
 import { bookingRef } from "@/lib/booking-ref";
@@ -159,7 +160,7 @@ export default function BookingsTable({ onOpen, initialMonth = "", onRecordPast,
                 <select className="search bk-filter" value={tour} onChange={(e) => setTour(e.target.value)} aria-label="Filter by tour" title="Filter by tour">
                   <option value="">All tours</option>
                   <option value="none">⚠ No tour connected</option>
-                  {tours.map((t) => <option key={t.id} value={t.id}>{t.id} · {t.name}{t.time ? ` · ${t.time}` : ""}</option>)}
+                  {tours.map((t) => <option key={t.id} value={t.id}>{tourPickLabel(t)}</option>)}
                 </select>
               </th>
               <th><input className="search bk-filter" value={guest} onChange={(e) => setGuest(e.target.value)} placeholder="Guest…" aria-label="Filter by guest" /></th>
