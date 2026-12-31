@@ -95,7 +95,8 @@ const COMBINED_1400 = "T-002";
 export const PRIVATE_TOURS = [["T-010", "08:30"], ["T-011", "10:30"], ["T-012", "12:30"], ["T-013", "14:30"]] as const;
 const PRIVATE_BY_SLOT: Record<number, string> = Object.fromEntries(PRIVATE_TOURS.map(([id, t]) => [SLOT_TIMES.indexOf(t), id]));
 const PRIVATE_TOUR_IDS = new Set<string>(PRIVATE_TOURS.map(([id]) => id));
-export const isPrivateTourId = (id: string | null | undefined): boolean => !!id && PRIVATE_TOUR_IDS.has(id);
+/** A private tour's own code — the combined tour's (T-010…T-013) or the food tour's (T-017…T-022). */
+export const isPrivateTourId = (id: string | null | undefined): boolean => !!id && (PRIVATE_TOUR_IDS.has(id) || PRIVATE_FOOD_IDS.has(id));
 const combinedAt = (slotIdx: number | null | undefined): string => (slotIdx != null && COMBINED_BY_SLOT[slotIdx]) || (slotIdx != null && slotIdx === SLOT_1400 ? COMBINED_1400 : "T-001");
 /** 10:30, 12:30 and 14:30 run only as private tours (owner, 27 Dec 2026): a booking of the
  *  combined tour there is private, whatever its Rate is called, so it is locked and named so.
@@ -105,6 +106,11 @@ export const inPrivateOnlyRound = (tourId: string | null | undefined, slotIdx: n
   !!tourId && slotIdx != null && PRIVATE_ONLY_SLOTS.includes(slotIdx) && (PRIVATE_TOUR_IDS.has(tourId) || COMBINED_PALACE_TOUR_IDS.has(tourId));
 /** The combined tour's code for a private or a join-in booking at this time. Other tours as they are. */
 export function tourForKind(tourId: string | null, slotIdx: number | null | undefined, isPrivate: boolean): string | null {
+  // The food tour: private takes the private code of its round, join-in the join-in one.
+  if (tourId && FOOD_TOUR_IDS.has(tourId)) {
+    const at = slotIdx != null ? (isPrivate ? PRIVATE_FOOD_BY_SLOT : FOOD_TOUR_BY_SLOT)[slotIdx] : undefined;
+    return at ?? (isPrivate === PRIVATE_FOOD_IDS.has(tourId) ? tourId : (slotIdx != null && FOOD_TOUR_BY_SLOT[slotIdx]) || tourId);
+  }
   if (!tourId || !(PRIVATE_TOUR_IDS.has(tourId) || COMBINED_PALACE_TOUR_IDS.has(tourId))) return tourId;
   const own = isPrivate && slotIdx != null ? PRIVATE_BY_SLOT[slotIdx] : undefined;
   return own ?? (PRIVATE_TOUR_IDS.has(tourId) ? combinedAt(slotIdx) : tourId);
@@ -118,17 +124,31 @@ export const namesCombinedTour = (name: string | null | undefined): boolean =>
 export const combinedTourByName = (name: string | null | undefined, slotIdx: number | null | undefined): string | null =>
   slotIdx != null && PALACE_SLOTS.has(slotIdx) && namesCombinedTour(name) ? slotAwareTourId("T-001", slotIdx, name) : null;
 //
-// The China Town food tour is one tour run at three times, kept as one tour id per
-// departure: T-007 16:30, T-008 17:30, T-009 18:30. A product name maps to ONE of them, so
+// The China Town food tour is one tour run at six times, kept as one tour id per
+// departure: T-007 16:30, T-008 17:30, T-009 18:30 and, on the hour since 31 Dec 2026,
+// T-014 16:00, T-015 17:00, T-016 18:00. A product name maps to ONE of them, so
 // a food booking is filed under the id of the time it actually departs. The channel renamed
 // the product in Oct 2026 ("Eat Like a Local" → "Bangkok Chinatown Street Food Tour"), and a
 // name mapped to one food tour must not file the other two times under it.
 // At a time no food tour runs it is left alone.
-const FOOD_TOUR_BY_SLOT: Record<number, string> = { [SLOT_TIMES.indexOf("16:30")]: "T-007", [SLOT_TIMES.indexOf("17:30")]: "T-008", [SLOT_TIMES.indexOf("18:30")]: "T-009" };
-const FOOD_TOUR_IDS = new Set(Object.values(FOOD_TOUR_BY_SLOT));
+//
+// A private food tour has its own code at each of the six times (owner, 31 Dec 2026), as the
+// private combined tour has: T-017 16:00, T-018 16:30, T-019 17:00, T-020 17:30, T-021 18:00,
+// T-022 18:30. Booking.isPrivate decides which of the two codes a booking takes (tourForKind).
+/** The food tour's rounds: [time, join-in code, private code]. The first three codes are the
+ *  old ones; a code is only ever added, never given another time. */
+export const FOOD_ROUNDS = [["16:00", "T-014", "T-017"], ["16:30", "T-007", "T-018"], ["17:00", "T-015", "T-019"], ["17:30", "T-008", "T-020"], ["18:00", "T-016", "T-021"], ["18:30", "T-009", "T-022"]] as const;
+const FOOD_TOUR_BY_SLOT: Record<number, string> = Object.fromEntries(FOOD_ROUNDS.map(([t, join]) => [SLOT_TIMES.indexOf(t), join]));
+const PRIVATE_FOOD_BY_SLOT: Record<number, string> = Object.fromEntries(FOOD_ROUNDS.map(([t, , own]) => [SLOT_TIMES.indexOf(t), own]));
+const FOOD_JOIN_IDS = new Set<string>(FOOD_ROUNDS.map(([, join]) => join));
+const PRIVATE_FOOD_IDS = new Set<string>(FOOD_ROUNDS.map(([, , own]) => own));
+const FOOD_TOUR_IDS = new Set<string>([...FOOD_JOIN_IDS, ...PRIVATE_FOOD_IDS]);
+export const FOOD_JOIN_TOUR_IDS: readonly string[] = [...FOOD_JOIN_IDS];
+export const PRIVATE_FOOD_TOUR_IDS: readonly string[] = [...PRIVATE_FOOD_IDS];
 export function slotAwareTourId(tourId: string | null | undefined, slotIdx: number | null | undefined, productName?: string | null): string | null {
   if (!tourId) return tourId ?? null;
-  if (FOOD_TOUR_IDS.has(tourId) && slotIdx != null && FOOD_TOUR_BY_SLOT[slotIdx]) return FOOD_TOUR_BY_SLOT[slotIdx];
+  if (PRIVATE_FOOD_IDS.has(tourId)) return (slotIdx != null && PRIVATE_FOOD_BY_SLOT[slotIdx]) || tourId;
+  if (FOOD_JOIN_IDS.has(tourId) && slotIdx != null && FOOD_TOUR_BY_SLOT[slotIdx]) return FOOD_TOUR_BY_SLOT[slotIdx];
   if (SLOT_1400 >= 0 && slotIdx === SLOT_1400 && COMBINED_PALACE_TOUR_IDS.has(tourId)) return namesCombinedTour(productName) ? COMBINED_1400 : PALACE_ONLY_TOUR_ID;
   if ((tourId === PALACE_ONLY_TOUR_ID || COMBINED_PALACE_TOUR_IDS.has(tourId)) && slotIdx != null && COMBINED_BY_SLOT[slotIdx]) return COMBINED_BY_SLOT[slotIdx];
   return tourId;
@@ -156,9 +176,10 @@ export function tourFromDuplicate(
 
 // A booking that arrives with only the channel's name ("GetYourGuide") says nothing about
 // which tour it is — but 16:30, 17:30 and 18:30 run only the food tour (owner, 2026-10-27),
+// and so do 16:00, 17:00 and 18:00 (its rounds on the hour, 31 Dec 2026),
 // so at those times the time alone names it. Left without a tour, an 18:30 food booking sat
 // on no board on the day it departed. Any other evening time is left for the operator.
-/** The food tour, at any of its times (T-007/T-008/T-009) — by id, whatever its display name. */
+/** The food tour, at any of its times, join-in or private — by id, whatever its display name. */
 export const isFoodTourId = (tourId: string | null | undefined): boolean => !!tourId && FOOD_TOUR_IDS.has(tourId);
 
 export function channelOnlyEveningTourId(slotIdx: number | null | undefined): string | null {
@@ -170,7 +191,7 @@ export function channelOnlyEveningTourId(slotIdx: number | null | undefined): st
 // 13:30 job under T-001 — so a booking follows the guide's job when it is the same tour
 // under another id (lib/booking-import followGuideTour). Otherwise the two never meet: the
 // board shows the guide's tour with no guests and the guests as a tour with no guide.
-const TOUR_FAMILIES: string[][] = [["T-001", "T-002"], Object.values(FOOD_TOUR_BY_SLOT)];
+const TOUR_FAMILIES: string[][] = [["T-001", "T-002"], [...FOOD_JOIN_IDS]];
 export function sameTour(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return false;
   return a === b || TOUR_FAMILIES.some((f) => f.includes(a) && f.includes(b));

@@ -160,7 +160,7 @@ model GuideDocument {
 }
 
 model Tour {
-  id   String @id // T-001..T-009
+  id   String @id // T-001..T-022 (prisma/seed.ts)
   name String
   time String
 

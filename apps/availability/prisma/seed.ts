@@ -1,6 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { PRIVATE_TOURS } from "../src/lib/bookings";
+import { PRIVATE_TOURS, FOOD_ROUNDS } from "../src/lib/bookings";
 import { seedUpsellProducts } from "../src/lib/upsell/catalog";
 
 const prisma = new PrismaClient();
@@ -35,6 +35,16 @@ async function main() {
     } });
   }
 
+  // The food tour's rounds on the hour and its private codes, one per round (lib/bookings
+  // FOOD_ROUNDS). Created once with the food tour's meeting point and details; an operator's
+  // edits on the Tours page are kept. T-007/T-008/T-009 are in TOURS above.
+  const food = await prisma.tour.findUnique({ where: { id: "T-007" } });
+  const foodDetails = { durationMin: food?.durationMin ?? 180, meetingPoint: food?.meetingPoint ?? null, meetingLat: food?.meetingLat ?? null, meetingLng: food?.meetingLng ?? null, meetingRadiusM: food?.meetingRadiusM ?? null, itinerary: food?.itinerary ?? null, bring: food?.bring ?? null };
+  for (const [time, join, own] of FOOD_ROUNDS) {
+    if (!TOURS.some(([id]) => id === join)) await prisma.tour.upsert({ where: { id: join }, update: {}, create: { id: join, name: "Eat Like a Local — China Town", time, ...foodDetails } });
+    await prisma.tour.upsert({ where: { id: own }, update: {}, create: { id: own, name: "Private · Eat Like a Local — China Town", time, ...foodDetails } });
+  }
+
   // Bootstrap admin (active). The seed runs on every deploy (preDeployCommand), so the
   // update MUST NOT reset the password — otherwise a deploy silently reverts an admin
   // password changed in the app back to ADMIN_PASSWORD. Set the hash only on first
@@ -55,7 +65,7 @@ async function main() {
   // No guide records are pre-seeded. Each guide self-registers (free-flow sign-up
   // → operator approval mints a new G-xxx) and fills in their own details. This
   // seed never deletes or alters guides that already exist in the database.
-  console.log(`\nEnsured admin + ${TOURS.length + PRIVATE_TOURS.length} tours. No guides pre-seeded — guides self sign-up.`);
+  console.log(`\nEnsured admin + ${TOURS.length + PRIVATE_TOURS.length + FOOD_ROUNDS.length * 2 - 3} tours. No guides pre-seeded — guides self sign-up.`);
   console.log(`ADMIN login:  ${adminEmail}  (password = ADMIN_PASSWORD env)\n`);
 }
 

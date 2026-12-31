@@ -106,7 +106,7 @@ const data = await seed();
 const server = await startServer();
 const browser = await puppeteer.launch({ executablePath: browserPath(), headless: true, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
 try {
-  const DAY = ["07:00", "08:30", "09:30", "10:00", "10:30", "12:30", "13:30", "14:00", "14:30", "15:00", "16:30", "17:30", "18:30"];
+  const DAY = ["07:00", "08:30", "09:30", "10:00", "10:30", "12:30", "13:30", "14:00", "14:30", "15:00", "16:00", "16:30", "17:00", "17:30", "18:00", "18:30"];
   const open = async (email, path, width, height = 844) => {
     const ctx = await browser.createBrowserContext(); const page = await ctx.newPage();
     await page.setViewport({ width, height });
@@ -127,7 +127,7 @@ try {
     const row = await page.$$eval("table.grid tbody tr", (rs) => rs.map((r) => [r.cells[0].textContent, [...r.cells].slice(1).map((c) => c.className.split(" ")[1])]));
     const of = (g) => row.find((r) => r[0].includes(g))?.[1] ?? [];
     check(`board ${width}: the jobs stand at 08:30 and 12:30`, DAY.filter((_, i) => of("G-995")[i] === "assigned").join() === "08:30,12:30", of("G-995").join());
-    check(`board ${width}: a day off saved before the times existed is still a whole day off`, of("G-996").length === 13 && of("G-996").every((c) => c === "busy"), of("G-996").join());
+    check(`board ${width}: a day off saved before the times existed is still a whole day off`, of("G-996").length === DAY.length && of("G-996").every((c) => c === "busy"), of("G-996").join());
     check(`board ${width}: no sideways page scroll, no error`, (await wide(page)) && !errors.length, errors.join(" | "));
     await shot(page, `board-${width}`); await close();
   }

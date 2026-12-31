@@ -10,7 +10,9 @@ export const SLOT_TIMES = ["08:30", "10:00", "13:30", "14:00", "15:00", "16:30",
   // Bókun's times for the private tours, 26 Dec 2026. Without them a 12:30 booking was filed at 13:30.
   "07:00", "09:30", "10:30", "12:30",
   // The fourth private round (owner, 26 Dec 2026: 08:30, 10:30, 12:30, 14:30).
-  "14:30"];
+  "14:30",
+  // The food tour's rounds on the hour (owner, 31 Dec 2026): 16:00, 17:00, 18:00.
+  "16:00", "17:00", "18:00"];
 
 /** How many times there were before 26 Dec 2026: the length of every availability saved until
  *  then, and of every one FolkOPS Mobile still sends. */
@@ -103,7 +105,9 @@ export function slotStartMin(idx: number): number {
 // less from other departures, so the 30-minute gap alone would let one guide hold 08:30 and
 // 09:30. Pairs of the older times keep their rule.
 const DAY_TOUR_MIN = 240;
-const LONG_TOUR_MIN: Record<string, number> = { "07:00": 480 };
+// The food tour's rounds on the hour (31 Dec 2026) run 3 hours; the palace-only 14:00 tour is
+// over by 15:30, so its guide can still take a 16:00 food tour.
+const LONG_TOUR_MIN: Record<string, number> = { "07:00": 480, "14:00": 90, "16:00": 180, "17:00": 180, "18:00": 180 };
 
 // Do two slots clash for one guide? Start times within the clash gap (a slot always clashes
 // with itself), or — where one of them is an added time — the later one starts before the
