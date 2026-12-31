@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 // Thin-line outline icons (stroke, no fill) — minimal, premium.
 const svg = (d: string) => (
@@ -19,11 +19,22 @@ const ICON: Record<string, React.ReactNode> = {
   more: svg("M5 12h.01|M12 12h.01|M19 12h.01"),
 };
 
+const TH: Record<string, string> = { Today: "วันนี้", Dashboard: "ภาพรวม", Bookings: "การจอง", Dispatch: "จ่ายงาน", More: "เพิ่มเติม", Home: "หน้าแรก", Availability: "วันว่าง", Payments: "การเงิน", Profile: "โปรไฟล์" };
+
 type Item = { href: string; label: string; icon: string };
 
 export default function BottomNav({ role }: { role?: string }) {
   const pathname = usePathname() || "/";
   const [more, setMore] = useState(false);
+  // The bar sits outside the language provider: it reads the same saved choice, and follows the switch.
+  const [th, setTh] = useState(false);
+  useEffect(() => {
+    const read = () => { try { setTh(localStorage.getItem("folkpath:lang") === "th"); } catch { /* private mode */ } };
+    read();
+    window.addEventListener("folkpath:lang", read);
+    return () => window.removeEventListener("folkpath:lang", read);
+  }, []);
+  const say = (label: string) => (th && TH[label]) || label;
   if (!role || pathname.startsWith("/start") || pathname.startsWith("/signin") || pathname.startsWith("/claim") || pathname.startsWith("/reset") || pathname.startsWith("/forgot")) return null;
 
   const guide = role === "GUIDE";
@@ -59,9 +70,9 @@ export default function BottomNav({ role }: { role?: string }) {
     <>
       <nav className="bottomnav">
         {items.map((it) => (
-          <a key={it.label} href={it.href} className={`bn-item${active(it.href) ? " on" : ""}`}>{ICON[it.icon]}<span>{it.label}</span></a>
+          <a key={it.label} href={it.href} className={`bn-item${active(it.href) ? " on" : ""}`}>{ICON[it.icon]}<span>{say(it.label)}</span></a>
         ))}
-        {!guide && <button type="button" className="bn-item" onClick={() => setMore(true)}>{ICON.more}<span>More</span></button>}
+        {!guide && <button type="button" className="bn-item" onClick={() => setMore(true)}>{ICON.more}<span>{say("More")}</span></button>}
       </nav>
       {more && (
         <div className="bn-sheet-scrim" onClick={() => setMore(false)}>

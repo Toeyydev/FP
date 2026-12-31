@@ -102,7 +102,7 @@ try {
   await page.goto(`${BASE}/today`, { waitUntil: "networkidle0" });
   await page.waitForSelector(".js-tours-day", { timeout: 20000 });
   const days = await page.$$eval(".js-tours-day", (s) => s.map((x) => x.innerText.replace(/\s+/g, " ")));
-  check("today: the departure with guide, check-in and มาแล้ว 2/3", /วันนี้/.test(days[0]) && /Riverside Temples/.test(days[0]) && /G-995 Nok Example · 3 pax/.test(days[0]) && /เช็คอิน \d{2}:\d{2}/.test(days[0]) && /มาแล้ว 2\/3/.test(days[0]), days[0]);
+  check("today: the departure with guide, check-in and มาแล้ว 2/3", /วันนี้/.test(days[0]) && /Riverside Temples/.test(days[0]) && /Nok Example 3 คน/.test(days[0]) && /เช็คอิน \d{2}:\d{2}/.test(days[0]) && /มาแล้ว 2\/3/.test(days[0]), days[0]);
   check("tomorrow: the departure with no guide is marked", /พรุ่งนี้/.test(days[1]) && /Old Town Walk/.test(days[1]) && /ไม่มีไกด์/.test(days[1]), days[1]);
   const href = await page.$eval(".js-tour-card", (a) => a.getAttribute("href"));
   check("a card opens its job sheet", href === `/job-sheet?guideId=G-995&date=${TODAY}&slotIdx=0`, href);

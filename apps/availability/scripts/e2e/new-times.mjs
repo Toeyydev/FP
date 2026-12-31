@@ -164,10 +164,13 @@ try {
     const { page, errors, close } = await open(data.op.email, "/bookings", width);
     await page.waitForFunction(() => /Upcoming tours/.test(document.body.innerText) && document.querySelector(".op-toolbar"), { timeout: 15000 });
     await page.evaluate(() => [...document.querySelectorAll("button")].filter((b) => /^▸/.test(b.innerText.trim()) && b.querySelector("span")?.style.transform === "none").forEach((b) => b.click()));
+    // A guide's own bookings sit under their line (owner, 31 Dec 2026): open every one.
+    await page.evaluate(() => document.querySelectorAll("details.nl-job").forEach((d) => { d.open = true; }));
     await page.waitForFunction(() => document.querySelector(".js-twin"), { timeout: 10000 }).catch(() => {});
     const cards = await page.$$eval(".op-toolbar", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")));
     const mine = cards.filter((c) => c.includes("E2E-NT-1 "));
-    check(`bookings ${width}: a booking a guide has is listed, named Private, with the guide and the job sheet`, mine.length === 1 && /^12:30 · Private · Old Town Walk/.test(mine[0]) && /Assigned to G-995/i.test(mine[0]) && /Job sheet$/.test(mine[0].trim()) && !/Offer all/.test(mine[0]), JSON.stringify(mine));
+    const top = await page.$$eval(".nl-card", (cs) => cs.map((c) => c.innerText.replace(/\s+/g, " ")).filter((t) => t.includes("E2E-NT-1 ")));
+    check(`bookings ${width}: a booking a guide has is listed, named Private, with the guide and the job sheet`, mine.length === 1 && top.length === 1 && /^12:30 Private · Old Town Walk/.test(top[0]) && /Nok/.test(mine[0]) && /G-995 · 1 booking/.test(mine[0]) && /Job sheet/.test(mine[0]) && !/Offer all/.test(mine[0]), JSON.stringify(mine));
     check(`bookings ${width}: one number live at two times says so on both`, cards.filter((c) => /E2E-NT-TWIN/.test(c) && /ซ้ำกับ/.test(c)).length === 2, cards.filter((c) => /TWIN/.test(c)).join(" || "));
     check(`bookings ${width}: a day says how many tours still need a guide`, (await page.$$(".js-day-need")).length > 0);
     check(`bookings ${width}: no sideways scroll, no error (all tours)`, (await wide(page)) && !errors.length, errors.join(" | "));

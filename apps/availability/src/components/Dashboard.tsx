@@ -5,7 +5,9 @@ import { AuthHeader } from "@/components/AuthHeader";
 import { OperatorNav } from "@/components/OperatorNav";
 import RecordPastTourDialog from "@/components/RecordPastTourDialog";
 import { groupByDate } from "@/lib/past-unstaffed";
-import { bangkokMinute, todayView } from "@/lib/today-list";
+import { bangkokMinute, chipThai, todayView } from "@/lib/today-list";
+import { Icon, type IconName } from "@/components/NewLook";
+import { useLang } from "@/components/Providers";
 
 type Report = { noShow: number; leftEarly: number; completedPax: number | null; comments: string | null };
 type Tour = { date: string; slotIdx: number; time: string; tour: string; guideId: string; guide: string; pax: number | null; state: string; checkedAt: string | null; overdue: boolean; report: Report | null; ref?: string | null; expenseReported?: boolean; payStatus?: string | null };
@@ -59,7 +61,18 @@ function DriveCard() {
   );
 }
 
+/** A past day with no guide on record stays with today's work this long, then moves to Older. */
+const RECENT_DAYS = 14;
+
+const TaskIcon = ({ name, hot }: { name: IconName; hot?: boolean }) => <span className={`nl-ic${hot ? " hot" : ""}`}><Icon name={name} /></span>;
+
 export default function Dashboard() {
+  const { lang } = useLang();
+  const th = lang === "th";
+  /** English or Thai, by the switch at the top of the page. */
+  const L = (en: string, thai: string) => (th ? thai : en);
+  const day = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(th ? "th-TH" : "en-GB", { weekday: "short", day: "numeric", month: "short" });
+  const pax = (n: number) => L(`${n} pax`, `${n} คน`);
   const [d, setD] = useState<Data | null>(null);
   // "Record who guided" for one day that already happened (past unstaffed tours).
   const [recordDay, setRecordDay] = useState<string | null>(null);
@@ -164,7 +177,7 @@ export default function Dashboard() {
   }
 
   return (
-    <div className="wrap">
+    <div className="wrap nl">
       <AuthHeader home={false} />
       <div className="op-layout">
         <OperatorNav active="dashboard">
@@ -187,15 +200,47 @@ export default function Dashboard() {
           const attention = past.length + d.unassigned.length + d.understaffed.length + orphaned.length + d.leaveRequests.length + procRows.length;
           const moneyNeeds = !d.finance ? 0 : [(d.reportsPending ?? 0) > 0, d.finance.expensesToReview.count > 0, d.finance.guidePayable.total > 0 && !procRows.some((r) => r[0] === "AWAITING_TRANSFER"), d.finance.batches.open > 0, d.finance.peak.pendingRef > 0].filter(Boolean).length;
           const needs = attention + moneyNeeds;
+          const recentPast = past.filter((u) => u.daysAgo <= RECENT_DAYS), olderPast = past.filter((u) => u.daysAgo > RECENT_DAYS);
+          const olderDays = [...new Set(olderPast.map((u) => u.date))].sort().reverse();
+          const payRows = procRows.filter((r) => r[0] === "AWAITING_TRANSFER"), paperRows = procRows.filter((r) => r[0] !== "AWAITING_TRANSFER");
+          const payDirect = !!d.finance && d.finance.guidePayable.total > 0 && !payRows.length;
+          const paperwork = paperRows.length + (d.reportsPending ? 1 : 0) + (d.finance ? [d.finance.expensesToReview.count, d.finance.batches.open, d.finance.peak.pendingRef].filter((n) => n > 0).length : 0);
+          const noGuide = d.unassigned.length + d.understaffed.length;
+          const TASK = { AWAITING_REVIEW: ["Review job sheets", "ตรวจและอนุมัติ Job Sheet", "doc"], AWAITING_TRANSFER: ["Pay guides — transfer and upload the slip", "โอนเงินไกด์และแนบสลิป", "money"], AWAITING_PEAK: ["Paid, not in PEAK yet", "จ่ายแล้ว รอลง PEAK", "check"] } as const;
+          const procRow = ([stage, n]: (typeof procRows)[number]) => (
+            <a key={stage} className="att-row js-proc-task" data-stage={stage} href={`/process?stage=${stage}`} title="Open these jobs on the Job process board · last 60 days">
+              <TaskIcon name={TASK[stage][2]} hot={stage === "AWAITING_TRANSFER"} />
+              <span className="dr-main"><b>{L(TASK[stage][0], TASK[stage][1])}</b><div className="dr-sub">{L(`${n} job${n === 1 ? "" : "s"}`, `${n} งาน`)}{stage === "AWAITING_TRANSFER" && d.finance && d.finance.guidePayable.total > 0 ? ` · ${thb0(d.finance.guidePayable.total)}` : ""}</div></span>
+              <Icon name="chevron" size={18} />
+            </a>
+          );
+          // One row per DAY: tours on the same day belong together, and the guide who ran one of
+          // them often ran the others. Record opens that day's tours with a guide picker for each.
+          const pastRow = (g: { date: string; items: PastUnstaffed[] }) => (
+            <button key={`p${g.date}`} type="button" className="att-row att-past" onClick={() => setRecordDay(g.date)}
+              title="These tours ran with no guide on the system — record who guided them, or close the bookings">
+              <TaskIcon name="clock" />
+              <span className="dr-main">
+                <b>{day(g.date)}</b> · {g.items.length === 1 ? L("ran with no guide on record", "ไม่ได้บันทึกไกด์") : L(`${g.items.length} tours ran with no guide on record`, `${g.items.length} รอบไม่ได้บันทึกไกด์`)}
+                {g.items.map((u, i) => <div key={i} className="dr-sub">{u.time} · {u.tour} · {pax(u.pax)}</div>)}
+              </span>
+              <span className="nl-pill line">{L("Record", "บันทึก")}</span>
+            </button>
+          );
           return (
         <div className="dash">
           {/* Operator home (owner 2026-10-16, "simpler"): one column — Needs you, Today, then
-              one summary line each for tomorrow, the week and money. No number tiles: every
-              count is a line in Needs you with its button, or is not shown when it is 0. */}
+              one summary line each for tomorrow, the week and money. Three figures on
+              top (owner, 31 Dec 2026); every other count is a line in Needs you. */}
           <div className="home-head">
-            <h1 className="page-title">{new Date(`${d.today}T00:00:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}</h1>
-            <button className="btn js-broadcast-open" aria-expanded={bcOpen} onClick={() => setBcOpen((o) => !o)}>📣 Broadcast</button>
-            <a className="btn primary" href="/bookings">+ New booking</a>
+            <h1 className="nl-title"><span>{L("Overview", "ภาพรวม")}</span> <small>{day(d.today)}</small></h1>
+            <button className="btn ghost js-broadcast-open" aria-expanded={bcOpen} onClick={() => setBcOpen((o) => !o)}>{L("Broadcast", "ประกาศ")}</button>
+            <a className="btn primary" href="/bookings">{L("+ New booking", "+ เพิ่มการจอง")}</a>
+          </div>
+          <div className="nl-stats">
+            <a href="/today"><b>{d.todayTours.length}</b>{L("tours today", "รอบวันนี้")}</a>
+            <a href="/today"><b>{todayPax}</b>{L("guests today", "ลูกค้าวันนี้")}</a>
+            <a href="/bookings" className={noGuide ? "need" : ""}><b>{noGuide}</b>{L("need a guide", "รอไกด์")}</a>
           </div>
           {bcOpen && (
             <section className="panel home-bc">
@@ -212,98 +257,95 @@ export default function Dashboard() {
           )}
 
           <div className="home-col">
-            <section className="panel" id="attention">
-              <div className="panel-head"><h2>Needs you{needs > 0 ? ` · ${needs}` : ""}</h2>{d.unassigned.length > 0 && <button className="btn sm" style={{ marginLeft: "auto" }} onClick={exportUnassignedPdf} title="Print-ready list of tours that still need a guide — Save as PDF">PDF</button>}</div>
-              <div className="dash-list">
-                {needs === 0 && <div className="op-empty" style={{ padding: 14 }}>All on track ✓</div>}
-                {/* Tours that already ran with nobody rostered. First in the list
-                    and never ageing out: each one is either a guide owed money for
-                    work already done, or a booking nobody honoured. Both need an
-                    answer, and until now both silently vanished the day after. */}
-                {/* One row per DAY: tours on the same day belong together, and the
-                    guide who ran one of them often ran the others. Record opens that
-                    day's tours in a dialog with a guide picker for each. */}
-                {groupByDate(past).map((g) => {
-                  const pax = g.items.reduce((t, u) => t + u.pax, 0);
-                  return (
-                    <button key={`p${g.date}`} type="button" className="att-row att-past" onClick={() => setRecordDay(g.date)}
-                       style={{ width: "100%", textAlign: "left", font: "inherit", cursor: "pointer", border: 0 }}
-                       title="These tours ran with no guide on the system — record who guided them, or close the bookings">
-                      <span className="dr-main">
-                        <b>{dShort(g.date)}</b> — {g.items.length === 1 ? "ran with no guide" : `${g.items.length} tours ran with no guide`}
-                        {g.items.map((u, i) => <div key={i} className="dr-sub">{u.time} · {u.tour} · {u.pax} pax</div>)}
-                        <div className="dr-sub">{g.items.length > 1 ? `${pax} pax · ` : ""}{g.items[0].daysAgo} day{g.items[0].daysAgo === 1 ? "" : "s"} ago</div>
+            <div id="attention">
+              <h2 className="nl-h2"><span>{L("Needs you", "ต้องทำ")}{needs > 0 ? ` · ${needs}` : ""}</span>{d.unassigned.length > 0 && <button className="btn sm ghost" onClick={exportUnassignedPdf} title="Print-ready list of tours that still need a guide — Save as PDF">PDF</button>}</h2>
+              {needs === 0 && <section className="nl-card"><div className="op-empty" style={{ padding: 18 }}>{L("All on track ✓", "เรียบร้อยทุกอย่าง ✓")}</div></section>}
+
+              {/* First: a tour that still needs someone, then money already owed. What can still
+                  be put right before it happens outranks what is over (owner, 31 Dec 2026). */}
+              {(d.unassigned.length + d.understaffed.length + orphaned.length + d.leaveRequests.length + recentPast.length + payRows.length > 0 || payDirect) && (
+              <section className="nl-card dash-list js-need-first">
+                {groupByDate(d.unassigned, "asc").map((g) => {
+                  // Today's tours whose start time has passed drop out of the Inbox: name
+                  // their guide here instead (the same dialog as a past day).
+                  const nowMin = bangkokMinute();
+                  const startedToday = g.date === d.today && g.items.some((u) => { const [h, m] = u.time.split(":").map(Number); return h * 60 + m <= nowMin; });
+                  const body = (
+                    <>
+                      <TaskIcon name="user" hot />
+                      <span className="dr-main"><b>{day(g.date)}</b> · {g.items.length > 1 ? L(`${g.items.length} tours need a guide`, `${g.items.length} รอบยังไม่มีไกด์`) : L("needs a guide", "ยังไม่มีไกด์")}
+                        {g.items.map((u, i) => <div key={i} className="dr-sub">{u.time} · {u.tour} · {pax(u.pax)}{u.need > 1 ? L(` · needs ${u.need}`, ` · ต้องการ ${u.need} คน`) : ""}{u.offer === "DECLINED" ? <b className="js-offer-back" style={{ color: "var(--danger)" }}> · {L("offer declined — reassign", "ไกด์ปฏิเสธ — หาคนใหม่")}</b> : u.offer === "EXPIRED" ? <b className="js-offer-back" style={{ color: "var(--danger)" }}> · {L("offer expired — reassign", "ข้อเสนอหมดเวลา — หาคนใหม่")}</b> : u.offer === "OPEN" ? <span> · {L("offered, waiting for the guide", "เสนอแล้ว รอไกด์ตอบ")}</span> : null}</div>)}
                       </span>
-                      <span className="att-go">Record →</span>
-                    </button>
+                      <span className="nl-pill">{startedToday ? L("Record", "บันทึก") : L("Assign", "หาไกด์")}</span>
+                    </>
                   );
+                  return startedToday
+                    ? <button key={`u${g.date}`} type="button" className="att-row" onClick={() => setRecordDay(g.date)} title="These tours have started with no guide — name who is guiding them">{body}</button>
+                    : <a key={`u${g.date}`} className="att-row" href={`/bookings?date=${g.date}`} title="Open Bookings to dispatch this day's tours">{body}</a>;
                 })}
-                {d.leaveRequests.map((l) => (
-                  <div key={l.id} className="dash-row">
-                    <span className="dr-main"><b>{l.guide}</b> · leave {dShort(l.fromDate)}{l.toDate !== l.fromDate ? `–${dShort(l.toDate)}` : ""}<div className="dr-sub">{l.reason || "leave request"}</div></span>
-                    <span style={{ display: "flex", gap: 5 }}>
-                      <button className="btn sm primary" onClick={() => decideLeave(l.id, "APPROVED")}>✓</button>
-                      <button className="btn sm ghost" onClick={() => decideLeave(l.id, "REJECTED")}>✕</button>
-                    </span>
-                  </div>
-                ))}
                 {d.understaffed.map((u, i) => (
                   <a key={`s${i}`} className="att-row" href={`/jobs?split=${u.date}&slot=${u.slotIdx}`} title="Open Dispatch and split this tour to add a guide to the remaining guests">
-                    <span className="att-dot" style={{ background: "var(--danger)" }} />
-                    <span><b>{u.tour}</b><div className="dr-sub">{dShort(u.date)} {u.time} · {u.have}/{u.need} guides</div></span>
-                    <span className="att-go">Assign →</span>
-                  </a>
-                ))}
-                {procRows.map(([stage, n, what, todo, th]) => (
-                  <a key={stage} className="att-row js-proc-task" data-stage={stage} href={`/process?stage=${stage}`} title="Open these jobs on the Job process board">
-                    <span className="att-dot" style={{ background: "var(--assign)" }} />
-                    <span><b>{n} {what}{n === 1 ? "" : "s"}</b> {todo}{stage === "AWAITING_TRANSFER" && d.finance && d.finance.guidePayable.total > 0 ? ` · ${thb0(d.finance.guidePayable.total)}` : ""}<div className="dr-sub" title={th}>last 60 days</div></span>
-                    <span className="att-go">Open →</span>
+                    <TaskIcon name="user" hot />
+                    <span className="dr-main"><b>{u.tour}</b><div className="dr-sub">{day(u.date)} {u.time} · {L(`${u.have}/${u.need} guides`, `ไกด์ ${u.have}/${u.need} คน`)}</div></span>
+                    <span className="nl-pill">{L("Assign", "หาไกด์")}</span>
                   </a>
                 ))}
                 {orphaned.map((o, i) => (
                   <a key={`o${i}`} className="att-row" href={`/bookings?date=${o.date}`} title="Guests tagged to a guide with no assignment — re-dispatch them">
-                    <span className="att-dot" style={{ background: "var(--danger)" }} />
-                    <span><b>{o.tour}</b><div className="dr-sub">{dShort(o.date)} {o.time} · {o.pax} pax tagged to {o.guide}</div></span>
-                    <span className="att-go">Fix →</span>
+                    <TaskIcon name="user" hot />
+                    <span className="dr-main"><b>{o.tour}</b><div className="dr-sub">{day(o.date)} {o.time} · {pax(o.pax)} {L("tagged to", "ผูกกับ")} {o.guide}</div></span>
+                    <span className="nl-pill">{L("Fix", "แก้ไข")}</span>
                   </a>
                 ))}
-                {groupByDate(d.unassigned, "asc").map((g) => {
-                  // Today's tours whose start time has passed drop out of the Inbox: name
-                  // their guide here instead (the same dialog as a past day).
-                  const nowMin = (() => { const x = new Date(Date.now() + 7 * 3600 * 1000); return x.getUTCHours() * 60 + x.getUTCMinutes(); })();
-                  const startedToday = g.date === d.today && g.items.some((u) => { const [h, m] = u.time.split(":").map(Number); return h * 60 + m <= nowMin; });
-                  const body = (
-                    <>
-                      <span className="att-dot" style={{ background: "var(--assign)" }} />
-                      <span><b>{dShort(g.date)}</b>{g.items.length > 1 ? ` · ${g.items.length} tours need a guide` : ""}
-                        {g.items.map((u, i) => <div key={i} className="dr-sub">{u.time} · {u.tour} · {u.pax} pax · needs {u.need}{u.offer === "DECLINED" ? <b className="js-offer-back" style={{ color: "var(--danger)" }}> · offer declined — reassign</b> : u.offer === "EXPIRED" ? <b className="js-offer-back" style={{ color: "var(--danger)" }}> · offer expired — reassign</b> : u.offer === "OPEN" ? <span> · offered, waiting for the guide</span> : null}</div>)}
-                      </span>
-                      <span className="att-go">{startedToday ? "Record →" : "Assign →"}</span>
-                    </>
-                  );
-                  return startedToday
-                    ? <button key={`u${g.date}`} type="button" className="att-row" onClick={() => setRecordDay(g.date)} style={{ width: "100%", textAlign: "left", font: "inherit", cursor: "pointer", border: 0, background: "none" }} title="These tours have started with no guide — name who is guiding them">{body}</button>
-                    : <a key={`u${g.date}`} className="att-row" href={`/bookings?date=${g.date}`} title="Open Bookings to dispatch this day's tours">{body}</a>;
-                })}
-                {/* Money that waits on the operator — one line each, only when there is some. */}
-                {(d.reportsPending ?? 0) > 0 && (
-                  <a className="att-row js-need-reports" href="/tour-log"><span className="att-dot" style={{ background: "var(--assign)" }} /><span><b>{d.reportsPending} report{d.reportsPending === 1 ? "" : "s"}</b> not filed yet</span><span className="att-go">Open →</span></a>
+                {d.leaveRequests.map((l) => (
+                  <div key={l.id} className="att-row">
+                    <TaskIcon name="clock" />
+                    <span className="dr-main"><b>{l.guide}</b> · {L("leave", "ขอลา")} {day(l.fromDate)}{l.toDate !== l.fromDate ? `–${day(l.toDate)}` : ""}<div className="dr-sub">{l.reason || L("leave request", "คำขอลา")}</div></span>
+                    <span style={{ display: "flex", gap: 5 }}>
+                      <button className="btn sm primary" aria-label={L("Approve", "อนุมัติ")} onClick={() => decideLeave(l.id, "APPROVED")}>✓</button>
+                      <button className="btn sm ghost" aria-label={L("Reject", "ไม่อนุมัติ")} onClick={() => decideLeave(l.id, "REJECTED")}>✕</button>
+                    </span>
+                  </div>
+                ))}
+                {payRows.map(procRow)}
+                {payDirect && d.finance && (
+                  <a className="att-row js-need-pay" href="/payments"><TaskIcon name="money" hot /><span className="dr-main"><b>{L("Pay guides", "จ่ายเงินไกด์")} {thb0(d.finance.guidePayable.total)}</b><div className="dr-sub">{L(`${d.finance.guidePayable.guides} guide${d.finance.guidePayable.guides === 1 ? "" : "s"} · ${d.finance.guidePayable.tours} tour${d.finance.guidePayable.tours === 1 ? "" : "s"}`, `ไกด์ ${d.finance.guidePayable.guides} คน · ${d.finance.guidePayable.tours} รอบ`)}</div></span><Icon name="chevron" size={18} /></a>
                 )}
+                {groupByDate(recentPast).map(pastRow)}
+              </section>
+              )}
+
+              {/* Paperwork: one line each, only when there is some. */}
+              {paperwork > 0 && (
+              <>
+              <h3 className="nl-h3">{L("Paperwork", "งานเอกสาร")}</h3>
+              <section className="nl-card dash-list js-need-paper">
+                {paperRows.map(procRow)}
                 {d.finance && d.finance.expensesToReview.count > 0 && (
-                  <a className="att-row js-need-expenses" href="/expense-review"><span className="att-dot" style={{ background: "var(--assign)" }} /><span><b>{d.finance.expensesToReview.count} guide expense report{d.finance.expensesToReview.count === 1 ? "" : "s"}</b> to review · {thb0(d.finance.expensesToReview.total)}</span><span className="att-go">Review →</span></a>
+                  <a className="att-row js-need-expenses" href="/expense-review"><TaskIcon name="doc" /><span className="dr-main"><b>{L("Review guide expenses", "ตรวจค่าใช้จ่ายไกด์")}</b><div className="dr-sub">{L(`${d.finance.expensesToReview.count} report${d.finance.expensesToReview.count === 1 ? "" : "s"}`, `${d.finance.expensesToReview.count} รายการ`)} · {thb0(d.finance.expensesToReview.total)}</div></span><Icon name="chevron" size={18} /></a>
                 )}
-                {d.finance && d.finance.guidePayable.total > 0 && !procRows.some((r) => r[0] === "AWAITING_TRANSFER") && (
-                  <a className="att-row js-need-pay" href="/payments"><span className="att-dot" style={{ background: "var(--assign)" }} /><span><b>Pay {thb0(d.finance.guidePayable.total)}</b> · {d.finance.guidePayable.guides} guide{d.finance.guidePayable.guides === 1 ? "" : "s"} · {d.finance.guidePayable.tours} tour{d.finance.guidePayable.tours === 1 ? "" : "s"}</span><span className="att-go">Payments →</span></a>
+                {(d.reportsPending ?? 0) > 0 && (
+                  <a className="att-row js-need-reports" href="/tour-log"><TaskIcon name="clock" /><span className="dr-main"><b>{L("Tour reports not filed yet", "รายงานที่ยังไม่ส่ง")}</b><div className="dr-sub">{L(`${d.reportsPending} tour${d.reportsPending === 1 ? "" : "s"}`, `${d.reportsPending} รอบ`)}</div></span><Icon name="chevron" size={18} /></a>
                 )}
                 {d.finance && d.finance.batches.open > 0 && (
-                  <a className="att-row js-need-batch" href="/payment-batches"><span className="att-dot" style={{ background: "var(--assign)" }} /><span><b>{d.finance.batches.open} open payment batch{d.finance.batches.open === 1 ? "" : "es"}</b> · {thb0(d.finance.batches.openTotal)}</span><span className="att-go">Open →</span></a>
+                  <a className="att-row js-need-batch" href="/payment-batches"><TaskIcon name="money" /><span className="dr-main"><b>{L("Open payment batches", "ชุดจ่ายเงินที่ยังเปิดอยู่")}</b><div className="dr-sub">{d.finance.batches.open} · {thb0(d.finance.batches.openTotal)}</div></span><Icon name="chevron" size={18} /></a>
                 )}
                 {d.finance && d.finance.peak.pendingRef > 0 && (
-                  <a className="att-row js-need-peak" href="/payments"><span className="att-dot" style={{ background: "var(--assign)" }} /><span><b>{d.finance.peak.pendingRef} PEAK ref{d.finance.peak.pendingRef === 1 ? "" : "s"}</b> missing</span><span className="att-go">Payments →</span></a>
+                  <a className="att-row js-need-peak" href="/payments"><TaskIcon name="check" /><span className="dr-main"><b>{L("PEAK refs missing", "ยังไม่มีเลข PEAK")}</b><div className="dr-sub">{L(`${d.finance.peak.pendingRef} payment${d.finance.peak.pendingRef === 1 ? "" : "s"}`, `${d.finance.peak.pendingRef} รายการ`)}</div></span><Icon name="chevron" size={18} /></a>
                 )}
-              </div>
-            </section>
+              </section>
+              </>
+              )}
+
+              {/* Tours that already ran with nobody rostered never age out: each is a guide owed
+                  money for work done, or a booking nobody honoured. The old ones fold to one line. */}
+              {olderPast.length > 0 && (
+                <details className="nl-card nl-older js-need-older">
+                  <summary className="att-row"><TaskIcon name="clock" /><span className="dr-main"><b>{L("Older tours with no guide on record", "รอบเก่าที่ไม่ได้บันทึกไกด์")}</b><div className="dr-sub">{L(`${olderPast.length} tour${olderPast.length === 1 ? "" : "s"}`, `${olderPast.length} รอบ`)} · {day(olderDays[olderDays.length - 1])}{olderDays.length > 1 ? ` – ${day(olderDays[0])}` : ""}</div></span><Icon name="chevron" size={18} /></summary>
+                  <div className="dash-list">{groupByDate(olderPast).map(pastRow)}</div>
+                </details>
+              )}
+            </div>
 
             {/* Today — one plain line per tour: time, tour, guide · pax, and one status
                 (lib/today-list). A tour past its start with no check-in turns red and
@@ -313,18 +355,18 @@ export default function Dashboard() {
               const late = d.todayTours.filter((a) => todayView(a, nowMin).kind === "LATE").length;
               return (
             <section className="panel" id="today">
-              <div className="panel-head"><h2>Today</h2><span className="hint">{dShort(d.today)}{d.todayTours.length ? ` · ${d.todayTours.length} tour${d.todayTours.length === 1 ? "" : "s"} · ${todayPax} guests` : ""}{late ? <b className="today-late-count"> · ⚠ {late} late</b> : null}</span></div>
+              <div className="panel-head"><h2>{L("Today", "วันนี้")}</h2><span className="hint">{L(`${d.todayTours.length} tour${d.todayTours.length === 1 ? "" : "s"} · ${todayPax} guests`, `${d.todayTours.length} รอบ · ลูกค้า ${todayPax} คน`)}{late ? <b className="today-late-count"> · ⚠ {L(`${late} late`, `ช้า ${late} รอบ`)}</b> : null}</span></div>
               <div className="dash-list today-list">
                 {d.todayTours.length === 0 ? <div className="op-empty">No tours today.</div> : d.todayTours.map((a) => {
                   const v = todayView(a, nowMin);
                   const chip = v.kind === "LATE" && v.rel !== "now" ? `⚠ ${v.rel}` : v.chip;
                   const r = a.report;
-                  const note = r ? [r.noShow > 0 ? `${r.noShow} no-show` : "", r.leftEarly > 0 ? `${r.leftEarly} left early` : ""].filter(Boolean).join(" · ") : "";
+                  const note = r ? [r.noShow > 0 ? L(`${r.noShow} no-show`, `ไม่มา ${r.noShow}`) : "", r.leftEarly > 0 ? L(`${r.leftEarly} left early`, `กลับก่อน ${r.leftEarly}`) : ""].filter(Boolean).join(" · ") : "";
                   return (
                     <a key={`${a.guideId}|${a.slotIdx}`} className={`dash-row today-row k-${v.kind.toLowerCase()}`} href={`/job-sheet?guideId=${encodeURIComponent(a.guideId)}&date=${a.date}&slotIdx=${a.slotIdx}`} title={`Open the job sheet${a.ref ? ` · ${a.ref}` : ""}`}>
                       <span className="dr-time">{a.time}</span>
-                      <span className="dr-main"><b>{a.tour}</b><div className="dr-sub">{a.guide}{a.pax != null ? ` · ${a.pax} pax` : ""}{note ? ` · ${note}` : ""}</div></span>
-                      <span className={`today-ck t-${v.tone}`}>{chip}</span>
+                      <span className="dr-main"><b>{a.tour}</b><div className="dr-sub">{a.guide}{a.pax != null ? ` · ${pax(a.pax)}` : ""}{note ? ` · ${note}` : ""}</div></span>
+                      <span className={`today-ck t-${v.tone}`}>{th ? chipThai(chip) : chip}</span>
                     </a>
                   );
                 })}
@@ -340,24 +382,24 @@ export default function Dashboard() {
               const fin = d.finance;
               const line = (key: string, title: string, sub: string) => (
                 <button type="button" className={`home-line js-home-${key}`} aria-expanded={!hidden.has(key)} onClick={() => toggleSec(key)}>
-                  <b>{title}</b><span>{sub}</span><em>{hidden.has(key) ? "Show ▸" : "Hide ▴"}</em>
+                  <b>{title}</b><span>{sub}</span><em>{hidden.has(key) ? L("Show", "ดู") : L("Hide", "ซ่อน")}</em>
                 </button>
               );
               return (
                 <section className="panel home-summary">
-                  {line("tomorrow", "Tomorrow", `${d.tomorrowTours.length} tour${d.tomorrowTours.length === 1 ? "" : "s"}${d.tomorrowTours.length ? (staffedTomorrow ? " · all have a guide" : " · some need a guide") : ""}`)}
+                  {line("tomorrow", L("Tomorrow", "พรุ่งนี้"), th ? `${d.tomorrowTours.length} รอบ${d.tomorrowTours.length ? (staffedTomorrow ? " · มีไกด์ครบ" : " · ยังขาดไกด์") : ""}` : `${d.tomorrowTours.length} tour${d.tomorrowTours.length === 1 ? "" : "s"}${d.tomorrowTours.length ? (staffedTomorrow ? " · all have a guide" : " · some need a guide") : ""}`)}
                   <div id="tomorrow" className="dash-list" style={{ display: hidden.has("tomorrow") ? "none" : undefined }}>
                 {d.tomorrowTours.length === 0 ? <div className="op-empty">No tours tomorrow.</div> : d.tomorrowTours.map((a, i) => (
                   <a key={i} className="dash-row" href={`/job-sheet?guideId=${encodeURIComponent(a.guideId)}&date=${a.date}&slotIdx=${a.slotIdx}`} title="Open this tour’s job sheet — full details"><span className="dr-time">{dShort(a.date)}<br /><small>{a.time}</small></span><span className="dr-main"><b>{a.tour}</b><div className="dr-sub">{a.guide}{a.pax != null ? ` · ${a.pax} pax` : ""}</div></span></a>
                 ))}
                   </div>
-                  {line("upcoming", "Next 7 days", `${d.upcomingTours.length} tour${d.upcomingTours.length === 1 ? "" : "s"}`)}
+                  {line("upcoming", L("Next 7 days", "7 วันข้างหน้า"), th ? `${d.upcomingTours.length} รอบ` : `${d.upcomingTours.length} tour${d.upcomingTours.length === 1 ? "" : "s"}`)}
                   <div id="upcoming" className="dash-list" style={{ display: hidden.has("upcoming") ? "none" : undefined }}>
                 {d.upcomingTours.length === 0 ? <div className="op-empty">Nothing scheduled.</div> : d.upcomingTours.map((a, i) => (
                   <a key={i} className="dash-row" href={`/job-sheet?guideId=${encodeURIComponent(a.guideId)}&date=${a.date}&slotIdx=${a.slotIdx}`} title="Open this tour’s job sheet — full details"><span className="dr-time">{dShort(a.date)}<br /><small>{a.time}</small></span><span className="dr-main"><b>{a.tour}</b><div className="dr-sub">{a.guide}{a.pax != null ? ` · ${a.pax} pax` : ""}</div></span></a>
                 ))}
                   </div>
-                  {fin && line("money", "Money & PEAK", [fin.batches.open ? `${fin.batches.open} open batch${fin.batches.open === 1 ? "" : "es"}` : "no open batch", fin.batches.paidWeekCount ? `paid this week ${thb0(fin.batches.paidWeekTotal)}` : "", fin.peak.pendingRef ? `${fin.peak.pendingRef} PEAK refs missing` : "PEAK refs all recorded"].filter(Boolean).join(" · "))}
+                  {fin && line("money", L("Money & PEAK", "การเงินและ PEAK"), [fin.batches.open ? L(`${fin.batches.open} open batch${fin.batches.open === 1 ? "" : "es"}`, `ชุดจ่ายเปิดอยู่ ${fin.batches.open}`) : L("no open batch", "ไม่มีชุดจ่ายค้าง"), fin.batches.paidWeekCount ? L(`paid this week ${thb0(fin.batches.paidWeekTotal)}`, `จ่ายสัปดาห์นี้ ${thb0(fin.batches.paidWeekTotal)}`) : "", fin.peak.pendingRef ? L(`${fin.peak.pendingRef} PEAK refs missing`, `ขาดเลข PEAK ${fin.peak.pendingRef}`) : L("PEAK refs all recorded", "เลข PEAK ครบ")].filter(Boolean).join(" · "))}
                   {fin && (
                     <div className="home-money" style={{ display: hidden.has("money") ? "none" : undefined }}>
                       <div className="fin-row"><span>Expenses awaiting review</span><b>{fin.expensesToReview.count ? `${fin.expensesToReview.count} · ${thb0(fin.expensesToReview.total)}` : "0"}</b></div>

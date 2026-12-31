@@ -96,6 +96,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const setLang = (l: Lang) => {
     setLangState(l);
     localStorage.setItem("folkpath:lang", l);
+    window.dispatchEvent(new Event("folkpath:lang")); // the bottom bar lives outside this provider
   };
 
   const t = (k: StringKey) => STRINGS[lang][k] ?? STRINGS.en[k] ?? k;

@@ -1826,3 +1826,132 @@ button,input,select,textarea{font-family:inherit}
   .nav{gap:4px}
   .nav .period{min-width:0;font-size:14px}
 }
+
+/* ── The new look of the main office pages (owner, 31 Dec 2026): Today, Overview, Bookings.
+   One card per departure with a line per guide, no box inside a box, clay red only where
+   something waits on the office, green for a tour that is out. Scoped to .nl. ── */
+.nl header.app{border-bottom:0;padding-bottom:0;margin-bottom:12px}
+.nl .op-main{font-variant-numeric:tabular-nums}
+.nl .nl-title{display:flex;flex-direction:column;flex:1;min-width:0;margin:0 0 16px;font-family:"Lora","Sarabun",Georgia,serif;font-weight:600;font-size:28px;line-height:1.3;letter-spacing:-.01em;font-variant-numeric:normal}
+.nl .nl-title small,.nl .nl-h2 small{font-family:"DM Sans","Sarabun",sans-serif;font-weight:400;font-size:15px;color:var(--ink-soft);letter-spacing:0}
+.nl .nl-h2{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:28px 0 10px;font-family:"Lora","Sarabun",Georgia,serif;font-weight:600;font-size:19px;line-height:1.35;font-variant-numeric:normal}
+.nl .nl-h2>small{flex:none}
+.nl .nl-h2 .btn{font-family:"DM Sans","Sarabun",sans-serif}
+.nl .nl-h3{margin:22px 0 10px;font-size:15px;font-weight:600;color:var(--ink-soft)}
+.nl .home-head{margin-bottom:14px;flex-wrap:nowrap}
+.nl .home-head .nl-title{margin:0}
+.nl .home-head .btn{flex:none;min-height:42px;white-space:nowrap}
+.nl .nl-none,.nl .nl-msg{margin:0 0 12px;color:var(--ink-soft)}
+.nl .nl-msg{padding:11px 16px;border-radius:14px;background:var(--grey-bg);color:var(--ink);font-size:14px;overflow-wrap:anywhere}
+.nl .nl-card,.nl .home-summary,.nl #today{background:var(--card);border:0;border-radius:20px;box-shadow:0 1px 2px rgba(60,45,20,.07),0 6px 20px -10px rgba(60,45,20,.18);overflow:hidden;margin-bottom:12px;padding:0}
+.nl .nl-top{display:flex;align-items:flex-start;gap:14px;padding:16px 16px 12px}
+.nl .nl-time{flex:none;min-width:64px;font-size:21px;font-weight:700;line-height:1.2}
+.nl .nl-tour{min-width:0;line-height:1.35}
+.nl .nl-tour b{font-weight:600;font-size:15px}
+.nl .nl-tour small{display:block;margin-top:2px;font-size:13.5px;color:var(--ink-soft)}
+.nl .nl-row{display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 16px;border-top:1px solid #F0EBDF;color:inherit;text-decoration:none}
+.nl a.nl-row:hover,.nl summary.nl-row:hover{background:#FCF9F2}
+.nl .nl-i{flex:none}
+.nl .nl-row>.nl-i,.nl .att-row>.nl-i{color:#8D877B}
+.nl .nl-av{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--grey-bg);color:var(--primary);font-weight:700}
+.nl .nl-av.none{background:var(--danger-bg)}
+.nl .nl-main{flex:1;min-width:0}
+.nl .nl-main b{display:block;font-weight:600;overflow-wrap:anywhere}
+.nl .nl-main small{display:block;font-size:13.5px;color:var(--ink-soft)}
+.nl small.bad,.nl .nl-st.bad{color:var(--danger);font-weight:600}
+.nl .nl-st{flex:none;text-align:right;font-size:14px;font-weight:600;color:var(--ink-soft)}
+.nl .nl-st small{display:block;font-size:13px;font-weight:400;color:var(--ink-soft)}
+.nl .nl-st.ok{color:var(--green)}
+.nl .nl-st.warn{color:var(--assign)}
+.nl .nl-pill{flex:none;margin-left:auto;padding:8px 15px;border-radius:99px;background:var(--primary);color:#fff;font-size:14px;font-weight:600;white-space:nowrap}
+.nl .nl-pill.line{background:none;color:var(--primary);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.nl .nl-card.out{background:#1F6B45;color:#fff}
+.nl .nl-card.out .nl-row{border-color:rgba(255,255,255,.18)}
+.nl .nl-card.out a.nl-row:hover{background:rgba(255,255,255,.07)}
+.nl .nl-card.out small,.nl .nl-card.out .nl-st{color:#DCEBE1}
+.nl .nl-card.out .nl-st.ok,.nl .nl-card.out .nl-st.warn{color:#fff}
+.nl .nl-card.out .nl-av{background:rgba(255,255,255,.18);color:#fff}
+/* Overview */
+.nl .nl-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:860px;padding:14px 4px;border-radius:20px;background:var(--grey-bg)}
+.nl .nl-stats a{padding:0 6px;text-align:center;font-size:13.5px;line-height:1.35;color:var(--ink-soft);text-decoration:none}
+.nl .nl-stats a+a{border-left:1px solid var(--line)}
+.nl .nl-stats b{display:block;font-size:26px;line-height:1.25;color:var(--ink)}
+.nl .nl-stats .need b{color:var(--primary)}
+.nl .home-bc{border-radius:20px}
+.nl .home-col{gap:0}
+.nl .dash-list{padding:0}
+.nl .op-layout .att-row,.nl.wrap .op-layout .att-row{display:flex;align-items:center;gap:13px;width:100%;min-height:66px;padding:12px 16px;border:0;border-bottom:1px solid #F0EBDF;background:none;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.nl .op-layout .att-row:last-child{border-bottom:0}
+.nl .op-layout .att-row:hover{background:#FCF9F2;border-radius:0}
+.nl .att-row .dr-main{flex:1;min-width:0}
+.nl .att-row b{font-weight:600}
+.nl .op-layout .att-row .dr-sub{margin-top:1px;font-size:13.5px;line-height:1.4;color:var(--ink-soft)}
+.nl .nl-ic{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--grey-bg);color:var(--ink-soft)}
+.nl .nl-ic.hot{background:var(--primary);color:#fff}
+.nl .nl-older{margin-top:22px}
+.nl summary{list-style:none;cursor:pointer}
+.nl summary::-webkit-details-marker{display:none}
+.nl details>summary>.nl-i-chevron{transition:transform .15s}
+.nl details[open]>summary>.nl-i-chevron{transform:rotate(90deg)}
+.nl .nl-older[open]>summary{border-bottom:1px solid #F0EBDF}
+.nl #today{margin-top:28px}
+.nl #today .panel-head{padding:16px 16px 8px;border:0}
+.nl #today .panel-head h2{font-size:19px;font-weight:600}
+.nl #today .hint{font-size:13.5px}
+.nl .op-layout .today-row{padding:6px 16px;border-color:#F0EBDF}
+.nl .op-layout .today-row .dr-main b{font-size:14.5px;font-weight:600}
+.nl .op-layout .today-row .dr-sub{font-size:12.5px}
+.nl .home-line{min-height:54px;padding:12px 16px;font-size:14.5px;border-color:#F0EBDF}
+.nl .home-line b{font-weight:600}
+.nl .home-summary .dash-row{padding:10px 16px}
+/* Bookings */
+.nl .nl-menu{position:relative;flex:none}
+.nl .nl-menu>summary{display:grid;place-items:center;width:44px;min-height:42px;padding:0}
+.nl .nl-menu>div{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:grid;min-width:230px;padding:6px;border-radius:16px;background:var(--card);box-shadow:0 14px 34px rgba(60,45,20,.2)}
+.nl .nl-menu>div .btn{min-height:44px;border:0;text-align:left;font-size:14px}
+.nl .nl-find{display:flex;align-items:center;gap:10px;height:48px;padding:0 16px;border-radius:16px;background:var(--grey-bg);color:var(--ink-soft)}
+.nl .nl-find:focus-within{box-shadow:var(--ring)}
+.nl .nl-find input{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;font:inherit;font-size:16px;color:var(--ink)}
+.nl .nl-find input::placeholder{color:var(--ink-soft)}
+.nl .nl-chips{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 0}
+.nl .nl-chips button{min-height:40px;padding:0 15px;border:1px solid var(--line-strong);border-radius:99px;background:var(--card);color:var(--ink-soft);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.nl .nl-chips button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.nl .nl-chips .search{flex:none;width:auto;max-width:170px;min-width:0;min-height:40px;margin-left:auto;border-radius:99px}
+.nl .nl-sec{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:0 12px;margin-top:22px}
+.nl .nl-sec .nl-h2{margin:0}
+.nl .nl-live{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--ink-soft)}
+.nl .nl-live i{width:7px;height:7px;border-radius:50%;background:#2f9e54}
+.nl .nl-month{display:flex;align-items:baseline;gap:10px;margin:20px 2px 4px;font-weight:600;color:var(--ink-soft)}
+.nl .nl-month small{font-size:13.5px;font-weight:400}
+.nl .nl-bday{border-bottom:1px solid var(--line)}
+.nl .nl-bday.open{border:0}
+.nl .nl-dayhead{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;width:100%;min-height:54px;padding:10px 2px;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.nl .nl-dayhead b{flex:1;font-size:16px;font-weight:600;white-space:nowrap}
+.nl .nl-dayhead small{font-size:13.5px;color:var(--ink-soft)}
+.nl .nl-dayhead .badge{text-transform:none;letter-spacing:0;font-size:12.5px;border:0}
+.nl .nl-tw{display:inline-block;color:#8D877B;transition:transform .15s}
+.nl .nl-daycards{padding-bottom:10px}
+.nl .nl-job.op-toolbar{display:block;padding:0;border:0}
+.nl .nl-jobin{padding:2px 16px 16px 64px}
+.nl .nl-refs,.nl .nl-acts{display:flex;flex-wrap:wrap;gap:8px}
+.nl .nl-acts{margin-top:12px}
+.nl .nl-acts .btn{min-height:40px;padding-inline:16px;display:inline-flex;align-items:center}
+.nl .nl-chip{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0;padding:0 12px;border-radius:99px;background:var(--grey-bg);font-size:13px}
+.nl .nl-chip button{min-height:32px;padding:0;border:0;background:none;color:var(--ink);font:inherit;cursor:pointer}
+.nl .nl-chip .js-twin{color:#b23b2e;font-weight:700}
+.nl .nl-chip .x{width:22px;min-height:22px;margin-right:-6px;border-radius:50%;background:#fbe6e2;color:#b23b2e;font-weight:700;line-height:1}
+.nl .nl-open.op-toolbar{padding:16px;gap:10px}
+.nl .nl-open-main{flex:1 1 100%;min-width:0}
+.nl .nl-open .nl-top{padding:0 0 4px}
+.nl .nl-open .btn.sm,.nl .nl-open .search{min-height:40px}
+@media (max-width:760px){.nl .op-side{flex:none!important;min-height:0!important;height:auto!important;background:none!important;border:0!important}}
+@media (max-width:420px){
+  .nl .nl-chips{gap:6px}
+  .nl .nl-chips button{padding-inline:12px}
+  .nl .nl-chips .search{width:108px;padding-inline:12px 4px}
+  .nl .nl-jobin{padding-left:16px}
+  .nl .home-head{gap:6px}
+  .nl .home-head .btn{padding-inline:13px}
+}
+@media (max-width:360px){.nl .nl-title{font-size:24px}.nl .home-head .btn{padding-inline:10px;font-size:13px}.nl .nl-row,.nl .op-layout .att-row{gap:10px;padding-inline:12px}}
+@media (prefers-reduced-motion:reduce){.nl .nl-i-chevron,.nl .nl-tw{transition:none!important}}

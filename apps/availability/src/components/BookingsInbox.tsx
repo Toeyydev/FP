@@ -3,6 +3,8 @@
 import { NEW_GUIDE, OUTSIDE_LABEL, OutsideGuideFields, createOutsideGuide, outsideReady, type OutsideDraft } from "@/components/OutsideGuide";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { AuthHeader } from "@/components/AuthHeader";
+import { Avatar, Icon } from "@/components/NewLook";
+import { useLang } from "@/components/Providers";
 import { OperatorNav } from "@/components/OperatorNav";
 import { SLOTS, SLOTS_BY_TIME, bySlot } from "@/lib/slots";
 import { isPrivateTourId } from "@/lib/bookings";
@@ -36,6 +38,12 @@ async function post(body: unknown) {
 }
 
 export default function BookingsInbox() {
+  const { lang } = useLang();
+  const th = lang === "th";
+  const L = (en: string, thai: string) => (th ? thai : en);
+  // Find a guest or a number in the Inbox, or see only what waits for a guide or is private.
+  const [q, setQ] = useState("");
+  const [show, setShow] = useState<"all" | "need" | "private">("all");
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [tours, setTours] = useState<Tour[]>([]);
   const [msg, setMsg] = useState("");
@@ -328,6 +336,14 @@ export default function BookingsInbox() {
   const byDate: Record<string, [string, Booking[]][]> = {};
   for (const [key, items] of Object.entries(groups)) { const d = items[0].date!; (byDate[d] ??= []).push([key, items]); }
   for (const d of Object.keys(byDate)) byDate[d].sort(([, a], [, b]) => bySlot(a[0].slotIdx ?? 0, b[0].slotIdx ?? 0));
+  const needsOne = (items: Booking[]) => !items.some((b) => b.guideId) && !items.every((b) => b.status === "OFFERED" && !b.needsGuide);
+  const term = q.trim().toLowerCase();
+  const narrowed = !!term || show !== "all";
+  if (narrowed) for (const d of Object.keys(byDate)) {
+    byDate[d] = byDate[d].filter(([, items]) => (show === "all" || (show === "need" ? needsOne(items) : items.some((b) => b.isPrivate)))
+      && (!term || items.some((b) => [b.customerName, b.externalRef, b.confirmationCode, b.guide].some((v) => (v ?? "").toLowerCase().includes(term)))));
+    if (!byDate[d].length) delete byDate[d];
+  }
   const readyDates = Object.keys(byDate).sort();
   // Month summaries so the inbox can break a long list into "June 2026" sections.
   const monthSummary: Record<string, { tours: number; pax: number }> = {};
@@ -375,49 +391,81 @@ export default function BookingsInbox() {
     await load();
   }
 
+  // Guides on one tour at one time share a card; bookings nobody has keep a card of their own.
+  const departures = (list: [string, Booking[]][]): [string, Booking[]][][] => {
+    const cards = new Map<string, [string, Booking[]][]>();
+    for (const g of list) {
+      const b = g[1][0];
+      const k = g[1].some((x) => x.guideId) ? `${b.slotIdx}|${jobTourName(tourName(groupTourId(g[1])), g[1].every((x) => x.isPrivate))}` : `open|${g[0]}`;
+      cards.set(k, [...(cards.get(k) ?? []), g]);
+    }
+    return [...cards.values()];
+  };
+  const bookingChip = (b: Booking) => (
+    <span key={b.id} className="nl-chip">
+      <button type="button" onClick={() => openDetail(b.id)} title="Details">{bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—"} ×{b.pax ?? "?"}{b.isPrivate ? " · ส่วนตัว" : ""}</button>
+      {twinOf(b) && <span className="js-twin" title="The same booking number is live at another time too — set the wrong one to IGNORED in its Details">⚠ ซ้ำกับ {twinOf(b)}</span>}
+      {!b.guideId && <button type="button" className="x" title="Delete" aria-label="Delete" onClick={() => removeBooking(b.id, bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—")}>×</button>}
+    </span>
+  );
+  // One guide's share of a departure: a line that opens to their bookings and job sheet. What is
+  // wrong with it — over the cap, a number live twice — is said on the line, never folded away.
+  const guideJob = (key: string, items: Booking[]) => {
+    const guideId = items.find((b) => b.guideId)!.guideId!, name = items.find((b) => b.guide)?.guide || guideId;
+    const n = items.reduce((t, b) => t + (b.pax ?? 0), 0), twins = items.filter((b) => twinOf(b)).length;
+    return (
+      <details key={key} className="nl-job op-toolbar" data-guide={guideId}>
+        <summary className="nl-row" title="This tour is already with a guide — open for the bookings and the job sheet">
+          <Avatar name={name} />
+          <span className="nl-main"><b>{name}</b><small>{name !== guideId ? `${guideId} · ` : ""}{L(`${items.length} booking${items.length === 1 ? "" : "s"} · ${n} pax`, `${items.length} การจอง · ${n} คน`)}</small>
+            {n > CAP && <small className="bad">{L(`over ${CAP} — split into separate jobs`, `เกิน ${CAP} คน ควรแยกไกด์`)}</small>}
+            {twins > 0 && <small className="bad">{L("a booking number is live twice", "มีเลขจองซ้ำอีกรอบ")}</small>}</span>
+          <Icon name="chevron" size={18} />
+        </summary>
+        <div className="nl-jobin">
+          <div className="nl-refs">{items.map(bookingChip)}</div>
+          <div className="nl-acts">
+            <a className="btn sm primary" href={`/job-sheet?guideId=${guideId}&date=${items[0].date}&slotIdx=${items[0].slotIdx}`}>Job sheet</a>
+            <button type="button" className="btn sm" title="Export this tour's job sheet as a PDF (Save as PDF in the print dialog)" onClick={() => openJobSheetPdf(items, guideId)}>PDF</button>
+          </div>
+        </div>
+      </details>
+    );
+  };
+
   return (
-    <div className="wrap">
+    <div className="wrap nl nl-bookings">
       <AuthHeader home={false} />
       <div className="op-layout">
         <OperatorNav active="bookings" />
         <div className="op-main">
+      <div className="home-head">
+        <h1 className="nl-title"><span>{L("Bookings", "การจอง")}</span></h1>
+        {tab === "inbox" && <>
+          <details className="nl-menu">
+            <summary className="btn ghost" aria-label={L("More actions", "เมนูเพิ่มเติม")} title={L("More actions", "เมนูเพิ่มเติม")}><Icon name="more" /></summary>
+            <div onClick={(e) => { if ((e.target as HTMLElement).closest("button")) (e.currentTarget.parentElement as HTMLDetailsElement).open = false; }}>
+              <button className="btn sm" disabled={syncing} onClick={syncBokun}>{syncing ? L("Syncing…", "กำลังดึงข้อมูล…") : L("Sync from Bokun", "ดึงข้อมูลจาก Bókun")}</button>
+              <button className="btn sm" disabled={importing} onClick={() => jsRef.current?.click()} title="Upload one or more filled FOLKPATHS job-sheet .xlsx files at once (non-Bokun tours) — saved immediately, no refresh needed">{importing ? L("Importing…", "กำลังนำเข้า…") : L("Import job sheets", "นำเข้า Job Sheet")}</button>
+              <button className="btn sm" onClick={archiveStale} title="Hide past unassigned bookings (already-passed tours that were never dispatched) from the inbox + reports">{L("Archive past unassigned", "เก็บรอบเก่าที่ไม่มีไกด์")}</button>
+            </div>
+          </details>
+          <button className="btn primary" onClick={() => setShowAdd((v) => !v)}>{L("+ Add booking", "+ เพิ่มการจอง")}</button>
+        </>}
+      </div>
+      <input ref={jsRef} type="file" accept=".xlsx" multiple hidden onChange={(e) => { const fl = e.target.files; if (fl && fl.length) importJobSheets(fl); e.target.value = ""; }} />
       <div id="appBar"><div className="subtabs">
-        <button className={`subtab ${tab === "inbox" ? "active" : ""}`} onClick={() => setTab("inbox")}>Inbox</button>
-        <button className={`subtab ${tab === "all" ? "active" : ""}`} onClick={() => setTab("all")}>All bookings</button>
+        <button className={`subtab ${tab === "inbox" ? "active" : ""}`} onClick={() => setTab("inbox")}>{L("Inbox", "รอบที่จะถึง")}</button>
+        <button className={`subtab ${tab === "all" ? "active" : ""}`} onClick={() => setTab("all")}>{L("All bookings", "ทั้งหมด")}</button>
       </div></div>
 
       {tab === "all" && <BookingsTable onOpen={openDetail} initialMonth={deepMonth} onRecordPast={setRecordDay} refreshKey={tableRefresh} />}
       {recordDay && <RecordPastTourDialog date={recordDay} onClose={() => setRecordDay(null)} onChanged={() => setTableRefresh((n) => n + 1)} />}
 
       {tab === "inbox" && (
-      <section className="panel">
-        <div className="panel-head"><h2>Incoming bookings</h2>
-          <div className="head-tools">
-            <span style={{ color: "var(--ink-soft)", fontWeight: 600, fontSize: 13 }}>{msg}</span>
-            {wh && (() => {
-              const last = wh.lastWebhookAt ? new Date(wh.lastWebhookAt).getTime() : 0;
-              const mins = last ? Math.floor((Date.now() - last) / 60000) : Infinity;
-              const live = last && mins < 60 * 24 * 3; // seen in the last 3 days
-              const ago = !last ? "never" : mins < 1 ? "just now" : mins < 60 ? `${mins}m ago` : mins < 60 * 24 ? `${Math.floor(mins / 60)}h ago` : `${Math.floor(mins / 1440)}d ago`;
-              // Only show the badge when the webhook is live; the "Live sync off" state is hidden.
-              if (!live) return null;
-              return (
-                <span title="Bokun's webhook is delivering bookings & cancellations automatically."
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, padding: "3px 9px", borderRadius: 999, border: "1px solid", borderColor: "var(--ok-line, var(--line))", background: "var(--ok-bg, var(--surface))", color: "var(--ok, #2f7d4f)" }}>
-                  <span style={{ width: 7, height: 7, borderRadius: 999, background: "#2f9e54" }} />
-                  {`Live sync · last event ${ago}`}
-                </span>
-              );
-            })()}
-            <button className="btn sm" disabled={syncing} onClick={syncBokun}>{syncing ? "Syncing…" : "↺ Sync from Bokun"}</button>
-            <button className="btn sm" disabled={importing} onClick={() => jsRef.current?.click()} title="Upload one or more filled FOLKPATHS job-sheet .xlsx files at once (non-Bokun tours) — saved immediately, no refresh needed">{importing ? "Importing…" : "📋 Import job sheets"}</button>
-            <button className="btn sm" onClick={archiveStale} title="Hide past unassigned bookings (already-passed tours that were never dispatched) from the inbox + reports">🗄 Archive past unassigned</button>
-            <input ref={jsRef} type="file" accept=".xlsx" multiple hidden onChange={(e) => { const fl = e.target.files; if (fl && fl.length) importJobSheets(fl); e.target.value = ""; }} />
-            <button className="btn sm" onClick={() => setShowAdd((s) => !s)}>+ Add booking</button>
-          </div>
-        </div>
-
-        <div style={{ padding: 14 }}>
+      <section>
+        {msg && <p className="nl-msg" role="status">{msg}</p>}
+        <div>
           {showAdd && (
             <div className="op-toolbar" style={{ borderRadius: 12, border: "1.5px solid var(--line)", marginBottom: 14, flexWrap: "wrap", gap: 8 }}>
               <select className="search" style={{ flex: "none", width: 130 }} value={m.source} onChange={(e) => setM({ ...m, source: e.target.value })}>
@@ -477,7 +525,7 @@ export default function BookingsInbox() {
                         </select>
                       </td>
                       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                        <button className="btn sm" onClick={() => openDetail(b.id)}>ℹ️ Details</button>{" "}
+                        <button className="btn sm" onClick={() => openDetail(b.id)}>Details</button>{" "}
                         <button className="btn sm danger" onClick={() => removeBooking(b.id, `${b.source} · ${bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—"}`)}>🗑 Delete</button>
                       </td>
                     </tr>
@@ -488,76 +536,91 @@ export default function BookingsInbox() {
           )}
 
           {/* Ready — one collapsible row per tour-day (only days with tours show) */}
-          <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0 8px" }}>
-            <h3 style={{ fontSize: 14, margin: 0 }}>Upcoming tours</h3>
+          <label className="nl-find"><Icon name="search" /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={L("Guest name or booking number", "ชื่อลูกค้า หรือเลขจอง")} aria-label={L("Find a guest or a booking number", "ค้นหาชื่อลูกค้าหรือเลขจอง")} /></label>
+          <div className="nl-chips">
+            {([["all", L("All", "ทั้งหมด")], ["need", L("Needs a guide", "รอไกด์")], ["private", "Private"]] as const).map(([k, label]) => <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>{label}</button>)}
             {readyMonths.length > 1 && (
-              <select className="search" style={{ flex: "none", width: 160, marginLeft: "auto" }} value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} title="Filter by month">
-                <option value="">All months</option>
-                {readyMonths.map((m) => <option key={m} value={m}>{new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</option>)}
+              <select className="search"  value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} title="Filter by month">
+                <option value="">{L("All months", "ทุกเดือน")}</option>
+                {readyMonths.map((m) => <option key={m} value={m}>{new Date(`${m}-01T00:00:00`).toLocaleDateString(th ? "th-TH" : "en-GB", { month: "long", year: "numeric" })}</option>)}
               </select>
             )}
           </div>
-          {readyDates.length === 0 ? <div className="op-empty">No upcoming bookings. New Bokun bookings will appear here automatically.</div> : (
+          <div className="nl-sec"><h2 className="nl-h2"><span>{L("Upcoming tours", "รอบที่จะถึง")}</span></h2>
+            {wh && (() => {
+              const last = wh.lastWebhookAt ? new Date(wh.lastWebhookAt).getTime() : 0;
+              const mins = last ? Math.floor((Date.now() - last) / 60000) : Infinity;
+              const live = last && mins < 60 * 24 * 3; // seen in the last 3 days
+              const ago = !last ? "never" : mins < 1 ? "just now" : mins < 60 ? `${mins}m ago` : mins < 60 * 24 ? `${Math.floor(mins / 60)}h ago` : `${Math.floor(mins / 1440)}d ago`;
+              // Only show the badge when the webhook is live; the "Live sync off" state is hidden.
+              if (!live) return null;
+              return (
+                <span title="Bokun's webhook is delivering bookings & cancellations automatically."
+                  className="nl-live">
+                  <i />
+                  {L(`Live sync · last event ${ago}`, `เชื่อม Bókun อยู่ · ล่าสุด ${!last ? "—" : mins < 1 ? "เมื่อครู่" : mins < 60 ? `${mins} นาทีก่อน` : mins < 1440 ? `${Math.floor(mins / 60)} ชม.ก่อน` : `${Math.floor(mins / 1440)} วันก่อน`}`)}
+                </span>
+              );
+            })()}
+          </div>
+          {readyDates.length === 0 ? <div className="op-empty">{narrowed ? L("Nothing matches.", "ไม่พบรายการที่ตรงกัน") : L("No upcoming bookings. New Bokun bookings will appear here automatically.", "ยังไม่มีการจอง การจองใหม่จาก Bókun จะขึ้นที่นี่เอง")}</div> : (
             shownDates.map((date, di) => {
               const dayGroups = byDate[date];
               const dayPax = dayGroups.reduce((s, [, items]) => s + items.reduce((a, b) => a + (b.pax ?? 0), 0), 0);
               const dayOver = dayGroups.some(([, items]) => items.reduce((a, b) => a + (b.pax ?? 0), 0) > CAP);
-              const need = dayGroups.filter(([, items]) => !items.some((b) => b.guideId) && !items.every((b) => b.status === "OFFERED" && !b.needsGuide)).length;
-              const open = openDates[date] ?? (di === 0);
+              const need = dayGroups.filter(([, items]) => needsOne(items)).length;
+              const open = narrowed || (openDates[date] ?? (di === 0));
               const month = date.slice(0, 7);
               const showMonth = di === 0 || shownDates[di - 1].slice(0, 7) !== month;
-              const monthLabel = new Date(`${date}T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+              const monthLabel = new Date(`${date}T00:00:00`).toLocaleDateString(th ? "th-TH" : "en-GB", { month: "long", year: "numeric" });
               const ms = monthSummary[month];
               return (
                 <Fragment key={date}>
                 {showMonth && (
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 10, margin: di === 0 ? "4px 2px 8px" : "20px 2px 8px", paddingBottom: 6, borderBottom: "2px solid var(--line)" }}>
-                    <span style={{ fontSize: 15, fontWeight: 800, letterSpacing: "-0.01em" }}>{monthLabel}</span>
-                    <span style={{ fontSize: 12.5, color: "var(--ink-soft)", fontWeight: 600 }}>{ms.tours} tour{ms.tours === 1 ? "" : "s"} · {ms.pax} pax</span>
-                  </div>
+                  <div className="nl-month"><span>{monthLabel}</span><small>{L(`${ms.tours} tour${ms.tours === 1 ? "" : "s"} · ${ms.pax} pax`, `${ms.tours} รอบ · ${ms.pax} คน`)}</small></div>
                 )}
-                <div style={{ border: "1.5px solid var(--line)", borderRadius: 12, marginBottom: 10, overflow: "hidden" }}>
-                  <button onClick={() => setOpenDates((o) => ({ ...o, [date]: !open }))} style={{ width: "100%", display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "12px 14px", background: open ? "#f3f6f4" : "#fff", border: "none", borderBottom: open ? "1px solid var(--line)" : "none", cursor: "pointer", font: "inherit", textAlign: "left" }}>
-                    <span style={{ display: "inline-block", transform: open ? "rotate(90deg)" : "none", transition: "transform .15s", color: "var(--ink-soft)" }}>▸</span>
-                    <b style={{ flex: 1, whiteSpace: "nowrap" }}>{fmtDay(date)}</b>
+                <div className={`nl-bday${open ? " open" : ""}`}>
+                  <button type="button" className="nl-dayhead" aria-expanded={open} onClick={() => setOpenDates((o) => ({ ...o, [date]: !open }))}>
+                    <span className="nl-tw" style={{ transform: open ? "rotate(90deg)" : "none" }}>▸</span>
+                    <b>{th ? new Date(`${date}T00:00:00`).toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short" }) : fmtDay(date)}</b>
                     {dayOver && <span className="badge" style={{ background: "#fbe6e2", color: "#b23b2e" }}>over {CAP}</span>}
-                    {need > 0 && <span className="badge js-day-need" style={{ background: "#fdf3e7", color: "#b45309" }}>{need} need{need === 1 ? "s" : ""} a guide</span>}
-                    <span className="badge">{dayGroups.length} tour{dayGroups.length > 1 ? "s" : ""}</span>
-                    <span style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>{dayPax} pax</span>
+                    {need > 0 && <span className="badge js-day-need" style={{ background: "#fdf3e7", color: "#b45309" }}>{L(`${need} need${need === 1 ? "s" : ""} a guide`, `รอไกด์ ${need} รอบ`)}</span>}
+                    <small>{L(`${dayGroups.length} tour${dayGroups.length > 1 ? "s" : ""} · ${dayPax} pax`, `${dayGroups.length} รอบ · ${dayPax} คน`)}</small>
                   </button>
                   {open && (
-                    <div style={{ padding: 12, display: "grid", gap: 10, background: "#fafbfa" }}>
-                      {dayGroups.map(([key, items]) => {
+                    <div className="nl-daycards">
+                      {departures(dayGroups).map((dep) => {
+                      const [first] = dep; const ofGuide = !!first[1].find((b) => b.guideId);
+                      if (ofGuide) return (
+                        <section key={first[0]} className="nl-card">
+                          <div className="nl-top"><b className="nl-time">{SLOTS[first[1][0].slotIdx!]?.start}</b><span className="nl-tour"><b>{jobTourName(tourName(groupTourId(first[1])), first[1].every((b) => b.isPrivate))}</b>
+                            <small>{(() => { const n = dep.reduce((t, [, x]) => t + x.length, 0), p = dep.reduce((t, [, x]) => t + x.reduce((k, b) => k + (b.pax ?? 0), 0), 0); return L(`${n} booking${n === 1 ? "" : "s"} · ${p} pax`, `${n} การจอง · ${p} คน`); })()}</small></span></div>
+                          {dep.map(([key, items]) => guideJob(key, items))}
+                        </section>
+                      );
+                      return dep.map(([key, items]) => {
                         const slotIdx = items[0].slotIdx!; const tourId = groupTourId(items); const slotKey = `${date}|${slotIdx}`;
                         const slot = SLOTS[slotIdx];
                         const pax = items.reduce((s, b) => s + (b.pax ?? 0), 0);
-                        const assignedGuide = items.find((b) => b.guideId)?.guideId ?? null;
-                        const assignedName = items.find((b) => b.guide)?.guide ?? null;
-                        const otherTour = assignedGuide ? null : items.find((b) => b.otherTourGuide)?.otherTourGuide ?? null;
+                        const otherTour = items.find((b) => b.otherTourGuide)?.otherTourGuide ?? null;
                         // A private booking is given out alone; joint guests together.
                         const allWaiting = items.filter((b) => b.needsGuide);
                         const waiting = allWaiting[0]?.isPrivate ? [allWaiting[0]] : allWaiting.filter((b) => !b.isPrivate);
                         const mixed = items.length > 1 && items.some((b) => b.isPrivate);
                         const shareGuides = waiting[0]?.needsGuide ?? null;
                         // Every guest here is on an offer a guide has not answered yet.
-                        const offered = !assignedGuide && !shareGuides && items.every((b) => b.status === "OFFERED");
+                        const offered = !shareGuides && items.every((b) => b.status === "OFFERED");
                         const privateJob = items.length > 0 && items.every((b) => b.isPrivate);
                         const waitingPax = waiting.reduce((s, b) => s + (b.pax ?? 0), 0);
                         return (
-                          <div key={key} className="op-toolbar" style={{ borderRadius: 10, border: "1px solid var(--line)", background: assignedGuide ? "var(--grey-bg, #f6f5f3)" : "#fff", flexWrap: "wrap", alignItems: "center" }}>
-                            <div style={{ flex: 1, minWidth: 240 }}>
-                              <b>{slot?.start} · {jobTourName(tourName(tourId), privateJob)}</b>
+                          <div key={key} className="op-toolbar nl-card nl-open">
+                            <div className="nl-open-main">
+                              <div className="nl-top"><b className="nl-time">{slot?.start}</b> <span className="nl-tour"><b>{jobTourName(tourName(tourId), privateJob)}</b></span></div>
                               <div style={{ fontSize: 12.5, color: "var(--ink-soft)", marginTop: 3 }}>
-                                {items.length} booking(s) · {pax} pax{pax > CAP ? ` ⚠️ over ${CAP} — split into separate jobs` : ""}
+                                {L(`${items.length} booking(s) · ${pax} pax`, `${items.length} การจอง · ${pax} คน`)}{pax > CAP ? L(` ⚠️ over ${CAP} — split into separate jobs`, ` ⚠️ เกิน ${CAP} คน ควรแยกไกด์`) : ""}
                               </div>
                               <div style={{ marginTop: 5, display: "flex", flexWrap: "wrap", gap: 5 }}>
-                                {items.map((b) => (
-                                  <span key={b.id} style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "#fff", border: "1px solid var(--line,#ddd)", borderRadius: 20, padding: "2px 6px 2px 10px", fontSize: 12 }}>
-                                    <button onClick={() => openDetail(b.id)} title="Details" style={{ border: "none", background: "none", cursor: "pointer", padding: 0, font: "inherit" }}>{bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—"} ×{b.pax ?? "?"}{b.isPrivate ? " · ส่วนตัว" : ""} ℹ️</button>
-                                    {twinOf(b) && <span className="js-twin" title="The same booking number is live at another time too — set the wrong one to IGNORED in its Details" style={{ color: "#b23b2e", fontWeight: 700 }}>⚠ ซ้ำกับ {twinOf(b)}</span>}
-                                    {!b.guideId && <button title="Delete" onClick={() => removeBooking(b.id, bookingRef(b.externalRef, b.confirmationCode) || b.customerName || "—")} style={{ border: "none", background: "#fbe6e2", color: "#b23b2e", borderRadius: "50%", width: 18, height: 18, cursor: "pointer", lineHeight: 1, fontWeight: 700 }}>×</button>}
-                                  </span>
-                                ))}
+                                {items.map(bookingChip)}
                               </div>
                             </div>
                             {shareGuides ? (
@@ -598,8 +661,6 @@ export default function BookingsInbox() {
                                   );
                                 })()}
                               </div>
-                            ) : assignedGuide ? (
-                              <span className="badge active" title="This slot is already dispatched to a guide" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700 }}>✓ Assigned to <span className="gid">{assignedGuide}</span>{assignedName && assignedName !== assignedGuide ? ` · ${assignedName}` : ""}</span>
                             ) : offered ? (
                               <span className="badge js-offer-out" title="Sent to guides — nobody has accepted yet" style={{ fontSize: 12, fontWeight: 700 }}>📨 Offer sent — waiting for a guide</span>
                             ) : mixed ? (
@@ -610,9 +671,9 @@ export default function BookingsInbox() {
                             ) : (
                               <>
                                 {otherTour && <span className="badge js-other-tour" title={`${otherTour.guideId} runs ${tourName(otherTour.tourId)} at this time — not this booking's tour. Check the booking's tour, or use รวมรอบ.`} style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, background: "#fff3e0", color: "#a85a00", whiteSpace: "normal" }}>⚠ No guide for this tour · {otherTour.guideId} · {otherTour.guide} runs {tourName(otherTour.tourId)}</span>}
-                                <label style={{ fontSize: 12 }}>Dur (h)<input className="search" style={{ width: 56, marginLeft: 4 }} type="number" min={0} step={0.5} value={dur[key] ?? "3"} onChange={(e) => setDur((x) => ({ ...x, [key]: e.target.value }))} /></label>
+                                <label style={{ fontSize: 12 }}>{L("Dur (h)", "นาน (ชม.)")}<input className="search" style={{ width: 56, marginLeft: 4 }} type="number" min={0} step={0.5} value={dur[key] ?? "3"} onChange={(e) => setDur((x) => ({ ...x, [key]: e.target.value }))} /></label>
                                 <select className="search" style={{ flex: "none", width: 168 }} value={grpGuide[key] ?? ""} onChange={(e) => setGrpGuide((x) => ({ ...x, [key]: e.target.value }))}>
-                                  <option value="">Offer to all available</option>
+                                  <option value="">{L("Offer to all available", "ไกด์ที่ว่างทุกคน")}</option>
                                   {/* Every guide can be named: free ones first, the rest marked, so a
                                       guide agreed by phone is never missing from the list. */}
                                   {(() => {
@@ -626,20 +687,19 @@ export default function BookingsInbox() {
                                 {grpGuide[key] === NEW_GUIDE && <OutsideGuideFields label={`${SLOTS[slotIdx]?.start ?? ""} on ${date}`} value={outside[key]} onChange={(v) => setOutside((o) => ({ ...o, [key]: v }))} />}
                                 {grpGuide[key]
                                   ? <>
-                                      {!guides.some((g) => g.external && g.guideId === grpGuide[key]) && grpGuide[key] !== NEW_GUIDE && <button className="btn sm primary" onClick={() => offerGroup(key, items, grpGuide[key])}>📨 Offer to guide</button>}
-                                      <button disabled={grpGuide[key] === NEW_GUIDE && !outsideReady(outside[key])} className="btn sm js-assign-direct" title="Put this guide on the tour now, without an offer to accept — for a job already agreed by phone or LINE" onClick={() => assignGroup(key, items, grpGuide[key])}>{pax > CAP ? "Assign directly (over cap)" : "Assign directly"}</button>
+                                      {!guides.some((g) => g.external && g.guideId === grpGuide[key]) && grpGuide[key] !== NEW_GUIDE && <button className="btn sm primary" onClick={() => offerGroup(key, items, grpGuide[key])}>{L("Offer to guide", "ส่งให้ไกด์คนนี้")}</button>}
+                                      <button disabled={grpGuide[key] === NEW_GUIDE && !outsideReady(outside[key])} className="btn sm js-assign-direct" title="Put this guide on the tour now, without an offer to accept — for a job already agreed by phone or LINE" onClick={() => assignGroup(key, items, grpGuide[key])}>{pax > CAP ? L("Assign directly (over cap)", "มอบงานเลย (เกินจำนวน)") : L("Assign directly", "มอบงานเลย")}</button>
                                     </>
-                                  : <button className="btn sm primary" onClick={() => offerGroup(key, items)}>📣 Offer all</button>}
+                                  : <button className="btn sm primary" onClick={() => offerGroup(key, items)}>{L("Offer all", "ส่งให้ทุกคน")}</button>}
                                 {pax > CAP && <button className="btn sm" title="Split this over-capacity slot across several guides instead" onClick={() => openSplit(items)}>Split across guides</button>}
                                 <button className="btn sm line js-join-open" title="รวมรอบ — put these guests on a tour another guide already runs (e.g. one 14:00 guest onto the 13:30 departure)" onClick={() => setJoinFor({ date, slotIdx, tourId, items })}><MergeIcon />รวมรอบ</button>
                               </>
                             )}
-                            <button className="btn sm" title="Export this tour's job sheet as a PDF (Save as PDF in the print dialog)" onClick={() => openJobSheetPdf(items, assignedGuide || (grpGuide[key] === NEW_GUIDE ? "" : grpGuide[key]))}>📄 Job sheet PDF</button>
-                            {assignedGuide
-                              ? <a className="btn sm" href={`/job-sheet?guideId=${assignedGuide}&date=${date}&slotIdx=${slotIdx}`}>Job sheet</a>
-                              : <button className="btn sm danger" title="Delete this job and its bookings" onClick={() => deleteGroup(items)}>🗑</button>}
+                            <button className="btn sm" title="Export this tour's job sheet as a PDF (Save as PDF in the print dialog)" onClick={() => openJobSheetPdf(items, (grpGuide[key] === NEW_GUIDE ? "" : grpGuide[key]))}>Job sheet PDF</button>
+                            <button className="btn sm danger" title="Delete this job and its bookings" onClick={() => deleteGroup(items)}>{L("Delete", "ลบ")}</button>
                           </div>
                         );
+                      });
                       })}
                     </div>
                   )}

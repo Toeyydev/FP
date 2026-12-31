@@ -26,4 +26,10 @@ export function todayView(t: TodayTour, nowMin: number): TodayView {
   return { kind: "LATER", steps, chip: "Later", tone: "mut", rel: `in ${span(start - nowMin)}` };
 }
 
+/** The status chip in Thai, for an office that reads the page in Thai. */
+export const chipThai = (chip: string): string => chip
+  .replace("Reported", "ส่งรายงานแล้ว").replace("Report missing", "ยังไม่ส่งรายงาน").replace("On tour", "กำลังนำทัวร์")
+  .replace("Not checked in", "ยังไม่เช็คอิน").replace("Checked in", "เช็คอิน").replace("Later", "ยังไม่เริ่ม")
+  .replace(/^⚠ (.+) late$/, "⚠ ช้า $1").replace(/\bmin\b/, "นาที").replace(/\bh\b/, "ชม.");
+
 export const bangkokMinute = (now = Date.now()) => { const d = new Date(now + 7 * 3600 * 1000); return d.getUTCHours() * 60 + d.getUTCMinutes(); };

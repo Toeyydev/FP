@@ -115,12 +115,13 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes("Upcoming tours"), { timeout: 20000 });
   // Open every day.
   await page.evaluate(() => [...document.querySelectorAll("button")].filter((b) => /^▸/.test(b.innerText.trim()) && b.querySelector("span")?.style.transform === "none").forEach((b) => b.click()));
+  await page.evaluate(() => document.querySelectorAll("details.nl-job").forEach((d) => { d.open = true; })); // a guide's bookings sit under their line
   await pause(500);
   const one = await cardOf(page, "GYG-OT-1");
   check("a booking under another tour than the 13:30 guide's is not badged Assigned", !!one && !/Assigned to/i.test(one) && /No guide for this tour · G-987 · Mike Example runs Grand Palace, Wat Pho & Wat Arun \(example\)/i.test(one), one.replace(/\s+/g, " ").slice(0, 240));
   check("…and keeps the offer controls", /Offer all|Offer to guide/i.test(one));
   const two = await cardOf(page, "GYG-OT-2");
-  check("a booking of the guide's own tour still shows ✓ Assigned", /Assigned to\s*G-987/i.test(two) && !/No guide for this tour/i.test(two), two.replace(/\s+/g, " ").slice(0, 200));
+  check("a booking of the guide's own tour sits under that guide", /Mike Example/.test(two) && /G-987 · 1 booking/.test(two) && !/No guide for this tour/i.test(two), two.replace(/\s+/g, " ").slice(0, 200));
   // รวมรอบ is an outline button with a line icon, not an emoji (owner, 2026-10-28).
   const joinBtn = await page.$eval(".js-join-open", (b) => { const c = getComputedStyle(b); return { text: b.textContent.trim(), icon: !!b.querySelector("svg"), line: b.classList.contains("line"), border: c.borderTopColor, color: c.color }; }).catch(() => null);
   check("รวมรอบ is an outline button with a line icon, no emoji", !!joinBtn && joinBtn.text === "รวมรอบ" && joinBtn.icon && joinBtn.line, JSON.stringify(joinBtn));
