@@ -37,11 +37,15 @@ const thaiDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("th-
 async function ownReader(): Promise<Read> {
   const { decodeLuma, lumaOf } = await import("@/lib/barcode-decode");
   const canvas = document.createElement("canvas");
-  return async (src) => {
+  // A striped barcode held at arm's length needs the detail a smaller picture loses, and each
+  // size reads some that the other misses: a photo is tried at both, video frames take turns.
+  const sizes = [1280, 1920];
+  let turn = 0;
+  const readAt = (src: HTMLVideoElement | HTMLCanvasElement, longest: number): string | null => {
     const w = src instanceof HTMLVideoElement ? src.videoWidth : src.width;
     const h = src instanceof HTMLVideoElement ? src.videoHeight : src.height;
     if (!w || !h) return null;
-    const scale = Math.min(1, 1000 / Math.max(w, h));
+    const scale = Math.min(1, longest / Math.max(w, h));
     canvas.width = Math.round(w * scale);
     canvas.height = Math.round(h * scale);
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -50,6 +54,7 @@ async function ownReader(): Promise<Read> {
     const px = ctx.getImageData(0, 0, canvas.width, canvas.height);
     return decodeLuma(lumaOf(px.data, px.width, px.height), px.width, px.height);
   };
+  return async (src) => src instanceof HTMLVideoElement ? readAt(src, sizes[turn++ % 2]) : readAt(src, sizes[0]) ?? readAt(src, sizes[1]);
 }
 async function phoneReader(): Promise<Read | null> {
   const BD = (window as unknown as { BarcodeDetector?: DetectorClass }).BarcodeDetector;
@@ -62,6 +67,21 @@ async function phoneReader(): Promise<Read | null> {
   } catch {
     return null;
   }
+}
+
+type Tone = "ok" | "no" | "wait" | "again" | "none";
+const MARK: Record<Tone, string> = {
+  ok: "M5 12.5l4.5 4.5L19 7.5", no: "M7 7l10 10M17 7L7 17", wait: "M12 6.5v7M12 17.4v.1",
+  again: "M12 7v5.3l3.4 2", none: "M9.2 9.3a2.9 2.9 0 1 1 4.2 2.6c-.9.5-1.4 1-1.4 2M12 17.4v.1",
+};
+/** The answer in one glance: a mark as well as a colour, for a bright street and colour-blind eyes. */
+function Head({ tone, children }: { tone: Tone; children: React.ReactNode }) {
+  return (
+    <div className="scan-head">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d={MARK[tone]} /></svg>
+      <span>{children}</span>
+    </div>
+  );
 }
 
 export default function TicketScanner({ home, job, onClose, onArrived }: { home?: string; job?: ScanJob; onClose?: () => void; onArrived?: (c: ScanCheckedIn) => void }) {
@@ -148,7 +168,7 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
     setResult(null); setCheckin(null); setNote(""); setCam("starting");
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera here");
-      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false });
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
       if (mine !== run.current) { s.getTracks().forEach((t) => t.stop()); return; }
       stream.current = s;
       s.getVideoTracks()[0]?.addEventListener("ended", () => { if (mine === run.current) setCam("off"); });
@@ -188,7 +208,7 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
       img.src = URL.createObjectURL(file);
       await img.decode();
       const canvas = document.createElement("canvas");
-      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const scale = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
       canvas.width = Math.round(img.naturalWidth * scale);
       canvas.height = Math.round(img.naturalHeight * scale);
       canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -205,11 +225,11 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
   const many = (result?.answers.length ?? 0) > 1;
 
   const a = checkin?.answer ?? null;
-  const guestCard = (g: CheckinGuest, tone: string, head: string, kind: string, extra?: React.ReactNode) => {
+  const guestCard = (g: CheckinGuest, tone: Tone, head: string, kind: string, extra?: React.ReactNode) => {
     const cut = Math.max(0, g.bookingNo.length - 4);
     return (
       <section className={`scan-card ${tone} js-scan-answer`} data-kind={kind}>
-        <div className="scan-head">{head}</div>
+        <Head tone={tone}>{head}</Head>
         <div className="scan-body">
           <div className="scan-name">{g.name || "—"}</div>
           <div className="scan-pax">{g.pax} คน · {thaiDay(g.date)} · {g.time}</div>
@@ -232,13 +252,14 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
 
         {a && (
           <div aria-live="assertive">
-            {a.kind === "CHECKED_IN" && guestCard(a.guest, "ok", "✓ เช็กอินแล้ว", a.kind, <>
+            {a.kind === "CHECKED_IN" && guestCard(a.guest, "ok", "เช็กอินแล้ว", a.kind, <>
               <div className="scan-who">มา<b>{a.presentPax} คน</b>{a.noShowPax > 0 ? ` · ไม่มา ${a.noShowPax} คน` : ""}</div>
               {a.noShowPax > 0 && !a.partialSaved && <div className="scan-ref js-scan-partial">จำนวนที่ไม่มายังไม่ถูกบันทึก — บันทึกได้หลังทัวร์เริ่ม</div>}
             </>)}
-            {a.kind === "CONFIRM" && guestCard(a.guest, "ok", a.guest.pax > 1 ? "ลูกค้าของคุณ — มากี่คน?" : "ลูกค้าของคุณ", a.kind, <>
+            {a.kind === "CONFIRM" && guestCard(a.guest, "ok", "ลูกค้าของคุณ", a.kind, <>
               {a.guest.pax > 1 && (
                 <div className="scan-count">
+                  <p>มากี่คน?</p>
                   <button type="button" className="js-scan-less" aria-label="ลดจำนวน" disabled={present <= 1 || busy} onClick={() => setPresent((n) => Math.max(1, n - 1))}>−</button>
                   <output className="js-scan-present" aria-label="จำนวนที่มา">{present}</output><span>/ {a.guest.pax} คน</span>
                   <button type="button" className="js-scan-more" aria-label="เพิ่มจำนวน" disabled={present >= a.guest.pax || busy} onClick={() => setPresent((n) => Math.min(a.guest.pax, n + 1))}>+</button>
@@ -250,7 +271,7 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
             {a.kind === "NOT_OPEN" && guestCard(a.guest, "wait", a.why === "closed" ? "ปิดรับเช็กอินแล้ว" : "เช็กอินตัวคุณก่อน", a.kind, <div className="scan-who">{a.why === "closed" ? "เกิน 30 นาทีหลังเวลาเริ่มทัวร์" : "กด Check in ที่จุดนัดพบก่อน แล้วสแกนใหม่"}{a.why === "closed" && <b>แจ้งออฟฟิศ</b>}</div>)}
             {a.kind === "CHOOSE" && (
               <section className="scan-card none js-scan-answer" data-kind={a.kind}>
-                <div className="scan-head">เลือกลูกค้า</div>
+                <Head tone="none">เลือกลูกค้า</Head>
                 <div className="scan-body">
                   {a.guests.map((g) => <button key={g.bookingNo} type="button" className="scan-btn line js-scan-pick" disabled={busy} onClick={() => void ask(g.bookingNo, true)}>{g.name || g.bookingNo} · {g.pax} คน</button>)}
                 </div>
@@ -258,7 +279,7 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
             )}
             {a.kind === "WRONG" && (
               <section className="scan-card no js-scan-answer" data-kind={a.kind}>
-                <div className="scan-head">✕ ไม่ใช่ลูกค้าของรอบนี้</div>
+                <Head tone="no">{a.where?.yours ? "ไม่ใช่ลูกค้าของรอบนี้" : "ไม่ใช่ลูกค้าของคุณ"}</Head>
                 <div className="scan-body">
                   {a.where && <>
                     <div className="scan-name">{a.where.name || "—"}</div>
@@ -274,13 +295,13 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
             )}
             {a.kind === "CANCELLED" && (
               <section className="scan-card no js-scan-answer" data-kind={a.kind}>
-                <div className="scan-head">✕ บุ๊คกิ้งนี้ยกเลิกแล้ว</div>
+                <Head tone="no">บุ๊คกิ้งนี้ยกเลิกแล้ว</Head>
                 <div className="scan-body"><div className="scan-who">ยังไม่ได้เช็กอิน<b>แจ้งออฟฟิศ</b></div></div>
               </section>
             )}
             {a.kind === "UNKNOWN" && (
               <section className="scan-card none js-scan-answer" data-kind={a.kind}>
-                <div className="scan-head">ไม่พบในระบบ</div>
+                <Head tone="none">ไม่พบในระบบ</Head>
                 <div className="scan-body">
                   {!checkin?.typed && <div className="scan-ref">อ่านได้ <b>{(checkin?.read ?? "").slice(0, 80)}</b></div>}
                   <div className="scan-who">ยังไม่ได้เช็กอิน — สแกนใหม่ หรือพิมพ์ 4 ตัวท้ายของเลขบุ๊คกิ้ง / ชื่อลูกค้า</div>
@@ -295,8 +316,8 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
           <>
             <div className={`scan-cam js-scan-cam${cam === "on" ? " on" : ""}`} hidden={cam === "off"}>
               <video ref={video} playsInline muted autoPlay />
+              {cam === "on" && <><div className="scan-aim" aria-hidden="true"><i /><i /></div><p className="scan-hint">วางบาร์โค้ดให้อยู่ในกรอบ</p></>}
             </div>
-            {cam === "on" && <p className="scan-hint">ส่องบาร์โค้ดของลูกค้า</p>}
             {cam === "starting" && <p className="scan-hint">{busy ? "กำลังค้นหา…" : "กำลังเปิดกล้อง…"}</p>}
             {cam === "off" && (
               <>
@@ -316,7 +337,7 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
           <div className={many ? "scan-many" : undefined} aria-live="polite">
             {result.answers.length === 0 ? (
               <section className="scan-card none js-scan-answer" data-kind="NOT_FOUND">
-                <div className="scan-head">ไม่พบในระบบ</div>
+                <Head tone="none">ไม่พบในระบบ</Head>
                 <div className="scan-body">
                   <div className="scan-ref">อ่านได้ <b>{result.read.slice(0, 80)}</b></div>
                   <div className="scan-who">ลองพิมพ์ 4 ตัวท้ายของเลขบุ๊คกิ้ง หรือชื่อลูกค้า<b>แจ้งออฟฟิศ</b></div>
@@ -327,7 +348,7 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
               const cut = Math.max(0, a.ref.length - 4);
               return (
                 <section key={i} className={`scan-card ${look.tone} js-scan-answer`} data-kind={a.kind}>
-                  <div className="scan-head">{look.head}</div>
+                  <Head tone={look.tone}>{look.head}</Head>
                   <div className="scan-body">
                     <div className="scan-name">{a.name || "—"}</div>
                     <div className="scan-pax">{a.pax != null ? `${a.pax} คน` : ""}{a.kind === "OTHER_DAY" && a.date ? ` · จองไว้ ${thaiDay(a.date)}` : ""}{a.time ? ` · ${a.time}` : ""}</div>
@@ -343,10 +364,11 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
           </div>
         )}
 
+        {a?.kind !== "CHECKED_IN" && <><p className="scan-or">{result || a ? "หรือพิมพ์ค้นหา" : "สแกนไม่ได้? พิมพ์แทนได้"}</p>
         <form className="scan-find" onSubmit={(e) => { e.preventDefault(); if (typed.length >= 3 && !busy) void ask(typed, true); }}>
-          <input id="scan-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="พิมพ์ 4 ตัวท้าย หรือชื่อ" disabled={a?.kind === "CHECKED_IN"} aria-label="พิมพ์ 4 ตัวท้ายของเลขบุ๊คกิ้ง หรือชื่อลูกค้า" autoComplete="off" autoCapitalize="characters" enterKeyHint="search" maxLength={60} />
+          <input id="scan-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="4 ตัวท้าย หรือชื่อลูกค้า" aria-label="พิมพ์ 4 ตัวท้ายของเลขบุ๊คกิ้ง หรือชื่อลูกค้า" autoComplete="off" autoCapitalize="characters" enterKeyHint="search" maxLength={60} />
           <button type="submit" className="scan-btn line js-scan-find" disabled={typed.length < 3 || busy}>ค้นหา</button>
-        </form>
+        </form></>}
       </div>
     </main>
   );
