@@ -425,6 +425,7 @@ model Booking {
   notes                       String?
   bookingDate                 String? // "YYYY-MM-DD" when the booking was made
   paymentStatus               String                       @default("unpaid") // unpaid | paid | deposit
+  paymentRef                  String? // the payment's own number for a booking sold directly (Stripe pi_…/cs_…/receipt no.) — typed by the office, never the booking number
   status                      String                       @default("PENDING") // PENDING | OFFERED | ASSIGNED | CANCELLED | IGNORED
   assignedGuideId             String? // set when an over-capacity slot is split across guides
   isPrivate                   Boolean                      @default(false) // private tour: never on one guide's job with a join-in group (lib/private-tour). Set by an operator, never by the channel sync
@@ -587,6 +588,13 @@ model HistoricalJobReviewBooking {
 // The last job number handed out per tour date (FOLK-BKK-YYYYMMDD-NN). Reserved atomically
 // before a sheet is written, so two requests can never be given the same number; gaps are fine.
 model JobRefCounter {
+  date    String @id
+  lastSeq BigInt
+}
+
+// Running number per TOUR date for direct bookings (FOLK-DIR-YYYYMMDD-NNN, lib/direct-booking-ref).
+// Only ever goes up. The partial unique index "Booking_direct_ref_key" lives in the migration.
+model DirectBookingRefCounter {
   date    String @id
   lastSeq BigInt
 }

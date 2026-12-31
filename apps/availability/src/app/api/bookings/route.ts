@@ -10,6 +10,8 @@ import { reconcileAssignedBookings, autoAttachLate, autoSyncBokun, followGuideTo
 import { groupFullAt, reconcileBookingChange, reconcileWithdrawn, type Withdrawn } from "@/lib/booking-reconcile";
 import { withTimeout } from "@/lib/api-cache";
 import { DASHBOARD_CACHE_KEY, forgetCached } from "@/lib/api-cache";
+import { DIRECT_SOURCE, isDirectRef } from "@/lib/booking-ref";
+import { nextDirectBookingRef } from "@/lib/direct-booking-ref";
 
 // What a booking was, just before an operator hides or deletes it: enough for its old
 // departure to be reconciled afterwards (a deleted row cannot say where it was).
@@ -67,6 +69,7 @@ export async function GET(req: NextRequest) {
       { confirmationCode: { contains: q, mode: "insensitive" } },
       { externalRef: { contains: q, mode: "insensitive" } },
       { productName: { contains: q, mode: "insensitive" } },
+      { paymentRef: { contains: q, mode: "insensitive" } },
     ];
     const [found, tours, sourceRows] = await Promise.all([
       prisma.booking.findMany({
@@ -229,21 +232,29 @@ export async function POST(req: NextRequest) {
       nationality: z.string().max(80).optional(), email: z.string().max(160).optional(), phone: z.string().max(40).optional(),
       specialRequests: z.string().max(500).optional(), notes: z.string().max(500).optional(),
       bookingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), paymentStatus: z.string().max(20).optional(), isPrivate: z.boolean().optional(),
+      paymentRef: z.string().max(120).optional(),
     }).safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
     const d = parsed.data;
+    // A direct booking gets its number here, on the server, from the tour date — never from
+    // the browser. A number typed anyway (a payment reference, say) is kept in the notes.
+    // FOLK-DIR-… is reserved: no other channel's booking may be given one by hand.
+    const direct = d.source === DIRECT_SOURCE, typed = (d.confirmationCode ?? "").trim();
+    if (!direct && isDirectRef(typed)) return NextResponse.json({ error: "reserved-ref" }, { status: 400 });
+    const code = direct ? await nextDirectBookingRef(d.date) : d.confirmationCode ?? null;
+    const notes = direct && typed && !isDirectRef(typed) ? [d.notes, `Other ref: ${typed}`].filter(Boolean).join(" · ").slice(0, 600) : d.notes ?? null;
     const b = await prisma.booking.create({
       data: {
-        source: d.source || "manual", confirmationCode: d.confirmationCode ?? null, productName: d.productName ?? null,
+        source: d.source || "manual", confirmationCode: code, productName: d.productName ?? null,
         tourId: d.tourId, date: d.date, slotIdx: d.slotIdx, pax: d.pax ?? null, customerName: d.customerName ?? null,
         nationality: d.nationality ?? null, email: d.email ?? null, phone: d.phone ?? null,
-        specialRequests: d.specialRequests ?? null, notes: d.notes ?? null,
+        specialRequests: d.specialRequests ?? null, notes, paymentRef: d.paymentRef?.trim() || null,
         bookingDate: d.bookingDate ?? null, paymentStatus: d.paymentStatus || "unpaid", isPrivate: d.isPrivate ?? false, status: "PENDING",
       },
     });
     // If the slot is already assigned to a guide, attach this booking to their job now.
     await autoAttachLate(b, "manual-sync");
-    await audit({ actorId, actorRole, action: "booking.added", entityType: "Booking", entityId: b.id });
+    await audit({ actorId, actorRole, action: "booking.added", entityType: "Booking", entityId: b.id, detail: { ref: b.confirmationCode, source: b.source } });
     return NextResponse.json({ ok: true, booking: b });
   }
 
@@ -256,11 +267,19 @@ export async function POST(req: NextRequest) {
       nationality: z.string().max(80).optional(), email: z.string().max(160).optional(), phone: z.string().max(40).optional(),
       specialRequests: z.string().max(500).optional(), notes: z.string().max(500).optional(),
       paymentStatus: z.enum(["unpaid", "deposit", "paid"]).optional(), isPrivate: z.boolean().optional(),
+      paymentRef: z.string().max(120).nullable().optional(),
       status: z.enum(["PENDING", "OFFERED", "ASSIGNED", "CANCELLED", "IGNORED"]).optional(),
     }).safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
     const { id, ...rest } = parsed.data;
-    const was = await prisma.booking.findUnique({ where: { id }, select: { status: true, assignedGuideId: true, isPrivate: true, tourId: true, slotIdx: true, externalRef: true } });
+    if (typeof rest.paymentRef === "string") rest.paymentRef = rest.paymentRef.trim() || null;
+    const was = await prisma.booking.findUnique({ where: { id }, select: { status: true, assignedGuideId: true, isPrivate: true, tourId: true, slotIdx: true, externalRef: true, confirmationCode: true } });
+    // A direct booking number is issued once and stays: an edit, a move to another date or
+    // a new guide never changes it. Nor can another booking be given one by hand.
+    if (rest.confirmationCode !== undefined && rest.confirmationCode.trim() !== (was?.confirmationCode ?? "")) {
+      if (isDirectRef(was?.confirmationCode)) delete rest.confirmationCode;
+      else if (isDirectRef(rest.confirmationCode)) return NextResponse.json({ error: "reserved-ref" }, { status: 400 });
+    }
     // Bókun sends one booking twice and FolkOPS hides the second copy (IGNORED). Bringing the
     // hidden one back beside the live one counted the guests twice (27 Dec 2026).
     if (was?.status === "IGNORED" && rest.status && ["PENDING", "OFFERED", "ASSIGNED"].includes(rest.status) && was.externalRef) {
