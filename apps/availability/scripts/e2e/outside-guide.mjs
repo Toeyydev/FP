@@ -141,10 +141,12 @@ try {
   await page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle0" });
   await page.waitForSelector(".att-past", { timeout: 20000 });
   await page.$eval(".att-past", (b) => b.click());
-  await page.waitForSelector(".js-share-open", { timeout: 15000 });
+  await page.waitForSelector('select[aria-label="Guide for 08:30"]', { timeout: 15000 });
+  await page.select('select[aria-label="Guide for 08:30"]', "G-971");
+  await page.$eval(".js-record", (b) => b.click());
+  await page.waitForSelector(".js-share-open", { timeout: 20000 });
   await page.$eval(".js-share-open", (b) => b.click());
-  await page.waitForSelector(".js-share-form");
-  await page.select('select[aria-label="Guide 1 for 08:30"]', "G-971");
+  await page.waitForSelector(".js-share-form", { timeout: 20000 });
   await page.select('select[aria-label="Guide 2 for 08:30"]', "__new");
   await page.waitForSelector(".js-share-form .js-outside-guide");
   check("two guides cannot be recorded before the outside guide has a name", await page.$eval(".js-share-confirm", (b) => b.disabled));
@@ -154,7 +156,7 @@ try {
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "outside-guide-shared.png") });
   check("the two-guide form fits a phone screen", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.$eval(".js-share-confirm", (b) => b.click());
-  await page.waitForFunction(() => /G-975 · Malee Example · 3 pax/i.test(document.querySelector(".modal")?.innerText ?? ""), { timeout: 20000 });
+  await page.waitForFunction(() => /08:30 is now shared by G-971 Nok Example and G-975 Malee Example/i.test(document.querySelector(".modal")?.innerText ?? ""), { timeout: 20000 });
   const jobs = (await prisma.assignment.findMany({ where: { date: DAY, slotIdx: 0 }, orderBy: { guideId: "asc" } })).map((x) => `${x.guideId}:${x.pax}`).join();
   check("each has their own job: G-971 with 4 guests, the outside guide with 3", jobs === "G-971:4,G-975:3", jobs);
   check("the second outside guide is one-off too", (await prisma.user.findUniqueOrThrow({ where: { guideId: "G-975" } })).external);

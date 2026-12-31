@@ -114,30 +114,34 @@ try {
   await page.goto(`${BASE}/dashboard`, { waitUntil: "networkidle0" });
   await page.waitForSelector(".att-past", { timeout: 20000 });
   await page.$eval(".att-past", (b) => b.click());
-  await page.waitForSelector(".js-share-open", { timeout: 15000 });
+  await page.waitForSelector('select[aria-label="Guide for 08:30"]', { timeout: 15000 });
 
-  // 1 — no guide yet: two guides, the third booking goes with the second.
+  // 1 — no guide yet: one guide field only. The first guide is recorded, then a second is
+  //     added on purpose and the third booking goes with them.
+  check("a tour with no guide asks for one guide — no two-guide form up front", !(await page.$(".js-share-open")) && !(await page.$(".js-share-form")));
+  await page.select('select[aria-label="Guide for 08:30"]', "G-971");
+  await page.evaluate(() => [...document.querySelectorAll(".recpast-slot")].find((x) => /08:30/.test(x.innerText)).querySelector(".js-record").click());
+  await page.waitForSelector(".js-share-open", { timeout: 20000 });
   await page.$eval(".js-share-open", (b) => b.click());
-  await page.waitForSelector(".js-share-form");
+  await page.waitForSelector(".js-share-form", { timeout: 20000 });
   check("the form starts with two guide rows and every booking with Guide 1; it cannot be confirmed before both are chosen",
     (await page.$$(".js-share-form select[aria-label^='Guide '][aria-label$='for 08:30']")).length === 2
     && (await page.$$eval(".js-share-form select[aria-label^='Guide for booking']", (xs) => xs.map((x) => x.value).join())) === "0,0,0"
     && (await page.$eval(".js-share-confirm", (b) => b.disabled)));
-  await page.select('select[aria-label="Guide 1 for 08:30"]', "G-971");
+  check("the guide already recorded is the fixed first row", await page.$eval('select[aria-label="Guide 1 for 08:30"]', (x) => x.value === "G-971" && x.disabled));
   await page.select('select[aria-label="Guide 2 for 08:30"]', "G-972");
   await page.select('select[aria-label="Guide for booking E2E-SG-3"]', "1");
   await pause(300);
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "shared-guides-form.png") });
   await page.$eval(".js-share-confirm", (b) => b.click());
-  await page.waitForFunction(() => /G-972 · Ploy Example · 2 pax/i.test(document.querySelector(".modal")?.innerText ?? ""), { timeout: 20000 });
+  await page.waitForFunction(() => /08:30 is now shared by G-971 Nok Example and G-972 Ploy Example/i.test(document.querySelector(".modal")?.innerText ?? ""), { timeout: 20000 });
   check("two jobs: G-971 with 7 guests, G-972 with 2", (await jobs(0)) === "G-971:7,G-972:2", await jobs(0));
   const placed = await prisma.booking.findMany({ where: { id: { in: data.open.map((b) => b.id) } }, orderBy: { externalRef: "asc" }, select: { assignedGuideId: true, status: true } });
   check("each booking is placed with its guide", JSON.stringify(placed.map((b) => `${b.status}:${b.assignedGuideId}`)) === JSON.stringify(["ASSIGNED:G-971", "ASSIGNED:G-971", "ASSIGNED:G-972"]), JSON.stringify(placed));
-  check("each guide has a link to their own job sheet", (await page.$$eval(".recpast-slot a", (as) => as.filter((a) => /job-sheet\?guideId=G-97[12]/.test(a.href)).length)) === 2);
 
   // 2 — one guide already recorded, one big booking: a colleague is added and takes no booking.
   await page.waitForSelector(".js-share-open-staffed", { timeout: 15000 });
-  await page.$eval(".js-share-open-staffed", (b) => b.click());
+  await page.evaluate(() => [...document.querySelectorAll(".js-staffed-slot")].find((x) => /13:30/.test(x.innerText)).querySelector(".js-share-open-staffed").click());
   await page.waitForSelector(".js-staffed-slot .js-share-form");
   check("the guide already recorded is kept and cannot be changed", await page.$eval('select[aria-label="Guide 1 for 13:30"]', (x) => x.value === "G-972" && x.disabled));
   await page.select('select[aria-label="Guide 2 for 13:30"]', "G-973");
