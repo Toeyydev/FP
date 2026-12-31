@@ -591,6 +591,13 @@ model JobRefCounter {
   lastSeq BigInt
 }
 
+// Running number per TOUR date for direct bookings (FOLK-DIR-YYYYMMDD-NNN, lib/direct-booking-ref).
+// Only ever goes up. The partial unique index "Booking_direct_ref_key" lives in the migration.
+model DirectBookingRefCounter {
+  date    String @id
+  lastSeq BigInt
+}
+
 model JobSheet {
   id                 String                    @id @default(cuid())
   origin             JobSheetOrigin            @default(NORMAL)

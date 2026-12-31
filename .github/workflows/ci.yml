@@ -304,6 +304,14 @@ jobs:
           AUTH_SECRET: ci-build-only-not-a-real-secret
           E2E_SCREEN_DIR: ${{ runner.temp }}/historical-evidence-screens/outside-guide
 
+      # Add booking → Direct: FolkOPS gives the number (FOLK-DIR-date-001), shown with Copy; other channels type theirs.
+      - name: Direct booking reference in a real browser
+        run: node scripts/e2e/direct-booking-ref.mjs
+        env:
+          SKIP_ENV_VALIDATION: "1"
+          AUTH_SECRET: ci-build-only-not-a-real-secret
+          E2E_SCREEN_DIR: ${{ runner.temp }}/historical-evidence-screens/direct-booking-ref
+
       # Jobs → Upcoming assigned jobs: 20 days ahead listed and found by name, offers not, two guides' sheets.
       - name: Upcoming assigned jobs in a real browser
         run: node scripts/e2e/upcoming-assigned.mjs
