@@ -283,7 +283,7 @@ try {
       await p3.click(".js-scan-find");
       const wrong = await answer(p3, "WRONG");
       const screen = await p3.$eval(".scan", (x) => x.innerText);
-      check("another guide's guest → red, refused, and told whose guest it is", /ไม่ใช่ลูกค้าของรอบนี้/.test(wrong) && /แขกของไกด์ ?Boon Example/.test(wrong) && /David Example/.test(wrong) && /ยังไม่ได้เช็กอิน/.test(wrong) && !/\+1000/.test(screen), wrong);
+      check("another guide's guest → red, refused, and told whose guest it is", /ไม่ใช่ไกด์ของคุณ/.test(wrong) && /แขกของไกด์ ?Boon Example/.test(wrong) && /David Example/.test(wrong) && /ยังไม่ได้เช็กอิน/.test(wrong) && !/\+1000/.test(screen), wrong);
       check("…and that booking is untouched", (await prisma.booking.findFirst({ where: { externalRef: THEIRS } }))?.arrivedAt === null);
       if (SHOTS) await p3.screenshot({ path: join(SHOTS, "checkin-wrong-390.png") });
 
