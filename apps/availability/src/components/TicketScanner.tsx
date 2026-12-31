@@ -279,7 +279,7 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
             )}
             {a.kind === "WRONG" && (
               <section className="scan-card no js-scan-answer" data-kind={a.kind}>
-                <Head tone="no">{a.where?.yours ? "ไม่ใช่ลูกค้าของรอบนี้" : "ไม่ใช่ไกด์ของคุณ"}</Head>
+                <Head tone="no">{a.where?.yours ? "ไม่ใช่ลูกค้าของรอบนี้" : "ไม่ใช่ลูกค้าของคุณ"}</Head>
                 <div className="scan-body">
                   {a.where && <>
                     <div className="scan-name">{a.where.name || "—"}</div>
