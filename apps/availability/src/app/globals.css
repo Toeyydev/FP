@@ -1733,13 +1733,18 @@ body:has(.op-layout) .wrap{max-width:1440px}
   padding:18px max(16px,env(safe-area-inset-right)) 112px max(16px,env(safe-area-inset-left))}
 .scan-in,.scan-in>div[aria-live]{display:flex;flex-direction:column;gap:16px}
 .scan-in{max-width:460px;margin:0 auto}
-.scan-top{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
-.scan-back{color:var(--sc);font-weight:700;font-size:16px;text-decoration:none;padding:8px 0;white-space:nowrap}
-.scan h1{font-family:"Lora","Sarabun",Georgia,serif;font-weight:500;font-size:30px;line-height:1.15;letter-spacing:-.02em;margin:0}
-.scan-cam{position:relative;aspect-ratio:4/3;border-radius:16px;overflow:hidden;background:var(--si)}
+.scan-top{display:flex;align-items:center;justify-content:space-between;flex-direction:row-reverse;gap:14px}
+.scan-back{display:inline-flex;align-items:center;min-height:44px;color:var(--sc);font-weight:700;font-size:16px;text-decoration:none;padding:0 4px;white-space:nowrap}
+.scan h1{font-family:"Lora","Sarabun",Georgia,serif;font-weight:600;font-size:24px;line-height:1.35;letter-spacing:-.01em;margin:0}
+.scan-cam{position:relative;height:min(58dvh,500px);min-height:260px;border-radius:20px;overflow:hidden;background:var(--si)}
 .scan-cam[hidden]{display:none}
 .scan-cam video{display:block;width:100%;height:100%;object-fit:cover}
-.scan-cam.on::after{content:"";position:absolute;inset:14% 10%;border:3px solid var(--sb);border-radius:14px;pointer-events:none}
+/* The aim: a wide window for a striped barcode, square enough for a QR; dark outside it. */
+.scan-aim{position:absolute;inset:24% 7% 28%;border-radius:18px;box-shadow:0 0 0 100vmax rgba(28,29,22,.55);pointer-events:none}
+.scan-aim i::before,.scan-aim i::after{content:"";position:absolute;width:38px;height:38px;border:solid var(--sb);border-width:5px 0 0 5px;border-radius:18px 0 0 0}
+.scan-aim i:first-child::before{top:-2px;left:-2px}.scan-aim i:first-child::after{top:-2px;right:-2px;transform:scaleX(-1)}
+.scan-aim i:last-child::before{bottom:-2px;left:-2px;transform:scaleY(-1)}.scan-aim i:last-child::after{bottom:-2px;right:-2px;transform:scale(-1)}
+.scan-cam .scan-hint{position:absolute;inset:auto 12px 7%;color:#fff;font-weight:600}
 .scan-hint,.scan-note{margin:0;text-align:center;font-size:18px;color:var(--ss)}
 .scan-note{color:var(--sc);font-weight:700}
 .scan-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;padding:12px 22px;border:2px solid var(--sc);border-radius:99px;
@@ -1747,34 +1752,40 @@ body:has(.op-layout) .wrap{max-width:1440px}
 .scan-btn.line{background:transparent;color:var(--sc)}
 .scan-btn:disabled{opacity:.5;cursor:default}
 .scan-btn:focus-visible,.scan-find input:focus-visible,.scan-back:focus-visible{outline:3px solid #df9c30;outline-offset:3px}
-.scan-card{border:1px solid var(--sl);border-radius:16px;overflow:hidden;background:#fff}
-.scan-head{padding:22px 16px;text-align:center;font-family:"Lora","Sarabun",Georgia,serif;font-weight:600;font-size:28px;line-height:1.2;color:#fff;background:var(--sg)}
+.scan-card{border:1px solid var(--sl);border-radius:20px;overflow:hidden;background:#fff}
+.scan-head{display:flex;align-items:center;justify-content:center;gap:12px;padding:18px 16px;font-family:"Lora","Sarabun",Georgia,serif;font-weight:600;font-size:28px;line-height:1.2;color:#fff;background:var(--sg)}
+.scan-head svg{flex:none;width:40px;height:40px;padding:5px;border-radius:50%;background:rgba(255,255,255,.2)}
+.scan-card.wait .scan-head svg,.scan-card.none .scan-head svg{background:rgba(39,41,32,.1)}
 .scan-card.no .scan-head{background:var(--sc)}
 .scan-card.wait .scan-head{background:var(--sb);color:var(--si)}
 .scan-card.none .scan-head{background:var(--st);color:var(--si)}
-.scan-body{display:grid;gap:4px;padding:18px 18px 20px;min-width:0}
+.scan-body{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:18px 18px 20px;min-width:0}
 .scan-name{font-family:"Lora","Sarabun",Georgia,serif;font-weight:500;font-size:32px;line-height:1.15;letter-spacing:-.015em;overflow-wrap:anywhere}
 .scan-pax{font-size:24px;font-weight:700}
-.scan-ref{font-size:20px;color:var(--ss);overflow-wrap:anywhere}
+.scan-ref{font-size:17px;color:var(--ss);overflow-wrap:anywhere}
 .scan-ref b,.scan-who b{color:var(--si);font-weight:700}
 .scan-tour{font-size:15px;color:var(--ss)}
 .scan-who{margin-top:12px;padding-top:12px;border-top:1px solid var(--sl);font-size:17px;color:var(--ss)}
 .scan-who b{display:block;font-size:25px;line-height:1.25}
-.scan-many .scan-head{padding:11px 14px;font-size:20px}
+.scan-many .scan-head{padding:9px 14px;font-size:20px}
+.scan-many .scan-head svg{width:30px;height:30px;padding:4px}
 .scan-many .scan-body{padding:13px 16px 15px}
 .scan-many .scan-name{font-size:24px}
 .scan-many .scan-pax,.scan-many .scan-who b{font-size:19px}
 .scan-many .scan-ref{font-size:17px}
+.scan-or{margin:4px 0 -8px;font-size:15px;color:var(--ss)}
 .scan-find{display:flex;gap:8px;margin:0}
-.scan-find input{flex:1;min-width:0;height:56px;padding:0 16px;border:1px solid #8d877b;border-radius:10px;background:#fff;color:var(--si);font-family:inherit;font-size:17px}
+.scan-find input{flex:1;min-width:0;height:56px;padding:0 16px;border:1px solid #8d877b;border-radius:16px;background:#fff;color:var(--si);font-family:inherit;font-size:17px}
 .scan-find .scan-btn{width:auto;flex:none;font-size:17px}
 /* On a job sheet the scanner opens over the sheet; closing it leaves the guide where they were. */
 .scan.scan-over{position:fixed;inset:0;z-index:300;overflow-y:auto;overscroll-behavior:contain;min-height:0}
 button.scan-back{border:0;background:none;font:inherit;cursor:pointer}
 .scan-card.again .scan-head{background:#c9650f;color:#fff}
-.scan-count{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 2px;font-size:17px;color:var(--ss)}
-.scan-count output{font-size:38px;font-weight:700;color:var(--si);min-width:1.4em;text-align:center;font-variant-numeric:tabular-nums}
-.scan-count button{width:56px;height:56px;border-radius:50%;border:2px solid var(--sc);background:#fff;color:var(--sc);font-size:28px;line-height:1;cursor:pointer}
+.scan-count{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 12px;white-space:nowrap;margin:12px 0 6px;padding:12px;border-radius:16px;background:var(--st);font-size:17px;color:var(--ss)}
+.scan-count p{flex:0 0 100%;margin:0;text-align:center;font-weight:700;color:var(--si)}
+.scan-count output{font-size:42px;line-height:1.1;font-weight:700;color:var(--si);min-width:1.4em;text-align:center;font-variant-numeric:tabular-nums}
+.scan-count button{flex:none;width:60px;height:60px;border-radius:50%;border:2px solid var(--sc);background:#fff;color:var(--sc);font-size:28px;line-height:1;cursor:pointer}
+@media (max-width:359px){.scan-count{padding:10px 8px;gap:6px}.scan-count button{width:52px;height:52px}.scan-count output{font-size:34px}}
 .scan-count button:disabled{opacity:.35;cursor:default}
 .scan-count button:focus-visible{outline:3px solid #df9c30;outline-offset:3px}
 .scan-card .scan-body .scan-btn{margin-top:6px}
