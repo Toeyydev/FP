@@ -69,6 +69,7 @@ export async function GET(req: NextRequest) {
       { confirmationCode: { contains: q, mode: "insensitive" } },
       { externalRef: { contains: q, mode: "insensitive" } },
       { productName: { contains: q, mode: "insensitive" } },
+      { paymentRef: { contains: q, mode: "insensitive" } },
     ];
     const [found, tours, sourceRows] = await Promise.all([
       prisma.booking.findMany({
@@ -231,6 +232,7 @@ export async function POST(req: NextRequest) {
       nationality: z.string().max(80).optional(), email: z.string().max(160).optional(), phone: z.string().max(40).optional(),
       specialRequests: z.string().max(500).optional(), notes: z.string().max(500).optional(),
       bookingDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), paymentStatus: z.string().max(20).optional(), isPrivate: z.boolean().optional(),
+      paymentRef: z.string().max(120).optional(),
     }).safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
     const d = parsed.data;
@@ -246,7 +248,7 @@ export async function POST(req: NextRequest) {
         source: d.source || "manual", confirmationCode: code, productName: d.productName ?? null,
         tourId: d.tourId, date: d.date, slotIdx: d.slotIdx, pax: d.pax ?? null, customerName: d.customerName ?? null,
         nationality: d.nationality ?? null, email: d.email ?? null, phone: d.phone ?? null,
-        specialRequests: d.specialRequests ?? null, notes,
+        specialRequests: d.specialRequests ?? null, notes, paymentRef: d.paymentRef?.trim() || null,
         bookingDate: d.bookingDate ?? null, paymentStatus: d.paymentStatus || "unpaid", isPrivate: d.isPrivate ?? false, status: "PENDING",
       },
     });
@@ -265,10 +267,12 @@ export async function POST(req: NextRequest) {
       nationality: z.string().max(80).optional(), email: z.string().max(160).optional(), phone: z.string().max(40).optional(),
       specialRequests: z.string().max(500).optional(), notes: z.string().max(500).optional(),
       paymentStatus: z.enum(["unpaid", "deposit", "paid"]).optional(), isPrivate: z.boolean().optional(),
+      paymentRef: z.string().max(120).nullable().optional(),
       status: z.enum(["PENDING", "OFFERED", "ASSIGNED", "CANCELLED", "IGNORED"]).optional(),
     }).safeParse(body);
     if (!parsed.success) return NextResponse.json({ error: "bad-body" }, { status: 400 });
     const { id, ...rest } = parsed.data;
+    if (typeof rest.paymentRef === "string") rest.paymentRef = rest.paymentRef.trim() || null;
     const was = await prisma.booking.findUnique({ where: { id }, select: { status: true, assignedGuideId: true, isPrivate: true, tourId: true, slotIdx: true, externalRef: true, confirmationCode: true } });
     // A direct booking number is issued once and stays: an edit, a move to another date or
     // a new guide never changes it. Nor can another booking be given one by hand.

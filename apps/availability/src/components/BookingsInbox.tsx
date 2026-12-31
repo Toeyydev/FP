@@ -243,6 +243,8 @@ export default function BookingsInbox() {
   }
   const setField = (k: string, v: unknown) => setDetail((p) => (p ? { ...p, [k]: v } : p));
   const str = (v: unknown) => (v == null ? "" : String(v));
+  // The Stripe number belongs to bookings sold directly; shown on any booking that has one.
+  const showStripe = (d: Record<string, unknown>) => d.source === DIRECT_SOURCE || !!d.paymentRef;
   async function saveDetail() {
     if (!detail) return;
     const d = detail;
@@ -251,6 +253,7 @@ export default function BookingsInbox() {
       confirmationCode: str(d.confirmationCode) || undefined, customerName: str(d.customerName) || undefined,
       nationality: str(d.nationality) || undefined, email: str(d.email) || undefined, phone: str(d.phone) || undefined,
       specialRequests: str(d.specialRequests) || undefined, notes: str(d.notes) || undefined,
+      ...(showStripe(d) ? { paymentRef: str(d.paymentRef) } : {}),
       tourId: str(d.tourId) || undefined, date: str(d.date) || undefined,
       slotIdx: d.slotIdx != null ? Number(d.slotIdx) : undefined, pax: d.pax != null && d.pax !== "" ? Number(d.pax) : undefined,
     });
@@ -273,7 +276,7 @@ export default function BookingsInbox() {
   }
   // manual-add form
   const [m, setM] = useState({ tourId: "", date: "", slotIdx: 0, pax: "", confirmationCode: "", customerName: "", source: "direct",
-    nationality: "", email: "", phone: "", specialRequests: "", notes: "", bookingDate: "", paymentStatus: "unpaid", isPrivate: false });
+    nationality: "", email: "", phone: "", specialRequests: "", notes: "", bookingDate: "", paymentStatus: "unpaid", isPrivate: false, paymentRef: "" });
 
   // The number FolkOPS just gave a direct booking — shown until dismissed, with a Copy button.
   const [addedRef, setAddedRef] = useState<string | null>(null);
@@ -505,14 +508,15 @@ export default function BookingsInbox() {
               </select>
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 600 }} title="A private tour gets its own guide, never with a joint group"><input type="checkbox" style={{ width: "auto" }} checked={m.isPrivate} onChange={(e) => setM({ ...m, isPrivate: e.target.checked })} />ส่วนตัว · Private</label>
               <input className="search" style={{ minWidth: 180, flex: 1 }} placeholder="Special requests" value={m.specialRequests} onChange={(e) => setM({ ...m, specialRequests: e.target.value })} />
+              {m.source === DIRECT_SOURCE && <input className="search js-add-stripe" style={{ flex: "none", width: 210 }} aria-label="Stripe payment number" title="The payment's number in Stripe, if the guest paid by Stripe" placeholder="Stripe no. · เลข Stripe" value={m.paymentRef} onChange={(e) => setM({ ...m, paymentRef: e.target.value })} />}
               <input className="search" style={{ minWidth: 160, flex: 1 }} placeholder="Notes" value={m.notes} onChange={(e) => setM({ ...m, notes: e.target.value })} />
               <button className="btn sm primary" onClick={async () => {
                 if (!m.tourId || !/^\d{4}-\d{2}-\d{2}$/.test(m.date)) { setMsg("Pick tour + date."); return; }
-                const r = await post({ action: "add", tourId: m.tourId, date: m.date, slotIdx: m.slotIdx, pax: m.pax ? Number(m.pax) : undefined, confirmationCode: m.source === DIRECT_SOURCE ? undefined : m.confirmationCode || undefined, customerName: m.customerName || undefined, source: m.source, nationality: m.nationality || undefined, email: m.email || undefined, phone: m.phone || undefined, specialRequests: m.specialRequests || undefined, notes: m.notes || undefined, paymentStatus: m.paymentStatus, isPrivate: m.isPrivate });
+                const r = await post({ action: "add", tourId: m.tourId, date: m.date, slotIdx: m.slotIdx, pax: m.pax ? Number(m.pax) : undefined, confirmationCode: m.source === DIRECT_SOURCE ? undefined : m.confirmationCode || undefined, paymentRef: m.source === DIRECT_SOURCE ? m.paymentRef.trim() || undefined : undefined, customerName: m.customerName || undefined, source: m.source, nationality: m.nationality || undefined, email: m.email || undefined, phone: m.phone || undefined, specialRequests: m.specialRequests || undefined, notes: m.notes || undefined, paymentStatus: m.paymentStatus, isPrivate: m.isPrivate });
                 if (!r.ok) { setMsg((r.data as { error?: string })?.error === "reserved-ref" ? "Not added — FOLK-DIR numbers are given by FolkOPS to direct bookings only." : "Not added — check the values and try again."); return; }
                 const made = (r.data as { booking?: { confirmationCode?: string | null } })?.booking?.confirmationCode;
                 setAddedRef(isDirectRef(made) ? made! : null); setCopied(false);
-                if (r.ok) { setShowAdd(false); setM({ ...m, pax: "", confirmationCode: "", customerName: "", nationality: "", email: "", phone: "", specialRequests: "", notes: "", isPrivate: false }); await load(); }
+                if (r.ok) { setShowAdd(false); setM({ ...m, pax: "", paymentRef: "", confirmationCode: "", customerName: "", nationality: "", email: "", phone: "", specialRequests: "", notes: "", isPrivate: false }); await load(); }
               }}>Add booking</button>
             </div>
           )}
@@ -764,6 +768,7 @@ export default function BookingsInbox() {
                   {SLOTS_BY_TIME.map((s) => <option key={s.idx} value={s.idx}>{s.start}</option>)}</select></label>
                 <label>Pax<input type="number" min={1} value={str(detail.pax)} onChange={(e) => setField("pax", e.target.value)} /></label>
                 <label>Booking #<input value={str(detail.confirmationCode)} readOnly={isDirectRef(str(detail.confirmationCode))} title={isDirectRef(str(detail.confirmationCode)) ? "A direct booking number is given once and never changes" : undefined} onChange={(e) => setField("confirmationCode", e.target.value)} /></label>
+                {showStripe(detail) && <label>Stripe no.<input className="js-detail-stripe" value={str(detail.paymentRef)} onChange={(e) => setField("paymentRef", e.target.value)} /></label>}
                 <label>Guest name<input value={str(detail.customerName)} onChange={(e) => setField("customerName", e.target.value)} /></label>
                 <label>Nationality<input value={str(detail.nationality)} onChange={(e) => setField("nationality", e.target.value)} /></label>
                 <label>Email<input value={str(detail.email)} onChange={(e) => setField("email", e.target.value)} /></label>

@@ -87,6 +87,19 @@ describe("a direct booking's number", () => {
   });
 });
 
+describe("the Stripe number", () => {
+  it("is kept beside the booking number, found by searching, edited and cleared without touching the number", async () => {
+    const b = (await add({ paymentRef: " pi_EXAMPLE0001 " })).body.booking;
+    expect(b).toMatchObject({ confirmationCode: no(D1, "001"), paymentRef: "pi_EXAMPLE0001" });
+    const found = (await (await GET(new NextRequest("http://test.local/api/bookings?view=all&q=pi_example0001"))).json()).bookings as { id: string }[];
+    expect(found.map((x) => x.id)).toEqual([b.id]);
+    expect((await call({ action: "update", id: b.id, paymentRef: "pi_EXAMPLE0002" })).body.booking).toMatchObject({ confirmationCode: no(D1, "001"), paymentRef: "pi_EXAMPLE0002" });
+    expect((await call({ action: "update", id: b.id, paymentRef: "" })).body.booking.paymentRef).toBeNull();
+    expect((await call({ action: "update", id: b.id, customerName: "Guest Renamed" })).body.booking.paymentRef).toBeNull();
+    expect((await add()).body.booking.paymentRef).toBeNull();
+  });
+});
+
 describe("other channels are left as they are", () => {
   it("a channel booking keeps the number it came with, added by hand or imported", async () => {
     const typed = await add({ source: "viator", confirmationCode: "EX-1440000001" });

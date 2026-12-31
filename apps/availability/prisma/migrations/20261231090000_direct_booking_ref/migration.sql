@@ -9,3 +9,7 @@ CREATE TABLE "DirectBookingRefCounter" (
 -- number. Only FOLK-DIR- codes are covered; channel codes keep today's behaviour (Bókun's
 -- two copies of one booking share theirs).
 CREATE UNIQUE INDEX "Booking_direct_ref_key" ON "Booking"("confirmationCode") WHERE "confirmationCode" LIKE 'FOLK-DIR-%';
+
+-- The payment's own number (Stripe) for a booking sold directly, kept apart from the booking
+-- number. Nullable, no default: existing bookings are untouched.
+ALTER TABLE "Booking" ADD COLUMN "paymentRef" TEXT;

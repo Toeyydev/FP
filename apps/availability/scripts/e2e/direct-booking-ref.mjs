@@ -118,6 +118,7 @@ try {
     await setDate(NEXT);
     await page.type('input[placeholder="pax"]', String(pax));
     await page.type('input[placeholder="Guest name"]', name);
+    await page.type(".js-add-stripe", `pi_EXAMPLE000${pax}`);
     await pause(150);
   };
 
@@ -147,17 +148,29 @@ try {
   const rows = await prisma.booking.findMany({ orderBy: { createdAt: "asc" }, select: { source: true, confirmationCode: true, isPrivate: true, date: true, status: true } });
   check("two direct bookings, 001 and 002, the second private", rows.length === 2 && rows[0].confirmationCode === REF("001") && rows[1].confirmationCode === REF("002") && rows[1].isPrivate && rows.every((r) => r.source === "direct" && r.date === NEXT), JSON.stringify(rows));
 
+  check("each keeps its Stripe number, apart from the booking number", (await prisma.booking.findMany({ orderBy: { createdAt: "asc" }, select: { paymentRef: true } })).map((r) => r.paymentRef).join() === "pi_EXAMPLE0002,pi_EXAMPLE0003");
+
   // 3 — another channel still types its own number.
   await openAdd();
   await page.select(".op-toolbar select", "viator");
   await pause(150);
-  const other = await page.$eval(".js-add-ref", (el) => ({ ro: el.readOnly, ph: el.placeholder }));
-  check("another channel still types its own booking number", !other.ro && other.ph === "Booking #", JSON.stringify(other));
+  const other = await page.$eval(".js-add-ref", (el) => ({ ro: el.readOnly, ph: el.placeholder, stripe: !!document.querySelector(".js-add-stripe") }));
+  check("another channel still types its own booking number, and has no Stripe field", !other.ro && other.ph === "Booking #" && !other.stripe, JSON.stringify(other));
   await setDate(NEXT);
   await page.type(".js-add-ref", "EX-1440000009");
   await clickText("Add booking");
   await page.waitForFunction(() => document.body.innerText.includes("EX-1440000009"), { timeout: 20000 });
   check("and keeps it; no direct number was used up", (await prisma.booking.findFirstOrThrow({ where: { source: "viator" } })).confirmationCode === "EX-1440000009" && Number((await prisma.directBookingRefCounter.findUniqueOrThrow({ where: { date: NEXT } })).lastSeq) === 2);
+
+  // 3b — the booking's details: the number is locked, the Stripe number is there to edit.
+  await page.evaluate((r) => [...document.querySelectorAll('button[title="Details"]')].find((b) => b.innerText.includes(r)).click(), REF("001"));
+  await page.waitForSelector(".js-detail-stripe", { timeout: 15000 });
+  const det = await page.evaluate(() => ({ stripe: document.querySelector(".js-detail-stripe").value, locked: [...document.querySelectorAll("label")].find((l) => l.textContent.trim().startsWith("Booking #")).querySelector("input").readOnly }));
+  check("details show the Stripe number, and the booking number cannot be edited", det.stripe === "pi_EXAMPLE0002" && det.locked, JSON.stringify(det));
+  if (SHOTS) await page.screenshot({ path: join(SHOTS, "direct-ref-details.png") });
+  check("details fit a phone screen", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.innerText.trim() === "Close")?.click());
+  await pause(300);
 
   // 4 — All bookings: found by its number.
   await page.evaluate(() => [...document.querySelectorAll("button.subtab")][1].click());
