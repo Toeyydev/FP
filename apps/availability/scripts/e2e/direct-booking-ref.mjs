@@ -57,6 +57,8 @@ async function seed() {
   const tables = ["AuditLog", "Notification", "GuidePaymentJob", "GuidePayment", "TourPayment", "JobSheet", "JobOffer", "Booking", "Assignment", "RefreshToken", "User", "Tour", "DirectBookingRefCounter"];
   await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tables.map((t) => `"${t}"`).join(", ")} RESTART IDENTITY CASCADE`);
   await prisma.tour.create({ data: { id: "T-900", name: "Riverside Temples", time: "08:30", durationMin: 180 } });
+  await prisma.tour.create({ data: { id: "T-017", name: "Private · Example Night Food Walk", time: "16:00", durationMin: 180 } });
+  await prisma.tour.create({ data: { id: "T-014", name: "Example Night Food Walk", time: "16.00 PM", durationMin: 180 } });
   await prisma.user.create({ data: { email: "op-dir@example.test", displayName: "Op Example", fullName: "Op Example", role: "OPERATOR", state: "ACTIVE", passwordHash: bcrypt.hashSync(PASSWORD, 8) } });
 }
 
@@ -126,6 +128,8 @@ try {
   await addDirect("Guest One Example", 2);
   const field = await page.$eval(".js-add-ref", (el) => ({ ro: el.readOnly, ph: el.placeholder, v: el.value }));
   check("with Direct chosen, Booking # cannot be typed in and says it comes on saving", field.ro && field.ph === "Auto-generated upon saving" && field.v === "", JSON.stringify(field));
+  const picks = await page.$$eval(".op-toolbar select option", (o) => o.map((x) => x.textContent).filter((t) => /^T-/.test(t)));
+  check("the tour picker says each tour's time and which one is private", picks.join(" | ") === "T-014 · 16:00 · Example Night Food Walk | T-017 · 16:00 · PRIVATE · Example Night Food Walk | T-900 · 08:30 · Riverside Temples", picks.join(" | "));
   if (SHOTS) await page.screenshot({ path: join(SHOTS, "direct-ref-form.png"), fullPage: true });
   check("the form fits a phone screen", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await clickText("Add booking");

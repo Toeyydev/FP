@@ -19,7 +19,7 @@ export async function GET() {
   if (!ops(session?.user?.role)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
   const [maps, tours, unmappedBookings] = await Promise.all([
     prisma.productMap.findMany({ orderBy: { productName: "asc" } }),
-    prisma.tour.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    prisma.tour.findMany({ select: { id: true, name: true, time: true }, orderBy: { name: "asc" } }),
     prisma.booking.findMany({ where: { productName: { not: null }, status: { in: ["PENDING", "OFFERED", "ASSIGNED"] } }, select: { productName: true } }),
   ]);
   const tourName = new Map(tours.map((t) => [t.id, t.name]));

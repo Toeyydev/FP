@@ -14,8 +14,11 @@ const TOURS: [string, string][] = [
   ["T-004", "Wat Pho & Wat Arun (15:00)"],
   ["T-005", "Wat Phrakaew & The Grand Palace Guided Tour (14:00)"],
   ["T-006", "Wat Pho Evening — Temple Cats (17:30)"],
+  ["T-014", "Eat Like a Local — China Town (16:00)"],
   ["T-007", "Eat Like a Local — China Town (16:30)"],
+  ["T-015", "Eat Like a Local — China Town (17:00)"],
   ["T-008", "Eat Like a Local — China Town (17:30)"],
+  ["T-016", "Eat Like a Local — China Town (18:00)"],
   ["T-009", "Eat Like a Local — China Town (18:30)"],
 ];
 

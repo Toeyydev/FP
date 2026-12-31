@@ -1,5 +1,6 @@
 "use client";
 
+import { tourPickLabel } from "@/lib/tour-label";
 import { NEW_GUIDE, OUTSIDE_LABEL, OutsideGuideFields, createOutsideGuide, outsideReady, type OutsideDraft } from "@/components/OutsideGuide";
 import { useCallback, useEffect, useState } from "react";
 import { Note } from "@/components/PeakPaymentDialog";
@@ -305,7 +306,7 @@ export default function RecordPastTourDialog({ date, onClose, onChanged }: { dat
                     <span style={{ color: "var(--ink-soft)" }}>{s.unmappedIds.length === s.bookings.length ? "The channel sent no tour name — which tour was this?" : `${s.unmappedIds.length} booking(s) here have no tour connected — which tour?`}{s.suggestTourId ? " (suggested by start time)" : ""}</span>
                     <select aria-label={`Tour for ${s.time}`} className="search" value={tourPick[s.slotIdx] ?? ""} onChange={(e) => setTourPick((p) => ({ ...p, [s.slotIdx]: e.target.value }))} disabled={busy !== null}>
                       <option value="">Choose the tour…</option>
-                      {tours.map((t) => <option key={t.id} value={t.id}>{t.id} · {t.name}{t.time ? ` · ${t.time}` : ""}</option>)}
+                      {tours.map((t) => <option key={t.id} value={t.id}>{tourPickLabel(t)}</option>)}
                     </select>
                   </label>
                 )}

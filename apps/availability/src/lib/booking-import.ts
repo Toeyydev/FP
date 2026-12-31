@@ -1,7 +1,7 @@
 import { BOKUN_SYNC_FAIL_WINDOW_MS, BOKUN_SYNC_THROTTLE_MS } from "@/lib/bokun-sync-cadence";
 import { prisma } from "@/lib/db";
 import { bokunNumber, hideArrivingTwin, hideWaitingTwins, numbersTwiceInADay } from "@/lib/booking-twins";
-import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourForKind, isPrivateTourId, PRIVATE_TOURS, combinedTourByName, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking, PRIVATE_ONLY_SLOTS, inPrivateOnlyRound } from "@/lib/bookings";
+import { parseBokun, isCancellation, productKey, detectChannel, isChannelProductName, slotAwareTourId, tourForKind, isPrivateTourId, PRIVATE_TOURS, FOOD_JOIN_TOUR_IDS, PRIVATE_FOOD_TOUR_IDS, combinedTourByName, tourFromDuplicate, channelOnlyEveningTourId, kinJobTourId, type ParsedBooking, PRIVATE_ONLY_SLOTS, inPrivateOnlyRound } from "@/lib/bookings";
 import { isEveningSlot } from "@/lib/slots";
 import { sendPushToUser } from "@/lib/push";
 import { linePush, linePushFlex, lineEnabled } from "@/lib/line";
@@ -176,9 +176,9 @@ const waitingForGuide = (b: { status: string; assignedGuideId: string | null }) 
  *  product names the three temples: given the private code of their round. Only while nobody has them — a guide's job keeps the code it was made with. */
 async function filePrivateTours(today: string): Promise<void> {
   try {
-    const waiting = await prisma.booking.findMany({ where: { date: { gte: today }, isPrivate: true, status: "PENDING", assignedGuideId: null, OR: [{ tourId: { in: ["T-001", "T-002"] } }, { tourId: null, productName: { contains: "wat arun", mode: "insensitive" } }] }, select: { id: true, productName: true, tourId: true, slotIdx: true, date: true, externalRef: true, confirmationCode: true } });
+    const waiting = await prisma.booking.findMany({ where: { date: { gte: today }, isPrivate: true, status: "PENDING", assignedGuideId: null, OR: [{ tourId: { in: ["T-001", "T-002", ...FOOD_JOIN_TOUR_IDS] } }, { tourId: null, productName: { contains: "wat arun", mode: "insensitive" } }] }, select: { id: true, productName: true, tourId: true, slotIdx: true, date: true, externalRef: true, confirmationCode: true } });
     if (!waiting.length) return;
-    const known = new Set((await prisma.tour.findMany({ where: { id: { in: ["T-001", "T-002", ...PRIVATE_TOURS.map(([id]) => id)] } }, select: { id: true } })).map((t) => t.id));
+    const known = new Set((await prisma.tour.findMany({ where: { id: { in: ["T-001", "T-002", ...PRIVATE_TOURS.map(([id]) => id), ...PRIVATE_FOOD_TOUR_IDS] } }, select: { id: true } })).map((t) => t.id));
     for (const b of waiting) {
       const to = tourForKind(b.tourId ?? combinedTourByName(b.productName, b.slotIdx), b.slotIdx, true);
       if (!to || to === b.tourId || (b.tourId && !isPrivateTourId(to)) || !known.has(to)) continue;

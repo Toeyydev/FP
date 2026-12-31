@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { productKey, normTime, timeToSlot, parseBokun, detectChannel, isCancellation, isChannelProductName, slotAwareTourId, channelOnlyEveningTourId, sameTour, tourFromDuplicate, kinJobTourId, tourForKind } from "@/lib/bookings";
+import { FOOD_ROUNDS, isFoodTourId, isPrivateTourId, productKey, normTime, timeToSlot, parseBokun, detectChannel, isCancellation, isChannelProductName, slotAwareTourId, channelOnlyEveningTourId, sameTour, tourFromDuplicate, kinJobTourId, tourForKind } from "@/lib/bookings";
 import { isEveningSlot, SLOT_TIMES } from "@/lib/slots";
 
 describe("channel-only bookings — don't default evening tours to Grand Palace", () => {
@@ -150,8 +150,8 @@ describe("bookings — parseBokun", () => {
     expect(p.confirmationCode).toBe("ABC123");
     expect(p.productName).toBe("Old Town Food Walk");
     expect(p.date).toBe("2026-06-13");
-    expect(p.startTime).toBe("16:30"); // 17:00 snaps to the nearest fixed slot, and startTime mirrors it
-    expect(p.slotIdx).toBe(5);
+    expect(p.startTime).toBe("17:00"); // a departure time of its own since 31 Dec 2026
+    expect(p.slotIdx).toBe(SLOT_TIMES.indexOf("17:00"));
     expect(p.pax).toBe(6);
     expect(p.customerName).toBe("Anna P");
     expect(p.durationMin).toBe(180);
@@ -397,7 +397,49 @@ describe("tourForKind — the private combined tour has one code per round", () 
   });
   it("no other tour is touched", () => {
     expect(tourForKind("T-005", at("14:30"), true)).toBe("T-005");
-    expect(tourForKind("T-009", at("18:30"), true)).toBe("T-009");
+    expect(tourForKind("T-003", at("10:00"), true)).toBe("T-003");
     expect(tourForKind(null, at("08:30"), true)).toBeNull();
+  });
+});
+
+// Owner, 31 Dec 2026: the food tour also leaves on the hour, and a private food tour has its
+// own code at every round.
+describe("the food tour — six rounds, join-in and private", () => {
+  const at = (t: string) => SLOT_TIMES.indexOf(t);
+  it("the old codes keep their times; the new ones are added", () => {
+    expect(FOOD_ROUNDS.map(([t, join]) => `${t} ${join}`)).toEqual(["16:00 T-014", "16:30 T-007", "17:00 T-015", "17:30 T-008", "18:00 T-016", "18:30 T-009"]);
+    expect(FOOD_ROUNDS.map(([, , own]) => own)).toEqual(["T-017", "T-018", "T-019", "T-020", "T-021", "T-022"]);
+    expect(FOOD_ROUNDS.every(([t]) => at(t) >= 0 && isEveningSlot(at(t)))).toBe(true);
+  });
+  it("a food booking is filed under the code of the time it leaves", () => {
+    for (const [t, join] of FOOD_ROUNDS) { expect(slotAwareTourId("T-008", at(t))).toBe(join); expect(channelOnlyEveningTourId(at(t))).toBe(join); }
+    expect(slotAwareTourId("T-014", at("13:30"))).toBe("T-014");
+  });
+  it("a private one takes the private code of its round, and gives it back when unticked", () => {
+    for (const [t, join, own] of FOOD_ROUNDS) {
+      expect(tourForKind(join, at(t), true)).toBe(own);
+      expect(tourForKind(own, at(t), false)).toBe(join);
+      expect(tourForKind(join, at(t), false)).toBe(join);
+      expect(slotAwareTourId(own, at(t))).toBe(own);
+    }
+    expect(tourForKind("T-018", at("18:00"), true)).toBe("T-021");
+    expect(slotAwareTourId("T-018", at("18:00"))).toBe("T-021");
+    expect(tourForKind("T-007", at("18:00"), false)).toBe("T-016");
+  });
+  it("every one of the twelve is a food tour; only the private six are private codes", () => {
+    for (const [, join, own] of FOOD_ROUNDS) {
+      expect(isFoodTourId(join) && isFoodTourId(own)).toBe(true);
+      expect([isPrivateTourId(join), isPrivateTourId(own)]).toEqual([false, true]);
+    }
+    expect(isFoodTourId("T-006")).toBe(false);
+  });
+  it("join-in rounds are one tour under several codes; a private one is its own", () => {
+    expect(sameTour("T-014", "T-009")).toBe(true);
+    expect(sameTour("T-017", "T-014")).toBe(false);
+    expect(sameTour("T-017", "T-018")).toBe(false);
+  });
+  it("the combined tour's codes are as they were", () => {
+    expect(tourForKind("T-001", at("08:30"), true)).toBe("T-010");
+    expect(tourForKind("T-010", at("08:30"), false)).toBe("T-001");
   });
 });

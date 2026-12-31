@@ -4,7 +4,7 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { SLOT_COUNT, SLOT_TIMES, inTimeOrder } from "@/lib/slots";
-import { productKey, isChannelProductName, slotAwareTourId, kinJobTourId, tourForKind, isPrivateTourId } from "@/lib/bookings";
+import { productKey, isChannelProductName, slotAwareTourId, kinJobTourId, tourForKind, isPrivateTourId, isFoodTourId } from "@/lib/bookings";
 import { todayD, ymd } from "@/lib/dates";
 import { reconcileAssignedBookings, autoAttachLate, autoSyncBokun, followGuideTour } from "@/lib/booking-import";
 import { groupFullAt, reconcileBookingChange, reconcileWithdrawn, type Withdrawn } from "@/lib/booking-reconcile";
@@ -246,7 +246,10 @@ export async function POST(req: NextRequest) {
     const b = await prisma.booking.create({
       data: {
         source: d.source || "manual", confirmationCode: code, productName: d.productName ?? null,
-        tourId: d.tourId, date: d.date, slotIdx: d.slotIdx, pax: d.pax ?? null, customerName: d.customerName ?? null,
+        // The food tour has one code per round, join-in and private: whichever of them the
+        // operator picked, the booking is filed under the one for its time and kind.
+        tourId: isFoodTourId(d.tourId) ? tourForKind(slotAwareTourId(d.tourId, d.slotIdx), d.slotIdx, d.isPrivate ?? false) ?? d.tourId : d.tourId,
+        date: d.date, slotIdx: d.slotIdx, pax: d.pax ?? null, customerName: d.customerName ?? null,
         nationality: d.nationality ?? null, email: d.email ?? null, phone: d.phone ?? null,
         specialRequests: d.specialRequests ?? null, notes, paymentRef: d.paymentRef?.trim() || null,
         bookingDate: d.bookingDate ?? null, paymentStatus: d.paymentStatus || "unpaid", isPrivate: d.isPrivate ?? false, status: "PENDING",
