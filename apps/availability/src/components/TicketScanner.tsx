@@ -37,11 +37,15 @@ const thaiDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("th-
 async function ownReader(): Promise<Read> {
   const { decodeLuma, lumaOf } = await import("@/lib/barcode-decode");
   const canvas = document.createElement("canvas");
-  return async (src) => {
+  // A striped barcode held at arm's length needs the detail a smaller picture loses, and each
+  // size reads some that the other misses: a photo is tried at both, video frames take turns.
+  const sizes = [1280, 1920];
+  let turn = 0;
+  const readAt = (src: HTMLVideoElement | HTMLCanvasElement, longest: number): string | null => {
     const w = src instanceof HTMLVideoElement ? src.videoWidth : src.width;
     const h = src instanceof HTMLVideoElement ? src.videoHeight : src.height;
     if (!w || !h) return null;
-    const scale = Math.min(1, 1000 / Math.max(w, h));
+    const scale = Math.min(1, longest / Math.max(w, h));
     canvas.width = Math.round(w * scale);
     canvas.height = Math.round(h * scale);
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
@@ -50,6 +54,7 @@ async function ownReader(): Promise<Read> {
     const px = ctx.getImageData(0, 0, canvas.width, canvas.height);
     return decodeLuma(lumaOf(px.data, px.width, px.height), px.width, px.height);
   };
+  return async (src) => src instanceof HTMLVideoElement ? readAt(src, sizes[turn++ % 2]) : readAt(src, sizes[0]) ?? readAt(src, sizes[1]);
 }
 async function phoneReader(): Promise<Read | null> {
   const BD = (window as unknown as { BarcodeDetector?: DetectorClass }).BarcodeDetector;
@@ -148,7 +153,7 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
     setResult(null); setCheckin(null); setNote(""); setCam("starting");
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera here");
-      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } }, audio: false });
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
       if (mine !== run.current) { s.getTracks().forEach((t) => t.stop()); return; }
       stream.current = s;
       s.getVideoTracks()[0]?.addEventListener("ended", () => { if (mine === run.current) setCam("off"); });
@@ -188,7 +193,7 @@ export default function TicketScanner({ home, job, onClose, onArrived }: { home?
       img.src = URL.createObjectURL(file);
       await img.decode();
       const canvas = document.createElement("canvas");
-      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const scale = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
       canvas.width = Math.round(img.naturalWidth * scale);
       canvas.height = Math.round(img.naturalHeight * scale);
       canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
