@@ -404,13 +404,11 @@ export default function Dashboard() {
                     <div className="home-money" style={{ display: hidden.has("money") ? "none" : undefined }}>
                       <div className="fin-row"><span>Expenses awaiting review</span><b>{fin.expensesToReview.count ? `${fin.expensesToReview.count} · ${thb0(fin.expensesToReview.total)}` : "0"}</b></div>
                       <div className="fin-row"><span>Guide payable</span><b>{thb0(fin.guidePayable.total)}{fin.guidePayable.guides ? ` · ${fin.guidePayable.guides} guide${fin.guidePayable.guides === 1 ? "" : "s"} · ${fin.guidePayable.tours} tour${fin.guidePayable.tours === 1 ? "" : "s"}` : ""}</b></div>
-                      <div className="fin-row"><span>Payment batch</span><b>{fin.batches.open ? `${fin.batches.open} open · ${thb0(fin.batches.openTotal)}` : "No open batch"}</b></div>
                       <div className="fin-row"><span>Paid this week</span><b>{fin.batches.paidWeekCount ? thb0(fin.batches.paidWeekTotal) : "—"}</b></div>
                       <div className="fin-row"><span>PEAK refs</span><b>{fin.peak.pendingRef ? `${fin.peak.pendingRef} missing` : "All recorded"} · {fin.peak.synced} EXP this month</b></div>
                       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
                         <a className="btn sm" href="/payments">Payments</a>
                         <a className="btn sm" href="/expense-review">Review expenses</a>
-                        <a className="btn sm" href="/payment-batches">Batches</a>
                       </div>
                     </div>
                   )}

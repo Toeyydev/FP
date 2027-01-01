@@ -109,25 +109,6 @@ export default function Payments({ canEdit = true, isAdmin = false, role = null,
   // the row so the operator can record it before paying the guide's jobs together.
   const [payRef, setPayRef] = useState<Record<string, string>>({});
   const toggle = (gid: string) => setOpen((s) => { const n = new Set(s); n.has(gid) ? n.delete(gid) : n.add(gid); return n; });
-  // Batch flow: tick guides → review the total → create ONE payment batch from all
-  // their unpaid jobs (server snapshots the amounts; already-batched jobs are
-  // skipped and reported by the API — a payable can't sit in two active batches).
-  const [sel, setSel] = useState<Set<string>>(new Set());
-  const [batchBusy, setBatchBusy] = useState(false);
-  const toggleSel = (gid: string) => setSel((s) => { const n = new Set(s); n.has(gid) ? n.delete(gid) : n.add(gid); return n; });
-  async function createBatchFromSelection(guides: Row[]) {
-    const items = guides.filter((r) => sel.has(r.guideId)).flatMap((r) => r.jobs.filter((j) => !j.paid).map((j) => ({ guideId: r.guideId, date: j.date, slotIdx: j.slotIdx })));
-    if (!items.length) return;
-    setBatchBusy(true);
-    const r = await fetch("/api/payment-batches", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ items }) });
-    const d = await r.json().catch(() => ({}));
-    setBatchBusy(false);
-    if (!r.ok) { alert(d.error === "no-eligible-items" ? "None of those jobs are eligible — already paid or already in a batch." : "Couldn't create the batch."); return; }
-    setSel(new Set());
-    if (confirm(`Batch ${d.batchNo} created — ${d.added} job${d.added === 1 ? "" : "s"} · ${thb(d.total)}${d.skipped?.length ? ` (${d.skipped.length} already in another batch, skipped)` : ""}.\n\nOpen Payment batches to review and pay it?`)) {
-      window.location.href = "/payment-batches";
-    } else load(period);
-  }
   // Put a job marked paid BEFORE Payments v2 back to pending. A job paid by a recorded
   // payment is not undone here — that payment is reversed, with a reason.
   async function setJobPaid(j: Job, guideId: string) {
@@ -488,9 +469,6 @@ export default function Payments({ canEdit = true, isAdmin = false, role = null,
       <Fragment key={okey}>
         <tr style={{ cursor: "pointer" }} onClick={() => toggle(okey)}>
           <td onClick={(e) => e.stopPropagation()} style={{ width: 30, textAlign: "center" }}>
-            {mode === "unpaid" && canEdit
-              ? <input type="checkbox" checked={sel.has(r.guideId)} onChange={() => toggleSel(r.guideId)} title="Select for a payment batch" />
-              : null}
           </td>
           <td><span style={{ color: "var(--ink-soft)", marginRight: 4 }}>{isOpen ? "▾" : "▸"}</span><span className="gid">{r.guideId}</span> {r.guide}{advanceGapNote(jobs)}</td>
           <td className="r">{jobs.length}</td>
@@ -760,21 +738,6 @@ export default function Payments({ canEdit = true, isAdmin = false, role = null,
           <button className="btn sm" onClick={exportPendingPdf} title="Print-ready list of every unpaid job, grouped by guide — Save as PDF">Export pending PDF</button>
           <span style={{ marginLeft: "auto", fontSize: 13, fontWeight: 600 }}>Month total: {thb(totals.payout)}</span>
         </div>
-        {canEdit && sel.size > 0 && (() => {
-          const chosen = unpaidGuides.filter((r) => sel.has(r.guideId));
-          const jobsN = chosen.reduce((s, r) => s + r.jobs.filter((j) => !j.paid).length, 0);
-          const total = chosen.reduce((s, r) => s + r.jobs.filter((j) => !j.paid).reduce((a, j) => a + j.amount, 0), 0);
-          return (
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "9px 14px", background: "var(--green-bg)", borderTop: "1px solid var(--green-line)", borderBottom: "1px solid var(--green-line)", fontSize: 13 }}>
-              <b>{chosen.length} guide{chosen.length === 1 ? "" : "s"} selected</b>
-              <span style={{ color: "var(--ink-soft)" }}>{jobsN} job{jobsN === 1 ? "" : "s"} · <b style={{ color: "var(--ink)", fontVariantNumeric: "tabular-nums" }}>{thb(total)}</b></span>
-              <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-                <button className="btn sm ghost" onClick={() => setSel(new Set())}>Clear</button>
-                <button className="btn sm primary" disabled={batchBusy} title="Group these guides' unpaid jobs into ONE payment batch — amounts snapshotted server-side; a job can't sit in two batches" onClick={() => createBatchFromSelection(unpaidGuides)}>{batchBusy ? "Creating…" : `Create payment batch (${thb(total)})`}</button>
-              </span>
-            </div>
-          );
-        })()}
         <div className="grid-scroll">
           {statusFilter === "pending" ? (
           <table className="acct-table pay-table">
