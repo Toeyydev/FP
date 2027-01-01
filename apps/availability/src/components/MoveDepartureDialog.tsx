@@ -31,7 +31,7 @@ export default function MoveDepartureDialog({ guideId, guideName, date, slotIdx,
   const [running, setRunning] = useState<Departure[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
-  const [done, setDone] = useState<null | { moved: Row[]; guideAssigned: boolean; sheetSkipped: boolean; joined: Departure | null; sourceRemoved: boolean; sourceKept: string[] }>(null);
+  const [done, setDone] = useState<null | { moved: Row[]; guideAssigned: boolean; sheetSkipped: boolean; joinedSheetSkipped: boolean; joined: Departure | null; sourceRemoved: boolean; sourceKept: string[] }>(null);
   const pax = movable.filter((r) => picked.has(r.bookingNo)).reduce((s, r) => s + (r.bookedPax ?? 0), 0);
   // The jobs already running at the chosen time — the ones these guests could join.
   useEffect(() => {
@@ -54,7 +54,7 @@ export default function MoveDepartureDialog({ guideId, guideName, date, slotIdx,
         body: JSON.stringify({ guideId, date, slotIdx, refs: [...picked], to: { date: toDate, slotIdx: toSlot }, reason, reasonText: reasonText.trim() || null, keepGuide, join: joining ? { guideId: joining.guideId } : null }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { setProblems(Array.isArray(d.reasons) ? d.reasons : [`Not moved (${r.status}) — reload and try again`]); return; }
-      setDone({ moved: movable.filter((x) => picked.has(x.bookingNo)), guideAssigned: !!d.guideAssigned, sheetSkipped: !!d.sheetSkipped,
+      setDone({ moved: movable.filter((x) => picked.has(x.bookingNo)), guideAssigned: !!d.guideAssigned, sheetSkipped: !!d.sheetSkipped, joinedSheetSkipped: !!d.joinedSheetSkipped,
         joined: joining, sourceRemoved: !!d.sourceRemoved, sourceKept: Array.isArray(d.sourceKept) ? d.sourceKept : [] });
     } catch { setProblems(["The connection dropped — reload to see what moved"]); }
     finally { setBusy(false); }
@@ -72,6 +72,7 @@ export default function MoveDepartureDialog({ guideId, guideName, date, slotIdx,
             <div>✓ {done.moved.length} booking{done.moved.length === 1 ? "" : "s"} moved to <b>{dLong(toDate)} {SLOTS[toSlot]?.start}</b>{done.joined ? ` — joined ${done.joined.guideName}'s ${done.joined.tourName}` : keepGuide ? ` with ${guideName}` : " — waiting for a guide in Bookings"}.</div>
             {done.sourceRemoved && <div className="js-move-source-removed">{guideName}'s job here had no guests left and was removed.</div>}
             {done.sourceKept.length > 0 && <div style={{ color: "var(--danger)" }}>{guideName}'s job here has no guests left but was kept: {done.sourceKept.join("; ")}. Remove it by hand.</div>}
+            {done.joinedSheetSkipped && done.joined && <div className="js-move-joined-skipped" style={{ color: "var(--danger)" }}>{done.joined.guideName}'s job sheet could not be updated (approved, or changed meanwhile) — add the guests to it by hand.</div>}
             {done.sheetSkipped && <div style={{ color: "var(--danger)" }}>This sheet changed meanwhile and was not updated — remove the moved guests from it by hand.</div>}
             <div style={{ fontSize: 12.5, color: "var(--ink-soft)" }}>Tell the guests (nothing is sent for you). Set the guide fee for this departure on the sheet.</div>
             {done.moved.map((r) => {

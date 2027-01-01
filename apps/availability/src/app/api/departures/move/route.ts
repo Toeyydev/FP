@@ -17,6 +17,8 @@ import { PAX_PER_GUIDE } from "@/lib/capacity";
 import { joinRefusal } from "@/lib/private-tour";
 import { guideSlotBookings } from "@/lib/sheet-bookings";
 import { removeGuideFromDeparture } from "@/lib/assignment-removal";
+import { tourStartMs } from "@/lib/no-show-count";
+import { toSheetBooking } from "@/lib/sheet-bookings";
 
 // POST /api/departures/move — operators only. Moves the chosen guests of one guide's job to
 // another date or time in one act (lib/departure-move): the bookings (pinned, so the channel
@@ -214,7 +216,23 @@ export async function POST(req: NextRequest) {
   };
   // Joining a job whose sheet already exists: the reconciler only adds a guest there once no
   // other sheet holds them, so the sheet they left is cleaned first.
-  if (join) { await cleanLeftSheet(); await reconcileMoved(); }
+  // Joined a tour that has already started (or ran days ago): the reconciler never writes
+  // on such a sheet, so the guests are added to it here — a record of who the guide took.
+  let joinedSheetSkipped = false;
+  const addToJoinedSheet = async () => {
+    if (!join || tourStartMs(d.to.date, d.to.slotIdx) > Date.now()) return;
+    const there = await prisma.jobSheet.findUnique({ where: { guideId_date_slotIdx: { guideId: join.guideId, ...d.to } }, select: { id: true, bookings: true, updatedAt: true, approvalStatus: true } });
+    if (!there) return; // no sheet yet: it is made from the live bookings when first opened
+    if (isApproved(there.approvalStatus)) { joinedSheetSkipped = true; return; }
+    const rows = (there.bookings as { bookingNo?: string | null }[] | null) ?? [];
+    const have = new Set(rows.map((r) => (r.bookingNo ?? "").trim().toLowerCase()).filter(Boolean));
+    const full = await prisma.booking.findMany({ where: { id: { in: moving.map((b) => b.id) } }, select: { customerName: true, externalRef: true, confirmationCode: true, pax: true, noShow: true, noShowPax: true, rateTitle: true } });
+    const add = full.filter((b) => !bookingKeys(b).some((k) => have.has(k))).map(toSheetBooking);
+    if (!add.length) return;
+    const hit = await prisma.jobSheet.updateMany({ where: { id: there.id, updatedAt: there.updatedAt }, data: { bookings: [...rows, ...add] as Prisma.InputJsonValue } });
+    if (!hit.count) joinedSheetSkipped = true;
+  };
+  if (join) { await cleanLeftSheet(); await addToJoinedSheet(); await reconcileMoved(); }
   else { await reconcileMoved(); await cleanLeftSheet(); }
   // 5 — joined another job: the job the guests left, now with nobody on it, comes off its
   // guide (owner decision 2026-10-26: the guide is told beforehand, outside the app). A job
@@ -245,5 +263,5 @@ export async function POST(req: NextRequest) {
     detail: { guideId: d.guideId ?? null, from, to: d.to, reason: label, refs, keepGuide: d.keepGuide, guideAssigned: assignGuide, removedRows: removed,
       ...(join ? { joined: { guideId: join.guideId, tourId: join.tourId }, fromTourId: tourId, sourceRemoved, sourceKept } : {}), ...(unassigned ? { offersClosed } : {}) } });
   forgetCached(DASHBOARD_CACHE_KEY);
-  return NextResponse.json({ ok: true, moved: moving.length, to: d.to, guideAssigned: assignGuide, removedRows: removed.length, sheetSkipped, joined: join ? { guideId: join.guideId, guideName: join.guideName } : null, sourceRemoved, sourceKept, offersClosed });
+  return NextResponse.json({ ok: true, moved: moving.length, to: d.to, guideAssigned: assignGuide, removedRows: removed.length, sheetSkipped, joined: join ? { guideId: join.guideId, guideName: join.guideName } : null, sourceRemoved, sourceKept, offersClosed, joinedSheetSkipped });
 }

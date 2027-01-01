@@ -179,6 +179,33 @@ describe("รวมรอบ — joining another guide's tour (14:00 guest onto 
     expect((await prisma.auditLog.findFirstOrThrow({ where: { action: "departure.moved" } })).detail).toMatchObject({ joined: { guideId: G2, tourId: "T-901" }, fromTourId: "T-900", sourceRemoved: true });
   });
 
+  it("a tour that already ran: the guests go onto the sheet of the guide who took them", async () => {
+    const PAST = "2020-03-10";
+    const from = { date: PAST, slotIdx: 3 }, at = { date: "2020-03-11", slotIdx: 2 };
+    await job(PAST, 3);
+    await prisma.tour.create({ data: { id: "T-901", name: "Palace & Temples Example", time: "13:30", durationMin: 240 } });
+    await seedGuide(G2, { displayName: "Fah Example" });
+    await prisma.assignment.create({ data: { guideId: G2, ...at, tourId: "T-901", pax: 5 } });
+    await prisma.booking.create({ data: { source: "GETYOURGUIDE", externalId: "GYG-TEST-9-x", externalRef: "GYG-TEST-9", tourId: "T-901", ...at, pax: 5, status: "ASSIGNED", customerName: "Guest 9" } });
+    await prisma.jobSheet.create({ data: { ref: "FOLK-TEST-MV-PAST", guideId: G2, ...at, tourId: "T-901", status: "Confirmed", bookings: [row("GYG-TEST-9", { bookedPax: 5 })], expenses: [], guideFee: { price: 1200, time: 1, whtPct: 3 } } });
+
+    // Not a join: a day that is over cannot be arranged.
+    const plain = await move(from, { refs: ["GYG-TEST-1"], to: at, reason: "other", reasonText: "รวมรอบ", keepGuide: false });
+    expect(plain.status).toBe(409);
+    expect(plain.body.reasons.join()).toContain("already passed");
+
+    const r = await move(from, { refs: ["GYG-TEST-1"], to: at, reason: "other", reasonText: "รวมรอบ", keepGuide: false, join: { guideId: G2 } });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body).toMatchObject({ moved: 1, joined: { guideId: G2 }, joinedSheetSkipped: false });
+    expect(await booking("GYG-TEST-1")).toMatchObject({ ...at, tourId: "T-901", datePinned: true });
+    const there = await prisma.jobSheet.findUniqueOrThrow({ where: { guideId_date_slotIdx: { guideId: G2, ...at } } });
+    const rows = there.bookings as { bookingNo: string; bookedPax: number; name: string }[];
+    expect(rows.map((b) => b.bookingNo).sort()).toEqual(["GYG-TEST-1", "GYG-TEST-9"]);
+    expect(rows.find((b) => b.bookingNo === "GYG-TEST-1")).toMatchObject({ bookedPax: 2, name: "Guest GYG-TEST-1" });
+    const left = await prisma.jobSheet.findUniqueOrThrow({ where: { guideId_date_slotIdx: { guideId: G, ...from } } });
+    expect((left.bookings as { bookingNo: string }[]).map((b) => b.bookingNo)).toEqual(["GYG-TEST-2"]);
+  });
+
   it("keeps the job when only some guests join it", async () => {
     await job(DAY, 3);
     await otherJob(5);
