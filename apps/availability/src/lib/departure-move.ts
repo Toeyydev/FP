@@ -47,7 +47,9 @@ export function moveBlockers(f: MoveFacts): string[] {
   const r: string[] = [];
   if (!f.refs.length) r.push("Choose the guests to move");
   if (!f.joining && f.to.date === f.from.date && f.to.slotIdx === f.from.slotIdx) r.push("Choose a different date or time to move to");
-  if (f.to.date < f.today) r.push("The new date has already passed");
+  // A past date only as a record of what happened: the guests went with a guide who ran a
+  // tour then (รวมรอบ). Nothing else can be arranged for a day that is over.
+  if (f.to.date < f.today && !f.joining) r.push("The new date has already passed — choose the guide who took the guests (รวมรอบ)");
   if (f.reason === "other" && (f.reasonText ?? "").trim().length < 3) r.push("Write the reason");
   if (f.unmatched.length) r.push(`No booking at this departure for ${f.unmatched.join(", ")} — move it from Bookings`);
   if (f.sheet?.approved) r.push("This job sheet is approved — unapprove it first");

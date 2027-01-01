@@ -15,7 +15,8 @@ describe("move departure rules", () => {
       "This job is in PEAK (EXP-TEST-1) — the guests cannot leave its sheet",
     ]);
   });
-  it("refuses a new date already past", () => expect(moveBlockers({ ...base, to: { date: "2099-04-09", slotIdx: 0 } })).toContain("The new date has already passed"));
+  it("refuses a new date already past", () => expect(moveBlockers({ ...base, to: { date: "2099-04-09", slotIdx: 0 } }).join()).toContain("The new date has already passed"));
+  it("allows a past date when the guests join the guide who took them", () => expect(moveBlockers({ ...base, to: { date: "2099-04-09", slotIdx: 0 }, joining: true })).toEqual([]));
   it("the three reasons read as the owner named them", () => {
     expect(reasonLabel("venue-closed")).toBe("สถานที่ปิด");
     expect(reasonLabel("guest-sick")).toBe("แขกไม่สบาย");
