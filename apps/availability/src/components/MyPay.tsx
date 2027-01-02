@@ -67,7 +67,7 @@ export default function MyPay() {
   useEffect(() => { if (d && pending.length === 0 && tab === "pending") setTab("paid"); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [d]);
 
   return (
-    <div className="wrap">
+    <div className="wrap gv">
       <AuthHeader backHref="/" />
       <GuideTabs active="pay" />
 
@@ -111,7 +111,7 @@ export default function MyPay() {
           </div>
 
           {tab !== "months" ? (
-            <div>
+            <div className="gv-cards">
               {(tab === "pending" ? pending : paid).length === 0 ? (
                 <div className="panel op-empty" style={{ padding: 18 }}>{tab === "pending" ? "No pending payments — you're all settled." : "No paid tours yet."}</div>
               ) : (

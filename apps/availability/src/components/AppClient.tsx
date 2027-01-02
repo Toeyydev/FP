@@ -877,15 +877,15 @@ export default function AppClient({
                       const a = asg[s.idx];
                       if (a) return <a key={s.idx} className="pill assigned" title={t("jobSheet")} href={`/job-sheet?guideId=${guideId}&date=${ymd(d)}&slotIdx=${s.idx}`}>🔒 {a.tour} 📄</a>;
                       const busy = !!avd[s.idx]; const nm = isToday && s.idx === nowIdx ? " now" : "";
-                      return <span key={s.idx} className={`pill ${busy ? "busy" : ""}${nm}`} onClick={() => toggleSlot(d, s.idx)}>{s.start}</span>;
+                      return <button type="button" key={s.idx} aria-pressed={busy} className={`pill ${busy ? "busy" : ""}${nm}`} onClick={() => toggleSlot(d, s.idx)}>{s.start}</button>;
                     })}
-                    <button className="allbtn" onClick={() => {
-                      const asg2 = getAssign(gid, d); const cur = getAvail(gid, d) ?? EMPTY;
-                      // toggle day-off: if any slot is still free, mark the whole day busy; else clear
-                      setDayAll(d, SLOTS.some((s) => !asg2[s.idx] && !cur[s.idx]));
-                    }}>{t("dayOff")}</button>
                   </>)}
                 </div>
+                {!blocked && <button type="button" className="allbtn" onClick={() => {
+                  const asg2 = getAssign(gid, d); const cur = getAvail(gid, d) ?? EMPTY;
+                  // toggle day-off: if any slot is still free, mark the whole day busy; else clear
+                  setDayAll(d, SLOTS.some((s) => !asg2[s.idx] && !cur[s.idx]));
+                }}>{t("dayOff")}</button>}
               </div>
             );
           })}
@@ -1309,7 +1309,7 @@ export default function AppClient({
     );
 
   return (
-    <div className="wrap">
+    <div className={role === "guide" ? "wrap gv" : "wrap"}>
       <header className={role === "guide" ? "app app-guide" : "app"}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {role === "guide" && <span className="app-logo"><img src="/folkpaths-logo.svg" alt="Folkpaths" width={138} height={26} /></span>}
@@ -1427,6 +1427,10 @@ export default function AppClient({
         </section>
       )}
 
+      {/* The guide's Home: one column on a phone; on a wide screen what is left to do and the
+          pay sit beside the next tour (.gh-cols). Every other view is the plain column. */}
+      <div className={role === "guide" && view === "schedule" ? "gh-cols" : undefined}>
+      <div className="gh-main">
       {role === "guide" && offers.length > 0 && (
         <section className="offers-banner">
           <h3>🧭 {t("jobOffers")} ({offers.length})</h3>
@@ -1459,6 +1463,8 @@ export default function AppClient({
           {t("scanTicket")}
         </a>
       )}
+      </div>
+      <div className="gh-side">
       {role === "guide" && view === "schedule" && guideTodo()}
       {role === "guide" && view === "schedule" && (payDue.pending > 0 || payDue.approved > 0) && (
         <a className="needsyou" href="/pay">
@@ -1467,11 +1473,14 @@ export default function AppClient({
         </a>
       )}
 
-      <section className="panel">
+      </div>
+
+      <section className="panel gh-tours">
         {role === "guide"
           ? (view === "schedule" ? guideSchedule() : view === "week" ? guideWeek() : view === "month" ? guideMonth() : guideYear())
           : (view === "day" ? opDay() : view === "month" ? opMonth() : opYear())}
       </section>
+      </div>
 
       {!(role === "guide" && view === "schedule") && <div className="footnote">{t("footnote1")}<br />{t("footnote2")}</div>}
 
@@ -1505,20 +1514,20 @@ export default function AppClient({
               {reportBookings.length > 0 ? (
                 <div>
                   <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", color: "var(--ink-soft)" }}>{t("noShowLabel")} · who didn&apos;t arrive</span>
-                  <div style={{ display: "grid", gap: 6, margin: "6px 0 12px", maxHeight: 220, overflowY: "auto" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 6, margin: "6px 0 12px" }}>
                     {reportBookings.map((b) => {
                       const P = b.pax || 0;
                       const ns = noShowCounts[b.id] ?? 0;
                       const full = P > 0 && ns >= P;
                       const set = (v: number) => setNoShowCounts((m) => ({ ...m, [b.id]: Math.max(0, Math.min(P || v, v)) }));
                       return (
-                      <div key={b.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 10px", border: "1.5px solid", borderColor: ns > 0 ? "var(--danger-line)" : "var(--line)", background: ns > 0 ? "var(--danger-bg)" : "#fff", borderRadius: 10 }}>
-                        <input type="checkbox" checked={ns > 0} onChange={(e) => set(e.target.checked ? P : 0)} style={{ width: 17, height: 17, accentColor: "var(--danger)" }} />
-                        <span style={{ flex: 1, fontWeight: 600, textDecoration: full ? "line-through" : "none", color: ns > 0 ? "var(--danger)" : "inherit" }}>{b.name}{b.ref ? <span style={{ color: "var(--ink-soft)", fontWeight: 400 }}> · {b.ref}</span> : null}</span>
+                      <div key={b.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 10, padding: "8px 10px", border: "1.5px solid", borderColor: ns > 0 ? "var(--danger-line)" : "var(--line)", background: ns > 0 ? "var(--danger-bg)" : "#fff", borderRadius: 10 }}>
+                        <input type="checkbox" checked={ns > 0} onChange={(e) => set(e.target.checked ? P : 0)} style={{ width: 22, height: 22, flex: "none", accentColor: "var(--danger)" }} />
+                        <span style={{ flex: "1 1 130px", minWidth: 0, overflowWrap: "anywhere", fontWeight: 600, textDecoration: full ? "line-through" : "none", color: ns > 0 ? "var(--danger)" : "inherit" }}>{b.name}{b.ref ? <span style={{ color: "var(--ink-soft)", fontWeight: 400 }}> · {b.ref}</span> : null}</span>
                         {P > 1 ? (
-                          <span style={{ color: "var(--ink-soft)", fontSize: 12, display: "inline-flex", alignItems: "center", gap: 4, whiteSpace: "nowrap" }}>
+                          <span style={{ color: "var(--ink-soft)", fontSize: 12, display: "inline-flex", alignItems: "center", gap: 6, marginLeft: "auto", whiteSpace: "nowrap" }}>
                             {t("cameLabel")}
-                            <input type="number" min={0} max={P} value={P - ns} onChange={(e) => set(P - Math.max(0, Math.min(P, Number(e.target.value) || 0)))} style={{ width: 46, padding: "3px 5px", border: "1px solid var(--line-strong)", borderRadius: 6, font: "inherit", fontSize: 12, textAlign: "right" }} />
+                            <input type="number" min={0} max={P} value={P - ns} onChange={(e) => set(P - Math.max(0, Math.min(P, Number(e.target.value) || 0)))} style={{ width: 54, padding: "3px 5px", border: "1px solid var(--line-strong)", borderRadius: 6, font: "inherit", fontSize: 12, textAlign: "center" }} />
                             / {P}
                           </span>
                         ) : <span style={{ color: "var(--ink-soft)", fontSize: 12 }}>{P} pax</span>}
@@ -1555,13 +1564,12 @@ export default function AppClient({
 
                 {!rNoExp && (
                   <>
-                    <div style={{ display: "grid", gap: 6, margin: "10px 0 0", maxHeight: 240, overflowY: "auto" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr)", gap: 6, margin: "10px 0 0" }}>
                       {rExp.map((e, i) => (
-                        <div key={i} style={{ display: "grid", gridTemplateColumns: "1fr 76px 58px 26px", gap: 6, alignItems: "center" }}>
+                        <div key={i} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) 76px 64px", gap: 6, alignItems: "center" }}>
                           <span style={{ fontSize: 13, fontWeight: 600 }}>{e.description.replace(" (Inc. Guide)", "")} <span style={{ fontWeight: 400, color: "var(--ink-soft)" }}>(Inc. Guide)</span></span>
                           <input type="number" inputMode="decimal" min={0} value={e.price} placeholder={t("expPrice")} aria-label={t("expPrice")} onChange={(ev) => setExp(i, { price: ev.target.value })} style={{ fontSize: 13, padding: "7px 9px", textAlign: "right" }} />
                           <input type="number" inputMode="numeric" min={0} value={e.pax} placeholder={t("expPax")} aria-label={t("expPax")} onChange={(ev) => setExp(i, { pax: ev.target.value })} style={{ fontSize: 13, padding: "7px 9px", textAlign: "right" }} />
-                          <span />
                         </div>
                       ))}
                     </div>
@@ -1590,7 +1598,7 @@ export default function AppClient({
           <div className="modal" style={{ maxWidth: 400 }}>
             <div style={{ padding: "18px 20px" }}>
               <h3 style={{ margin: "0 0 12px" }}>🏖 {t("requestLeave")}</h3>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <div className="gv-two">
                 <label className="fld" style={{ marginTop: 0 }}><label>{t("from")}</label><input type="date" value={lFrom} onChange={(e) => setLFrom(e.target.value)} /></label>
                 <label className="fld" style={{ marginTop: 0 }}><label>{t("to")}</label><input type="date" value={lTo} onChange={(e) => setLTo(e.target.value)} /></label>
               </div>

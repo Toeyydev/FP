@@ -113,6 +113,8 @@ const PUBLIC = ["/start", "/forgot", "/privacy", "/request"];
 // Smallest phone still sold (iPhone SE 1st gen / small Android), common Android, iPhone, the
 // largest phones, and a tablet held upright.
 const WIDTHS = [320, 360, 390, 430, 768];
+// A guide also opens FolkOPS on a tablet held sideways and on a computer (owner, 2 Jan 2027).
+const GUIDE_WIDTHS = [...WIDTHS, 1024, 1440];
 const ONLY = (process.env.RESPONSIVE_ONLY ?? "").split(",").filter(Boolean);
 // html/body clip sideways overflow (globals.css), so a page that is too wide does not
 // scroll — it is CUT. What counts is any element reaching past the screen's right edge
@@ -165,7 +167,7 @@ try {
         await page.setViewport({ width: WIDTHS[0], height: 800 });
         await page.goto(`${BASE}${path}`, { waitUntil: "networkidle0", timeout: 30000 });
         const bad = [];
-        for (const w of WIDTHS) {
+        for (const w of who === "guide" ? GUIDE_WIDTHS : WIDTHS) {
           await page.setViewport({ width: w, height: 800 });
           await new Promise((r) => setTimeout(r, w === WIDTHS[0] ? 600 : 250));
           const m = await measure(page);
@@ -174,6 +176,13 @@ try {
           if (process.env.RESPONSIVE_DEEP && m.over > 1) console.log((await page.evaluate(readFileSync(process.env.RESPONSIVE_DEEP, "utf8"))).join("\n"));
         }
         check(`${who} ${path} fits every phone (${WIDTHS.join(", ")} px)`, bad.length === 0, bad.join(" | "));
+        // Week: the times of a day are a grid on a phone, not one long column.
+        if (who === "guide" && path.includes("view=week")) {
+          await page.setViewport({ width: WIDTHS[0], height: 800 });
+          await new Promise((r) => setTimeout(r, 200));
+          const cols = await page.$$eval(".weekrow .pills", (ps) => ps.map((p) => new Set([...p.querySelectorAll("button.pill")].map((x) => Math.round(x.getBoundingClientRect().left))).size).filter(Boolean));
+          check(`guide ${path} shows at least 4 times across at ${WIDTHS[0]} px`, cols.length > 0 && Math.min(...cols) >= 4, cols.join(","));
+        }
         // The top bar is one row on the smallest phone — nothing drops to a second line.
         await page.setViewport({ width: WIDTHS[0], height: 800 });
         await new Promise((r) => setTimeout(r, 200));

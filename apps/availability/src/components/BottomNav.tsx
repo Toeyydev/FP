@@ -26,6 +26,9 @@ type Item = { href: string; label: string; icon: string };
 export default function BottomNav({ role }: { role?: string }) {
   const pathname = usePathname() || "/";
   const [more, setMore] = useState(false);
+  // A guide's Home and Availability share one address ("/" and "/?view=week"): only the query tells them apart.
+  const [week, setWeek] = useState(false);
+  useEffect(() => { setWeek(new URLSearchParams(window.location.search).get("view") === "week"); }, [pathname]);
   // The bar sits outside the language provider: it reads the same saved choice, and follows the switch.
   const [th, setTh] = useState(false);
   useEffect(() => {
@@ -64,13 +67,13 @@ export default function BottomNav({ role }: { role?: string }) {
     { href: "/admin", label: "Accounts", icon: "user" },
   ];
   // "/?view=week" is Home's own address too: it is lit on Home only, not on every page.
-  const active = (href: string) => { const base = href.split("?")[0]; return base === "/" ? pathname === "/" : pathname.startsWith(base); };
+  const active = (href: string) => { const base = href.split("?")[0]; return base === "/" ? pathname === "/" && (!guide || week === href.includes("view=week")) : pathname.startsWith(base); };
 
   return (
     <>
       <nav className="bottomnav">
         {items.map((it) => (
-          <a key={it.label} href={it.href} className={`bn-item${active(it.href) ? " on" : ""}`}>{ICON[it.icon]}<span>{say(it.label)}</span></a>
+          <a key={it.label} href={it.href} className={`bn-item${active(it.href) ? " on" : ""}`} aria-current={active(it.href) ? "page" : undefined}>{ICON[it.icon]}<span>{say(it.label)}</span></a>
         ))}
         {!guide && <button type="button" className="bn-item" onClick={() => setMore(true)}>{ICON.more}<span>{say("More")}</span></button>}
       </nav>
