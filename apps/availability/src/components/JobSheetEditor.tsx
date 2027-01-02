@@ -1032,7 +1032,7 @@ export default function JobSheetEditor() {
   const L = { width: "100%", boxSizing: "border-box" as const, padding: "5px 7px", border: "1px solid var(--line,#d9d9d9)", borderRadius: 6, font: "inherit" };
 
   return (
-    <div className="wrap jobsheet">
+    <div className={ro ? "wrap jobsheet gv" : "wrap jobsheet"}>
       {moveOpen && (
         <MoveDepartureDialog guideId={sheet.guideId} guideName={header?.name || sheet.guideId} date={sheet.date} slotIdx={sheet.slotIdx} tourId={sheet.tourId} tourName={tour?.name || sheet.tourId}
           rows={sheet.bookings.map((b) => ({ name: b.name ?? "", bookingNo: b.bookingNo ?? "", bookedPax: b.bookedPax ?? null }))} contacts={guestContacts}
@@ -1088,17 +1088,17 @@ export default function JobSheetEditor() {
         </div>
       </div>
       ) : (
-      <div className="js-bar no-print">
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+      <div className="js-bar js-bar-guide no-print">
+        <div className="jbg-back">
           <button className="btn ghost" onClick={() => router.back()}>← Back</button>
-        </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <span style={{ color: "var(--ink-soft,#888)", fontWeight: 600, fontSize: 13 }}>View only</span>
-          <span style={{ color: saved ? "var(--green,#1a7f37)" : "var(--ink-soft,#888)", fontWeight: 600, fontSize: 13 }}>{msg}</span>
+        </div>
+        <div className="jbg-acts">
+          <span className="jbg-msg" style={{ color: saved ? "var(--green,#1a7f37)" : "var(--ink-soft,#888)", fontWeight: 600, fontSize: 13 }}>{msg}</span>
           <button className="btn primary" onClick={() => window.open(`/api/jobsheet/joborder?guideId=${encodeURIComponent(guideId)}&date=${date}&slotIdx=${slotIdx}`, "_blank", "noopener")} title="Open your official guide job order (ใบสั่งงานมัคคุเทศก์)">Job order</button>
           <button className="btn" onClick={() => window.open(`/api/jobsheet/pdf?guideId=${encodeURIComponent(guideId)}&date=${date}&slotIdx=${slotIdx}`, "_blank", "noopener")} title="Open the full job sheet as a PDF for reference">📄 PDF</button>
           <a className="btn" target="_blank" rel="noopener noreferrer"
-            href={gcalUrl(tour?.name ?? "Tour", sheet.date, sheet.slotIdx, tour?.durationMin || 180, `Guide: ${header?.name ?? ""}\nFolkpath job · open the app for full details`)}>Add to Google Calendar</a>
+            href={gcalUrl(tour?.name ?? "Tour", sheet.date, sheet.slotIdx, tour?.durationMin || 180, `Guide: ${header?.name ?? ""}\nFolkpath job · open the app for full details`)}><span className="jbg-long">Add to Google Calendar</span><span className="jbg-short">Calendar</span></a>
         </div>
       </div>
       )}
@@ -1174,10 +1174,10 @@ export default function JobSheetEditor() {
       )}
 
       {/* …and the guide at the top of their page, before the payout. */}
-      {ro && tourDay && <TourDayTimeline steps={tourDay.steps} scheduled={tourDay.scheduled} date={sheet.date} />}
+      {ro && tourDay && <div className="gv-day"><TourDayTimeline steps={tourDay.steps} scheduled={tourDay.scheduled} date={sheet.date} />
       {/* …and the one thing to do next, as one big button (Idea B). */}
-      {ro && tourDay && <GuideNextStep steps={tourDay.steps} date={sheet.date} slotIdx={sheet.slotIdx} time={tourDay.scheduled} tourName={tour?.name ?? ""}
-        pax={sheet.bookings.reduce((a, b) => a + (b.bookedPax ?? 0), 0) || null} paid={!!payment?.paid} onDone={() => void load()} />}
+      <GuideNextStep steps={tourDay.steps} date={sheet.date} slotIdx={sheet.slotIdx} time={tourDay.scheduled} tourName={tour?.name ?? ""}
+        pax={sheet.bookings.reduce((a, b) => a + (b.bookedPax ?? 0), 0) || null} paid={!!payment?.paid} onDone={() => void load()} /></div>}
 
       {ro && (() => {
         const totalPax = sheet.bookings.reduce((s, b) => s + (b.actualPax ?? b.bookedPax ?? 0), 0);
@@ -1234,14 +1234,14 @@ export default function JobSheetEditor() {
                       const ns = b.noShowPax ?? (b.status === "no-show" ? P : 0); // absent pax on this booking
                       const full = P > 0 && ns >= P, partial = ns > 0 && ns < P;
                       return (
-                      <li key={i} style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                      <li key={i} className="gs-guest">
                         {(() => { const at = arrivedOf(b); return (
                           <label className="js-arrived" style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 11.5, fontWeight: 700, whiteSpace: "nowrap", color: at ? "#2e7d4f" : "var(--ink-soft)", cursor: canMarkArrived && b.bookingNo ? "pointer" : "default" }} title={b.bookingNo ? "Tick when this booking has arrived" : "No reference to tick"}>
                             <input type="checkbox" checked={!!at} disabled={!canMarkArrived || !b.bookingNo} onChange={(e) => markArrived(b, e.target.checked)} style={{ width: 18, height: 18, accentColor: "#2e7d4f" }} />
                             มาแล้ว{at ? ` ${bkkTime(at)}` : ""}
                           </label>
                         ); })()}
-                        <span style={{ flex: 1, minWidth: 130, textDecoration: full ? "line-through" : "none", color: full ? "var(--danger)" : "inherit" }}><b>{b.name || "—"}</b>{isPrivateRow(b) ? <> <span className="js-kind private">ส่วนตัว</span></> : null}{b.bookingNo ? <span className="gs-ref"> · {b.bookingNo}</span> : ""}{(b.actualPax ?? b.bookedPax) != null ? <span className="gs-ref"> · {partial ? `${P - ns} of ${P}` : (b.actualPax ?? b.bookedPax)} pax</span> : ""}{(b.tickets === "included" || b.tickets === "not") && <span style={{ display: "inline-block", marginLeft: 6, verticalAlign: "middle" }}><TicketBadge tickets={b.tickets} /></span>}</span>
+                        <span className="gs-name" style={{ textDecoration: full ? "line-through" : "none", color: full ? "var(--danger)" : "inherit" }}><b>{b.name || "—"}</b>{isPrivateRow(b) ? <> <span className="js-kind private">ส่วนตัว</span></> : null}{b.bookingNo ? <span className="gs-ref"> · {b.bookingNo}</span> : ""}{(b.actualPax ?? b.bookedPax) != null ? <span className="gs-ref"> · {partial ? `${P - ns} of ${P}` : (b.actualPax ?? b.bookedPax)} pax</span> : ""}{(b.tickets === "included" || b.tickets === "not") && <span style={{ display: "inline-block", marginLeft: 6, verticalAlign: "middle" }}><TicketBadge tickets={b.tickets} /></span>}</span>
                         {role === "GUIDE" && <InlineExtra bookingNo={b.bookingNo} />}
                         {b.bookingNo && guestContacts[b.bookingNo] && <WhatsAppButton href={guestContacts[b.bookingNo].whatsapp} display={guestContacts[b.bookingNo].display} name={b.name} />}
                         {canMarkNoShow ? (

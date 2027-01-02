@@ -154,7 +154,7 @@ export default function ProfileForm({ targetUserId, isGuideOwn = false }: { targ
   );
 
   return (
-    <div className="wrap">
+    <div className={isGuideOwn ? "wrap gv" : "wrap"}>
       <AuthHeader backHref="/" />
       {isGuideOwn && <GuideTabs active="me" />}
       <section className="panel narrow">
@@ -163,6 +163,7 @@ export default function ProfileForm({ targetUserId, isGuideOwn = false }: { targ
           <p className="sub">{p.guideId ? `${p.guideId} · ` : ""}{p.displayName} · {p.email}</p>
           <div className="auth-note">{t("profileHint")}</div>
 
+          <div className="pf-grid">
           <div className="fld">
             <label>{t("nickname")}<span style={{ color: "#c0392b" }}> *</span></label>
             <input id="fld-displayName" required maxLength={60} value={form.displayName ?? ""}
@@ -174,9 +175,10 @@ export default function ProfileForm({ targetUserId, isGuideOwn = false }: { targ
             // The ID-card name: a guide sets it once, then only an operator can change it.
             const locked = k === "fullName" && !p.isOperator && !!(p.fullName as string | null)?.trim();
             return (
-            <div className="fld" key={k}>
+            <div className={/Address$/.test(k) ? "fld wide" : "fld"} key={k}>
               <label>{t(labelKey as Parameters<typeof t>[0])}{REQUIRED.has(k) ? <span style={{ color: "#c0392b" }}> *</span> : ""}</label>
               <input id={`fld-${k}`} required={REQUIRED.has(k)} value={form[k] ?? ""} readOnly={locked}
+                {...(/phone$/i.test(k) ? { inputMode: "tel" as const } : {})}
                 {...(k === "calendarEmail" ? { type: "email", placeholder: p.email ? `${t("calendarEmailBlank")} ${p.email}` : undefined } : {})}
                 style={missing.has(k) ? { borderColor: "#c0392b", background: "#fff6f5" } : locked ? { background: "#F7F1E5", color: "#555" } : undefined}
                 onChange={(e) => { setForm({ ...form, [k]: e.target.value }); if (missing.has(k)) setMissing((prev) => { const n = new Set(prev); n.delete(k); return n; }); }} />
@@ -184,6 +186,7 @@ export default function ProfileForm({ targetUserId, isGuideOwn = false }: { targ
             </div>
             );
           })}
+          </div>
 
           <div className="auth-msg" style={{ color: missing.size ? "#c0392b" : "var(--green)" }}>{msg}</div>
           <button className="btn primary" style={{ width: "100%", padding: 11 }} disabled={busy} onClick={save}>{busy ? "…" : t("save")}</button>
