@@ -138,6 +138,8 @@ try {
     const folders = await prisma.expenseAttachment.findFirst({ where: { status: "UPLOADED" } });
     check("filed in the job's own Receipts folder", !!folders?.driveFolderId && /FOLDER[^\n]*\nFOLDER/.test((await import("node:fs")).readFileSync(DRIVE_LOG, "utf8")));
     // No receipt + why, on the second row (owner, 2026-11-07): a ready-made reason, kept on the row.
+    // Centre it first: at phone width the fixed bottom nav covers the screen's foot.
+    await page.$eval(".gs-exp li:nth-child(2) .js-no-receipt-add", (el) => el.scrollIntoView({ block: "center" }));
     await page.click(".gs-exp li:nth-child(2) .js-no-receipt-add");
     await page.waitForSelector(".gs-exp li:nth-child(2) .js-no-receipt-pick", { timeout: 5000 });
     const saidWhy = page.waitForResponse((r) => r.url().includes("/api/jobsheet/no-receipt"), { timeout: 15000 });
